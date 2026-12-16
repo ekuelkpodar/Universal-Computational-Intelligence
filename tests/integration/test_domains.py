@@ -1,7 +1,6 @@
 """Every bundled domain manifest loads, references real engines, and its workflows run end to end."""
 
 import pytest
-
 from ucip.domains.registry import DomainRegistry
 from ucip.runtime.jobs import JobManager
 from ucip.runtime.store import Store
@@ -39,5 +38,5 @@ def test_domain_workflow_runs(runner, domain_id, wf_id):
 
 
 def test_dataset_path_traversal_blocked():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError, match="traversal"):
         REG.dataset_path("physics", "../../pyproject.toml")

@@ -1,5 +1,4 @@
 import pytest
-
 from ucip.core.errors import InputValidationError
 from ucip.runtime.jobs import JobManager
 from ucip.runtime.store import Store

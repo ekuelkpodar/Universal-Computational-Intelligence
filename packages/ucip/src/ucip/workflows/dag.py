@@ -289,10 +289,10 @@ class WorkflowRunner:
                 keys = list(n.sweep)
                 runs, job_ids = [], []
                 for combo in itertools.product(*(n.sweep[k] for k in keys)):
-                    p = {**params, **dict(zip(keys, combo))}
+                    p = {**params, **dict(zip(keys, combo, strict=False))}
                     job = self._submit_with_retry(n, inputs, p, seed, owner, use_cache, run)
                     job_ids.append(job["id"])
-                    runs.append({"parameters": dict(zip(keys, combo)), "status": job["status"],
+                    runs.append({"parameters": dict(zip(keys, combo, strict=False)), "status": job["status"],
                                  "outputs": (job.get("result") or {}).get("outputs")})
                 ok = all(r["status"] == "succeeded" for r in runs)
                 return {"status": "succeeded" if ok else "failed", "job_ids": job_ids, "started_at": started,

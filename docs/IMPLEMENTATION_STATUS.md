@@ -1,0 +1,170 @@
+# Implementation Status
+
+_Last verified: 2026-12-16, Linux x86_64, Python 3.12.3. Every figure below comes from a run on that machine
+(`pytest`, `benchmarks/run_benchmarks.py`, `ucip catalog`). Nothing is estimated or copied from elsewhere._
+
+**UCIP is not production-ready.** It is a working research platform with tested engines and interfaces. It has
+not been through independent security review, load testing, operational hardening or deployment validation,
+and it must not be connected to real industrial, medical or other safety-critical systems.
+
+## Status vocabulary
+
+| Status | Meaning |
+|---|---|
+| implemented | Runs, validated against a reference solution in `tests/engines/`, documented. |
+| partial | The listed algorithms are implemented and tested, but documented parts of the engine's scope are missing. |
+| experimental | Runs, but validation is limited. Outputs carry a warning. |
+| optional | Implemented as an adapter to a package that is not installed by default. Reported as unavailable until it is installed. |
+| external | Requires an external service or system. Never connected implicitly. |
+| planned | Not implemented. Never registered as a runnable algorithm. |
+
+Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md`, `docs/ALGORITHM_CATALOG.md` and
+`docs/DEPENDENCY_MATRIX.md` are generated from the live registry by `ucip catalog`.
+
+## Headline numbers
+
+| Item | Value | Source |
+|---|---|---|
+| Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
+| Algorithms registered | 409 (408 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
+| Full test suite | 370 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
+| Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
+| Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
+| Lint | `ruff check packages tests scripts benchmarks examples`: clean | |
+
+## Engines
+
+| # | Engine | Status | Algorithms | Main documented gaps |
+|---|---|---|---|---|
+| 01 | mathematical | implemented | 8 | |
+| 02 | numerical | partial | 8 | No FEM/FVM (dolfinx/FiPy adapters planned). No DAE solver. PDEs are 1-D finite differences. |
+| 03 | statistical | implemented | 11 | |
+| 04 | probability | implemented | 8 | |
+| 05 | graph | implemented | 17 | Exact algorithms are bounded by node limits. node2vec uses PPMI+SVD, not skip-gram. No 4-node motifs. |
+| 06 | network_dynamics | implemented | 11 | No temporal motifs or evolutionary clustering. Betti numbers only for small complexes. |
+| 07 | propagation | implemented | 14 | Univariate Hawkes only. No metapopulation or age structure. No CELF influence maximisation. |
+| 08 | simulation | implemented | 8 | Single-station queues. No FMI. Thread-based sweeps. |
+| 09 | agent_based | implemented | 8 | Mesa backend for Schelling only. Simulated individuals, not LLM agents. |
+| 10 | system_dynamics | partial | 5 | No Vensim `.mdl` import (pysd), graphical/lookup functions, arrays or loop dominance. |
+| 11 | optimization | implemented | 15 | Nonlinear global methods are heuristic (no certificate). DCP atom whitelist. |
+| 12 | decision | implemented | 10 | POMDP up to 8 states. No ELECTRE family. |
+| 13 | causal | implemented | 14 | Backdoor/frontdoor/IV identification only (no full ID algorithm). No staggered DiD. |
+| 14 | forecasting | implemented | 11 | Small AIC grid for ARIMA orders. GARCH(1,1) only. Two-level reconciliation. |
+| 15 | temporal | implemented | 13 | Matrix profile bounded to n ≤ 5000. About 20 features, not full tsfresh. |
+| 16 | spatial | implemented | 13 | Dense weights (≤ 5000 locations). No raster file I/O, osmnx or H3. |
+| 17 | machine_learning | implemented | 6 | scikit-learn models only. No deep learning (torch not installed). |
+| 18 | knowledge_graph | partial | 12 | No Neo4j adapter. RDFS/OWL-RL reasoning only. |
+| 19 | reasoning | partial | 8 | Quantifier-free formulas. No negation-as-failure in Datalog. RDFS entailment, not OWL 2 DL. |
+| 20 | complexity_analysis | implemented | 15 | Grid continuation (no pseudo-arclength). No transfer entropy or multifractal DFA. |
+| 21 | resilience | implemented | 11 | No physics-based flows (wntr/pandapower planned). Exact reliability only for small graphs. |
+| 22 | uncertainty | implemented | 8 | |
+| 23 | digital_twin | partial | 9 | No OPC UA/MQTT/FMI adapters. Streams are replayed or synthetic. Simulation-only control. |
+| 24 | visualization | partial | 19 | No exact Plotly static export (kaleido). |
+| 25 | experimentation | partial | 6 | No MLflow/W&B/DVC tracking adapters. |
+| 26 | symbolic_computing | implemented | 10 | |
+| 27 | information_theory | implemented | 8 | |
+| 28 | signal_processing | implemented | 11 | |
+| 29 | control_systems | partial | 13 | No H∞ synthesis (slycot) or nonlinear MPC. Simulation only; never connected to plant hardware. |
+| 30 | game_theory | partial | 11 | Small games for support/vertex enumeration. Perfect-information extensive form only. No nucleolus. |
+| 31 | topological | partial | 8 | Cubical persistence is H0 only. No alpha/witness complexes (gudhi planned) or persistence landscapes. |
+| 32 | multiscale | partial | 11 | No OpenMM/ASE/MDAnalysis adapters. |
+| 33 | stochastic_processes | implemented | 12 | Scalar SDEs. Direct-method Gillespie only. Discrete-emission HMMs. |
+| 34 | anomaly_detection | implemented | 10 | No deep autoencoders or river online detectors. Matrix-profile discords are quadratic. |
+| 35 | sensitivity_analysis | implemented | 4 | |
+| 36 | inverse_problems | implemented | 8 | Dense linear algebra (≤ 3000 unknowns). Local identifiability only. |
+| 37 | data_assimilation | implemented | 9 | Dense covariances, no localisation. Strong-constraint 4D-Var. |
+| 38 | formal_verification | partial | 11 | No stormpy/cvc5 adapters, IC3/PDR or full LTL liveness. |
+| 39 | scientific_discovery | partial | 12 (11 available) | PySR adapter optional (needs Julia). |
+| 40 | autonomous_research | partial | 3 | POM/ABC, candidate ranking and planning only. The multi-agent loop lives in `ucip.discovery.research`. |
+
+Each engine's own page under `docs/engines/` lists its algorithms, assumptions, references, benchmark and full
+limitations.
+
+## Platform components
+
+| Component | Status | Notes |
+|---|---|---|
+| Engine framework, registry, entry-point plugins | implemented | Standard interface, schema generation, resource estimates, health checks. |
+| Job manager, cache, provenance (W3C PROV-JSON) | implemented | Thread-pool execution in-process. Reproduction re-runs with the cache off and compares output hashes. |
+| Method selector | implemented | Rule-based on data profiles and objectives. Not learned. |
+| DAG workflows (conditions, sweeps, retries, approvals, `$ref` wiring) | implemented | Tested across engines in `tests/integration/test_cross_engine.py`. |
+| Discovery pipeline (10 stages) | implemented | SINDy/DMD/symbolic regression/regression candidates, calibration through `inverse_problems`, holdout, residual and noise-robustness checks. Hypotheses are never marked proven. |
+| Research orchestrator (18 roles, budgets, approval checkpoints) | partial | Deterministic roles built on the engines. The LLM proposer role is optional (see below). |
+| Hypothesis registry and governance | implemented | Status transitions enforced. `independently_replicated` needs replication evidence. |
+| Datasets (CSV/TSV/JSON/Parquet/Excel/NetCDF/HDF5/GraphML/GeoJSON…) | implemented | Pickle, joblib and `allow_pickle` formats rejected. Content hashes and versioning. |
+| Knowledge graph (RDF, SPARQL, SHACL) | partial | Not filtered per owner. Every authenticated reader sees the whole graph. |
+| Model registry | implemented | Model cards and versions. No artifact signing. |
+| REST API `/api/v1` + SSE | implemented | API-key auth with viewer/researcher/admin roles, audit log, rate limits per key. |
+| Python SDK (local and remote) | implemented | |
+| MCP server (stdio and streamable HTTP) | implemented | HTTP transport requires `UCIP_MCP_TOKEN`. No shell tool. |
+| Web workbench (React, 33 routes) | implemented | See `docs/WEB_WORKBENCH.md`. |
+| Domain plugins (11) | implemented | Manifests, synthetic datasets with fixed seeds and workflows. Datasets are synthetic, not real-world data. |
+| Anthropic LLM adapter | optional | Off unless configured. Every call needs the `external_llm` approval. Uses server-side refusal fallbacks (`fallbacks: "default"`). Output is recorded as `origin=llm, status=proposed` and is never evidence. |
+| Docker (`docker/Dockerfile`, `docker-compose.yml`) | implemented | Images not published. Not hardened for production. |
+
+## Known gaps and defects (open)
+
+API and runtime:
+1. Discovery runs do not store each candidate's predictions. The web workbench re-simulates candidates for the
+   observed-vs-predicted chart.
+2. `ResearchRequest` has no field restricting which engines the research agents may use. The UI checklist is
+   marked "not enforced".
+3. `POST /workflow-runs/{id}/replay` runs synchronously inside the request.
+4. Jobs do not record that they are reproductions of another job. The reproduction result is only returned to the caller.
+5. Execution defaults changed in Administration are held in memory and lost on restart.
+6. Uploaded datasets do not return their `domain` in the list endpoint, so the domain page cannot show
+   "already registered".
+7. Engines import helpers from each other (`graph`, `propagation.motter_lai`). These should move to a shared
+   private module. There is no `ExecutionContext.child()` helper for seeded sub-runs.
+8. The safe expression parser has no `IF THEN ELSE`, `MIN`/`MAX` or lookup functions (needed for system dynamics).
+9. `to_jsonable` does not downsample very large arrays. A `max_output_elements` policy is needed.
+
+Security (see `docs/SECURITY_MODEL.md`):
+10. The knowledge graph is shared by all authenticated users.
+11. XML inputs are parsed with DOCTYPE/ENTITY rejected, but `defusedxml` is not yet used throughout.
+12. The orchestrator, discovery pipeline and jobs run inside the API process. They are not sandboxed per job,
+    and there are no per-job memory limits.
+13. No independent security review, dependency audit pipeline or secrets scanning in CI.
+
+Science:
+14. Validation uses synthetic benchmarks with known answers. There are no comparisons on external reference
+    datasets yet, and no claims are made about real-world performance.
+15. Discovery supports polynomial-library ODEs. Delay, PDE and stochastic model discovery are not covered.
+
+## Continuation plan
+
+Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benchmarks/run_benchmarks.py` green.
+
+1. **Isolation.** Make the existing `isolation="process"` job path the default, with per-job memory
+   and time limits. Run the orchestrator as a job, not in the request thread. Make workflow replay async (gap 3).
+2. **Security hardening.** Per-owner knowledge-graph named graphs (gap 10). Use `defusedxml` everywhere (11).
+   Add `pip-audit`, secret scanning and SAST to CI. Persist administration settings (5). Commission an
+   independent review before any deployment claims.
+3. **Provenance completeness.** Store candidate predictions in discovery results (1). Add `reproduction_of`
+   to job records (4). Add an engine allow-list to `ResearchRequest` and enforce it in the selector and
+   orchestrator (2).
+4. **Framework cleanup.** Shared `ucip.engines._shared` module and `ExecutionContext.child(seed)` (7).
+   Parser whitelist extensions (8). Output size policy (9). `GraphInput` per-edge weight unions and node attributes.
+5. **Partial engines, by value.** System dynamics (pysd import, lookups, loop dominance), numerical (FEM
+   adapter), knowledge graph (Neo4j adapter), formal verification (cvc5/stormpy), digital twin (read-only
+   OPC UA/MQTT adapters behind the `external_connection` approval, never write paths), control (H∞),
+   topological (gudhi).
+6. **External validation.** For each engine, add at least one comparison against a published reference
+   dataset with citation (14), recorded in `docs/SCIENTIFIC_VALIDATION.md`. Never use fabricated values.
+7. **Discovery scope.** Weak-form SINDy for noisy data, delay embeddings, PDE-FIND (15).
+8. **Operations.** Postgres store option, object storage for artifacts, metrics/tracing, load tests. A
+   production-readiness claim needs all of these plus step 2's review.
+
+## How to re-verify
+
+```bash
+source .venv/bin/activate
+pytest tests                                   # full suite
+UCIP_RUN_EXAMPLES=1 pytest tests/integration/test_examples.py
+python benchmarks/run_benchmarks.py --output docs/BENCHMARK_REPORT.md
+ucip catalog                                   # regenerates the three catalogs
+ruff check packages tests scripts benchmarks examples
+(cd apps/web && npm ci && npm run build)
+```

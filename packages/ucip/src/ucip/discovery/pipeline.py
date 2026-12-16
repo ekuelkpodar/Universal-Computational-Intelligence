@@ -285,7 +285,7 @@ class DiscoveryPipeline:
         o = res["outputs"]
         eqs = o.get("equations") or {}
         if isinstance(eqs, list):
-            eqs = dict(zip(states, eqs))
+            eqs = dict(zip(states, eqs, strict=False))
         clean = {}
         for s in states:
             e = str(eqs.get(s, "0"))
@@ -431,7 +431,7 @@ class DiscoveryPipeline:
         ranked = sorted([c for c in ctx["candidates"] if c.get("validation", {}).get("holdout_rmse") is not None],
                         key=lambda c: (c["validation"]["holdout_rmse"], c.get("complexity") or 0))
         hyps = []
-        for i, c in enumerate(ranked):
+        for c in ranked:
             if c["family"] == "baseline":
                 continue
             v = c["validation"]

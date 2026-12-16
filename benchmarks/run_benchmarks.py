@@ -11,12 +11,13 @@ Usage: ``python benchmarks/run_benchmarks.py [--output benchmark-report.md] [--e
 from __future__ import annotations
 
 import argparse
-import re
 import json
 import platform
 import subprocess
 import sys
+import tempfile
 import time
+import xml.etree.ElementTree as ET  # parses pytest's own report only
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -28,19 +29,20 @@ def run_engine(engine_id: str) -> dict:
     if not test.exists():
         return {"engine": engine_id, "status": "no benchmark tests", "seconds": 0.0, "passed": 0, "failed": 0}
     t0 = time.perf_counter()
-    proc = subprocess.run([sys.executable, "-m", "pytest", str(test), "-q", "-p", "no:cacheprovider", "--no-header", "-rN"],
-                          cwd=ROOT, capture_output=True, text=True, timeout=1800)
-    dt = time.perf_counter() - t0
-    tail = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
-    passed = failed = skipped = 0
-
-    for n, kind in re.findall(r"(\d+) (passed|failed|skipped|error|errors)", tail):
-        if kind == "passed":
-            passed = int(n)
-        elif kind in ("failed", "error", "errors"):
-            failed += int(n)
-        elif kind == "skipped":
-            skipped = int(n)
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "junit.xml"
+        # counts come from the JUnit XML report, not from console text (addopts may silence the summary line)
+        proc = subprocess.run([sys.executable, "-m", "pytest", str(test), "-p", "no:cacheprovider", f"--junitxml={report}"],
+                              cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        dt = time.perf_counter() - t0
+        passed = failed = skipped = 0
+        if report.exists():
+            suite = ET.parse(report).getroot()
+            suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
+            total, fails, errs, skipped = (int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped"))
+            failed = fails + errs
+            passed = total - failed - skipped
+    tail = f"{passed} passed, {failed} failed, {skipped} skipped"
     return {"engine": engine_id, "status": "pass" if proc.returncode == 0 else "FAIL", "seconds": round(dt, 2),
             "passed": passed, "failed": failed, "skipped": skipped, "summary": tail}
 

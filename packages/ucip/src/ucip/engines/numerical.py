@@ -149,7 +149,7 @@ class NumericalEngine(Engine):
                                                    source="numerical", method=p.method,
                                                    interpretation="Requested per-step relative tolerance; global error may be larger."))
         t, *ys = downsample(sol.t, *sol.y)
-        out.visualizations.append(viz.line("ODE solution", t, dict(zip(state, ys)), "t", "state"))
+        out.visualizations.append(viz.line("ODE solution", t, dict(zip(state, ys, strict=False)), "t", "state"))
         if len(state) >= 2:
             out.visualizations.append(viz.line("Phase portrait", ys[0], {f"{state[1]} vs {state[0]}": ys[1]}, state[0], state[1]))
         return out
@@ -181,7 +181,7 @@ class NumericalEngine(Engine):
             res = optimize.root(lambda x: [float(f(*x)) for f in fns], x0, tol=p.tol)
             sol, conv, msg, nit = res.x.tolist(), bool(res.success), res.message, int(res.get("nfev", 0))
         resid = [float(f(*sol)) for f in fns]
-        out = Out({"solution": dict(zip(p.variables, sol)), "converged": conv, "message": msg, "iterations": nit,
+        out = Out({"solution": dict(zip(p.variables, sol, strict=False)), "converged": conv, "message": msg, "iterations": nit,
                    "residuals": resid, "max_abs_residual": float(np.max(np.abs(resid)))})
         out.check("converged", conv, msg)
         out.check("small_residual", max(abs(r) for r in resid) < 1e-6, resid, severity="warning")

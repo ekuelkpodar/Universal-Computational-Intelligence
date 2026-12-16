@@ -106,7 +106,7 @@ def run_pom(equations: dict[str, str], initial_conditions: dict[str, float], t_s
     for i in range(n_samples):
         if check_cancelled:
             check_cancelled()
-        params = {**fixed, **dict(zip(names, theta[i]))}
+        params = {**fixed, **dict(zip(names, theta[i], strict=False))}
         f = ode_rhs(equations, state, params)
         try:
             sol = solve_ivp(f, t_span, y0, t_eval=t_eval, method="LSODA", rtol=1e-6, atol=1e-9)
@@ -152,5 +152,5 @@ def run_pom(equations: dict[str, str], initial_conditions: dict[str, float], t_s
             "abc_posterior": summarise(abc_idx), "abc_n_accepted": int(len(abc_idx)),
             "abc_distance_threshold": float(dist[abc_idx[-1]]) if len(abc_idx) else None,
             "abc_samples": theta[abc_idx].tolist(), "pom_samples": theta[joint][:500].tolist(),
-            "best_fit": {"parameters": dict(zip(names, theta[int(np.argmin(dist))].tolist())) if ok.any() else None,
+            "best_fit": {"parameters": dict(zip(names, theta[int(np.argmin(dist))].tolist(), strict=False)) if ok.any() else None,
                          "distance": float(np.min(dist)) if ok.any() else None}}

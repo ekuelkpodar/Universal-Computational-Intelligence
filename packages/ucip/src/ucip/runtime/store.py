@@ -162,7 +162,7 @@ class Store:
                           (artifact_id,)).fetchone()
         if not r:
             return None
-        return dict(zip(["id", "name", "media_type", "sha256", "size_bytes", "description", "created_at", "owner"], r))
+        return dict(zip(["id", "name", "media_type", "sha256", "size_bytes", "description", "created_at", "owner"], r, strict=False))
 
     def get_artifact_bytes(self, artifact_id: str) -> bytes:
         meta = self.artifact_meta(artifact_id)

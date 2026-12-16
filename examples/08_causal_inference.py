@@ -4,7 +4,6 @@
 
 # %%
 import numpy as np
-
 from _client import client
 
 u = client()

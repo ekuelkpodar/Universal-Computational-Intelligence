@@ -1,6 +1,6 @@
 import pandas as pd
 import pytest
-
+from ucip.core.errors import InputValidationError
 from ucip.core.schemas import EngineRequest
 from ucip.runtime.datasets import DatasetRegistry
 from ucip.runtime.jobs import JobManager
@@ -51,7 +51,7 @@ def test_dataset_ingest_profile_and_refs(store):
                                     inputs={"expression": "x^2", "at": {"$ref": f"dataset:{v2['id']}#t"}}))
     assert job["status"] == "succeeded"
     assert job["result"]["dataset_refs"] == [v2["id"]]
-    with pytest.raises(Exception):
+    with pytest.raises(InputValidationError, match="not accepted"):
         reg.register_bytes(b"\x80\x04K\x01.", "evil.pkl")
 
 

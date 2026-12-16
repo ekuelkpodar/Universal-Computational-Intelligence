@@ -3,7 +3,6 @@
 import numpy as np
 import pandas as pd
 import pytest
-
 from ucip.discovery.pipeline import InvestigationRequest
 from ucip.discovery.research import ResearchRequest
 from ucip.runtime.platform import Platform

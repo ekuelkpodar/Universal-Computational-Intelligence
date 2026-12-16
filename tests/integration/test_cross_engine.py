@@ -7,7 +7,6 @@ asserts a scientific property of the end result, not just that it ran.
 import networkx as nx
 import numpy as np
 import pytest
-
 from ucip.runtime.jobs import JobManager
 from ucip.runtime.store import Store
 from ucip.workflows import WorkflowDefinition, WorkflowRunner, validate_workflow

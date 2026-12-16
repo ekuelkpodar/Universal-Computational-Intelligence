@@ -19,7 +19,7 @@ def to_cells(src: str) -> list[dict]:
     head = blocks[0].strip()
     if head:
         cells.append(("code", head))
-    for marker, body in zip(blocks[1::2], blocks[2::2]):
+    for marker, body in zip(blocks[1::2], blocks[2::2], strict=False):
         body = body.strip("\n")
         if "[markdown]" in marker:
             text = "\n".join(line[2:] if line.startswith("# ") else line.lstrip("#") for line in body.splitlines())
