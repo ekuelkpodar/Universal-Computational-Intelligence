@@ -39,6 +39,7 @@ export interface AlgorithmMeta {
   complexity: string | null
   deterministic: boolean
   long_running: boolean
+  approval_required?: string | null
 }
 
 export interface AlgorithmDetail extends AlgorithmMeta {

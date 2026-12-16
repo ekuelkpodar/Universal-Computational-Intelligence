@@ -3,7 +3,8 @@ thresholds), synthetic sensor streams with fault injection, EKF state synchroniz
 historical replay, a stateless real-time estimation step, calibration, predictive maintenance (RUL), scenario analysis,
 versioning and residual-based health monitoring.
 
-No network connections are opened: industrial connectors (OPC UA, MQTT, FMI) are planned optional adapters.
+Two read-only connectors (OPC UA Read, MQTT subscribe) are the only algorithms that open network connections; they need
+an administrator allow-list and the per-request ``external_connection`` approval (see ``ucip.engines._industrial``).
 """
 
 from __future__ import annotations
@@ -363,6 +364,54 @@ class MonitorInputs(AssimilationInputs):
     min_consecutive: int = Field(1, ge=1, le=100)
 
 
+_SENSOR_NAME = r"^[A-Za-z][A-Za-z0-9_]{0,39}$"
+
+
+class OPCUAReadInputs(Inputs):
+    endpoint: str = Field(..., max_length=300, description="opc.tcp://host:port[/path]; must be on UCIP_INDUSTRIAL_ENDPOINTS")
+    nodes: dict[str, str] = Field(..., min_length=1, max_length=100,
+                                  description="sensor name -> NodeId string, e.g. {'temp': 'ns=2;s=Line1.Temp'}")
+    samples: int = Field(1, ge=1, le=10_000)
+    interval_s: float = Field(1.0, ge=0, le=60)
+    timeout_s: float = Field(10.0, ge=1, le=60, description="connection and request timeout")
+
+    @model_validator(mode="after")
+    def _check(self):
+        import re
+
+        bad = [n for n in self.nodes if not re.match(_SENSOR_NAME, n)]
+        if bad:
+            raise ValueError(f"invalid sensor names {bad}")
+        if self.samples * self.interval_s > 3600:
+            raise ValueError("samples * interval_s must not exceed 3600 s")
+        return self
+
+
+class MQTTInputs(Inputs):
+    endpoint: str = Field(..., max_length=300, description="mqtt://host:port or mqtts://host:port (TLS, system CAs); "
+                          "must be on UCIP_INDUSTRIAL_ENDPOINTS")
+    topics: dict[str, str] = Field(..., min_length=1, max_length=50,
+                                   description="sensor name -> topic filter (MQTT wildcards + and # allowed)")
+    duration_s: float = Field(10.0, gt=0, le=3600)
+    max_messages: int = Field(10_000, ge=1, le=200_000)
+    json_field: str | None = Field(None, max_length=100, description="take this field when payloads are JSON objects "
+                                   "(otherwise the payload must be a JSON number)")
+    timeout_s: float = Field(10.0, ge=1, le=60)
+
+    @model_validator(mode="after")
+    def _check(self):
+        import re
+
+        bad = [n for n in self.topics if not re.match(_SENSOR_NAME, n)]
+        if bad:
+            raise ValueError(f"invalid sensor names {bad}")
+        for f in self.topics.values():
+            if not f or len(f) > 256 or "\x00" in f or any(("#" in lv and lv != "#") or ("+" in lv and lv != "+")
+                                                             for lv in f.split("/")) or ("#" in f and not f.endswith("#")):
+                raise ValueError(f"invalid MQTT topic filter {f!r}")
+        return self
+
+
 # ============================================================================= engine
 class DigitalTwinEngine(Engine):
     id = "digital_twin"
@@ -382,17 +431,19 @@ class DigitalTwinEngine(Engine):
     limitations = [
         "EKF linearization can diverge for strongly nonlinear dynamics or poor initial estimates (no UKF/particle filter).",
         "Parameters are fixed during assimilation (joint state-parameter estimation requires augmenting the state).",
-        "No live industrial connectivity: OPC UA, MQTT and FMI/FMU co-simulation adapters are not implemented and no "
-        "network connections are opened.",
+        "Live connectivity is read-only OPC UA (Read service, anonymous sessions) and MQTT (QoS 0 subscribe). There is no "
+        "write path, no OPC UA subscriptions/history read, no authenticated or certificate-secured OPC UA sessions and no "
+        "FMI/FMU co-simulation. Connectors need an administrator allow-list and a per-request approval.",
         "RUL prediction uses simple linear/exponential degradation models with bootstrap intervals.",
     ]
-    planned = ["OPC UA read-only connector (asyncua)", "MQTT subscriber (paho-mqtt)", "FMI/FMU co-simulation (fmpy)",
+    planned = ["OPC UA signed/encrypted sessions with server-held credentials", "FMI/FMU co-simulation (fmpy)",
                "unscented / ensemble Kalman filters", "joint state-parameter estimation", "persistent twin registry with "
                "version history (uses runtime storage)"]
     status = ImplementationStatus.PARTIAL
     benchmark = ("Simulated mass-spring-damper sensor stream assimilated with the EKF: estimated position RMSE well below the "
                  "sensor-noise RMSE; an injected sensor-bias fault is flagged by the NIS chi-square test; replay is "
-                 "deterministic (identical hash).")
+                 "deterministic (identical hash). The read-only connectors are tested against an in-process OPC UA server "
+                 "(asyncua) and a minimal local MQTT broker that records every packet the client sends (no PUBLISH).")
 
     # ------------------------------------------------------------------ versioning
     @algorithm("twin_version", inputs=VersionInputs, capabilities=["twin_versioning", "content_hashing", "definition_diff",
@@ -620,6 +671,48 @@ class DigitalTwinEngine(Engine):
                    "nis": u["nis"], "nis_threshold": thr, "alert": alert,
                    "health": tw.health_values(u["x"], p.t_now),
                    "health_alerts": _health_alerts(tw, np.array([p.t_now]), u["x"][None])})
+        return out
+
+    # ------------------------------------------------------------------ read-only live connectors
+    @algorithm("opcua_read", inputs=OPCUAReadInputs, capabilities=["industrial_data_acquisition", "opc_ua", "read_only"],
+               backend="asyncua client, Read service (Value attribute) only", requires=["asyncua"], deterministic=False,
+               approval="external_connection",
+               assumptions=["Values are read as the server reports them; t is the client's monotonic clock from the first read."])
+    def opcua_read(self, p: OPCUAReadInputs, ctx) -> Out:
+        """Poll OPC UA node values (read-only, anonymous) into a stream the assimilation algorithms accept."""
+        from ucip.engines import _industrial
+
+        _industrial.check_endpoint(p.endpoint, ("opc.tcp",))
+        r = _industrial.opcua_read(p.endpoint, p.nodes, p.samples, p.interval_s, p.timeout_s, ctx.check_cancelled,
+                                   ctx.progress)
+        out = Out({"endpoint": p.endpoint, **r, "samples": len(r["t"])})
+        bad = {n: sum(s != "Good" for s in v) for n, v in r["status"].items()}
+        out.check("endpoint_allow_listed", True, p.endpoint)
+        out.check("all_reads_good", not any(bad.values()), bad, severity="warning")
+        if any(r["non_numeric"].values()):
+            out.warnings.append(f"non-numeric values recorded as null: {r['non_numeric']}")
+        out.warnings.append("Live read: the result depends on the device state at read time and is not reproducible.")
+        return out
+
+    @algorithm("mqtt_subscribe", inputs=MQTTInputs, capabilities=["industrial_data_acquisition", "mqtt", "read_only"],
+               backend="paho-mqtt, SUBSCRIBE at QoS 0 only (no publish, no will message)", requires=["paho"],
+               deterministic=False, approval="external_connection",
+               assumptions=["Messages are timestamped on arrival (client monotonic clock, relative to the first message).",
+                            "QoS 0: messages lost by the broker or network are not detected."])
+    def mqtt_subscribe(self, p: MQTTInputs, ctx) -> Out:
+        """Collect numeric MQTT messages (subscribe only) into an event stream the assimilation algorithms accept."""
+        from ucip.engines import _industrial
+
+        scheme, host, port = _industrial.check_endpoint(p.endpoint, ("mqtt", "mqtts"))
+        r = _industrial.mqtt_subscribe(host, port, scheme == "mqtts", p.topics, p.duration_s, p.max_messages,
+                                       p.json_field, p.timeout_s, ctx.check_cancelled, ctx.progress)
+        out = Out({"endpoint": p.endpoint, **r})
+        out.check("endpoint_allow_listed", True, p.endpoint)
+        if r["rejected_payloads"]:
+            out.warnings.append(f"{r['rejected_payloads']} message(s) without a numeric payload were skipped")
+        if not r["t"]:
+            out.warnings.append("no numeric messages arrived during the subscription window")
+        out.warnings.append("Live read: the result depends on what the broker delivered and is not reproducible.")
         return out
 
     # ------------------------------------------------------------------ calibration

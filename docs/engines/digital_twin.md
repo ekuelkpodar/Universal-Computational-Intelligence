@@ -32,10 +32,28 @@ calibrates parameters, detects faults, forecasts remaining useful life and evalu
 | `predictive_maintenance` | scipy curve fitting + residual bootstrap | implemented |
 | `scenario_analysis` | RK4 (numpy) | implemented |
 | `health_monitoring` | EKF innovations + chi-square tests (scipy.stats) | implemented |
+| `opcua_read` | asyncua client, Read service only (anonymous) | implemented (requires asyncua; needs approval and allow-list) |
+| `mqtt_subscribe` | paho-mqtt, QoS 0 SUBSCRIBE only | implemented (requires paho-mqtt; needs approval and allow-list) |
+
+### Live connectors (read-only)
+`opcua_read` polls node values and `mqtt_subscribe` collects numeric messages. Both return `t` and
+`measurements` (sensor → values, `null` for a bad read or a message for another sensor), which is the
+stream format `assimilate`, `replay` and `health_monitoring` take. Neither can change the remote system:
+
+- **Off by default.** An administrator lists reachable endpoints in `UCIP_INDUSTRIAL_ENDPOINTS`
+  (comma-separated URLs; scheme, host and port must match). Anything else is refused before a socket opens.
+- **Approved per run.** The request must carry `approvals: ["external_connection"]`. The API audits the grant,
+  the job manager refuses requests without it, and a reproduction needs a fresh approval. Research agents,
+  workflows and the MCP server never add it. Results are never cached.
+- **Read paths only.** The adapter module (`ucip/engines/_industrial.py`) has no write, method-call,
+  node-management or publish code; a test scans its source, and the MQTT test broker records every packet
+  the client sends (no PUBLISH).
+- **Anonymous only.** Credentials are not accepted in inputs or URLs, because requests are stored in job
+  records. MQTT over TLS (`mqtts://`) verifies the server against the system CA bundle.
 
 ## Package integrations
-numpy, scipy, sympy (Jacobians). Planned: asyncua (OPC UA), paho-mqtt, FMPy (FMI co-simulation),
-filterpy (UKF/EnKF).
+numpy, scipy, sympy (Jacobians); optional asyncua (OPC UA, LGPL-3.0, imported only by `opcua_read`) and
+paho-mqtt (EPL-2.0/BSD-3-Clause) in the `twin` extra. Planned: FMPy (FMI co-simulation), filterpy (UKF/EnKF).
 
 ## Inputs
 `twin`: `TwinDefinition` (name, version, assets, state_variables, parameters, inputs as expressions of t,
@@ -56,7 +74,8 @@ adequate; sensors are independent; degradation follows the chosen trend family f
 EKF O(samples × substeps × n³); calibration O(iterations × simulation); scenario runs O(scenarios × steps).
 
 ## Known limitations
-No live connectors (OPC UA/MQTT/FMI), no UKF/EnKF/particle filters, no joint state–parameter estimation,
+Live connectors are read-only and anonymous: no OPC UA subscriptions, history reads or signed/encrypted
+sessions, MQTT QoS 0 only (losses are not detected), no FMI co-simulation. No UKF/EnKF/particle filters, no joint state–parameter estimation,
 no persistent twin registry (versions are content-hashed but not stored by this engine).
 
 ## Example use cases
@@ -80,5 +99,6 @@ time unit with no earlier false alarm; streaming `estimate_step` matches batch a
 recovers the true parameter; streams and replays are bit-reproducible.
 
 ## Implementation status
-**Partial.** 9 algorithms implemented and tested (7 tests). Planned: OPC UA / MQTT / FMI adapters,
+**Partial.** 11 algorithms implemented and tested; the connectors are tested against an in-process asyncua
+server and a minimal local MQTT broker, not against plant equipment. Planned: secured OPC UA sessions, FMI,
 UKF/EnKF, joint state–parameter estimation, persistent twin registry and event streaming.

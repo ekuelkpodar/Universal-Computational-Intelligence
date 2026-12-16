@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ucip.core.errors import (
     AlgorithmNotFoundError,
+    ApprovalRequiredError,
     BackendUnavailableError,
     CancelledError,
     InputValidationError,
@@ -95,6 +96,7 @@ class AlgorithmSpec:
     long_running: bool = False
     resources: ResourceRequirements | None = None
     output_model: type[BaseModel] | None = None
+    approval: str | None = None
 
 
 def algorithm(
@@ -114,6 +116,7 @@ def algorithm(
     long_running: bool = False,
     resources: ResourceRequirements | None = None,
     outputs: type[BaseModel] | None = None,
+    approval: str | None = None,
 ):
     """Decorator registering an engine method as an algorithm."""
 
@@ -135,6 +138,7 @@ def algorithm(
             long_running=long_running,
             resources=resources,
             output_model=outputs,
+            approval=approval,
         )
         return func
 
@@ -221,6 +225,7 @@ class Engine:
             complexity=spec.complexity,
             deterministic=spec.deterministic,
             long_running=spec.long_running,
+            approval_required=spec.approval,
         )
 
     def describe(self) -> EngineMetadata:
@@ -358,6 +363,10 @@ class Engine:
             dataset_refs=list(request.dataset_refs),
         )
         try:
+            if spec.approval and spec.approval not in request.approvals:
+                raise ApprovalRequiredError(
+                    f"{self.id}.{spec.id} needs the '{spec.approval}' approval; resubmit with approvals=['{spec.approval}'] "
+                    "once a person has authorised it")
             model = self.validate_input(spec.id, payload)
             ctx.check_cancelled()
             out = self.run(spec.id, model, ctx)

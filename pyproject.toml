@@ -29,6 +29,7 @@ knowledge = ["rdflib>=7.0", "pyshacl>=0.25"]
 reasoning = ["z3-solver>=4.12", "python-sat>=1.8.dev0", "cvc5>=1.1"]
 symbolic = []
 numerical = ["scikit-fem>=10"]
+twin = ["asyncua>=1.1", "paho-mqtt>=2.0"]
 topological = ["ripser>=0.6", "persim>=0.3"]
 control = ["control>=0.10", "filterpy>=1.4"]
 complexity = ["nolds>=0.6", "antropy>=0.1.6"]
@@ -46,7 +47,7 @@ api = ["fastapi>=0.110", "uvicorn>=0.27", "python-multipart>=0.0.9", "sse-starle
 mcp = ["mcp>=1.2"]
 development = ["pytest>=8", "hypothesis>=6.90", "ruff>=0.4", "httpx>=0.27"]
 all = [
-  "ucip[numerical,statistical,graph,simulation,optimization,machine-learning,causal,probability,knowledge,reasoning,topological,control,complexity,signal,spatial,anomaly,sensitivity,uncertainty,game-theory,decision,scientific-discovery,visualization,data,api,mcp]",
+  "ucip[numerical,twin,statistical,graph,simulation,optimization,machine-learning,causal,probability,knowledge,reasoning,topological,control,complexity,signal,spatial,anomaly,sensitivity,uncertainty,game-theory,decision,scientific-discovery,visualization,data,api,mcp]",
 ]
 
 [project.scripts]

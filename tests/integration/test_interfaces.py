@@ -187,3 +187,18 @@ def test_mcp_tools(plat):
     names = {t.name for t in tools}
     assert {"list_engines", "run_algorithm", "investigate", "knowledge_query"} <= names
     assert not any("shell" in n or "exec" in n for n in names)
+
+
+def test_external_connection_needs_approval(client, monkeypatch):
+    monkeypatch.delenv("UCIP_INDUSTRIAL_ENDPOINTS", raising=False)
+    body = {"algorithm_id": "opcua_read", "inputs": {"endpoint": "opc.tcp://127.0.0.1:4840", "nodes": {"t": "ns=2;i=2"}}}
+    r = client.post("/api/v1/engines/digital_twin/execute", json=body, headers=R)
+    assert r.status_code == 403 and "external_connection" in r.json()["detail"]
+    assert client.post("/api/v1/engines/digital_twin/execute", json={**body, "approvals": ["paid_service"]},
+                       headers=R).status_code == 422
+    job = client.post("/api/v1/engines/digital_twin/execute?wait=30", json={**body, "approvals": ["external_connection"]},
+                      headers=R).json()
+    assert job["status"] == "failed" and "allow-list" in str(job["error"] if "error" in job else job["result"]["errors"])
+    log = client.get("/api/v1/admin/audit", headers=A).json()
+    entries = log if isinstance(log, list) else log.get("items", log.get("entries", []))
+    assert any(e.get("action") == "approval_granted" for e in entries)

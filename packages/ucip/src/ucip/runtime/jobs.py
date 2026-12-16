@@ -221,6 +221,9 @@ class JobManager:
         if not engine.enabled:
             raise PermissionError(f"engine '{request.engine_id}' is disabled")
         algo_md = engine.algorithm_metadata(engine._algo(request.algorithm_id))
+        if algo_md.approval_required and algo_md.approval_required not in request.approvals:
+            raise PermissionError(f"{request.engine_id}.{request.algorithm_id} needs the '{algo_md.approval_required}' "
+                                  "approval, which a person must grant on the request")
         if memory_mb is not None and not (64 <= memory_mb <= self.max_memory_mb):
             raise ValueError(f"memory_mb must be between 64 and {self.max_memory_mb}")
         if self._q.qsize() >= self.max_queue:
@@ -238,7 +241,8 @@ class JobManager:
                "cache_key": cache_key, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
                "supervisor": supervisor_tag(), "reproduction_of": reproduction_of,
                "resources": engine.estimate_resources(request.algorithm_id, {**inputs, **params}).model_dump()}
-        cacheable = request.use_cache and (algo_md.deterministic or request.seed is not None)
+        # live external reads are never served from (or written to) the cache
+        cacheable = request.use_cache and not algo_md.approval_required and (algo_md.deterministic or request.seed is not None)
         if cacheable and (hit := self.store.cache_get(cache_key)):
             prev = self.store.jobs.get(hit)
             if prev and prev.get("status") == "succeeded":
@@ -284,7 +288,8 @@ class JobManager:
         orig = self.get(job_id)
         if orig["status"] != ExecutionStatus.SUCCEEDED.value:
             raise ValueError(f"only succeeded jobs can be reproduced (job {job_id} is {orig['status']})")
-        req = EngineRequest.model_validate({**orig["request"], "use_cache": False})
+        # an approval covers one run: a reproduction of a live read must be approved again
+        req = EngineRequest.model_validate({**orig["request"], "use_cache": False, "approvals": []})
         return self.submit(req, owner=owner, priority=orig.get("priority", 5), reproduction_of=job_id,
                            memory_mb=(orig.get("limits") or {}).get("memory_mb"))
 

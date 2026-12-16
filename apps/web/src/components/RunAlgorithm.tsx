@@ -72,6 +72,7 @@ export function RunAlgorithm({
   const [showOpts, setShowOpts] = useState(!!experimentId)
   const [jobIds, setJobIds] = useState<string[]>([])
   const [current, setCurrent] = useState<string | null>(null)
+  const [approved, setApproved] = useState(false)
   const initialized = useRef<string>('')
 
   useEffect(() => {
@@ -107,6 +108,7 @@ export function RunAlgorithm({
     const key = `${eng}.${alg}`
     if (initialized.current === key) return
     initialized.current = key
+    setApproved(false)
     const preset = {
       ...(presetFn?.(eng, alg, schema) ?? {}),
       ...(presets?.[key] ?? (key === `${engineId}.${algorithmId}` ? initialInputs : undefined) ?? {}),
@@ -128,6 +130,7 @@ export function RunAlgorithm({
     if (opts.seed.trim() !== '') body.seed = Number(opts.seed)
     if (opts.timeout.trim() !== '') body.timeout_s = Number(opts.timeout)
     if (opts.experiment) body.experiment_id = opts.experiment
+    if (approved && algMeta?.approval_required) body.approvals = [algMeta.approval_required]
     return body
   }
 
@@ -150,6 +153,7 @@ export function RunAlgorithm({
 
   const algMeta = algs.find((a) => a.id === alg)
   const clientErrors = Object.keys(errors).length + (raw && rawErr ? 1 : 0)
+  const needsApproval = !!algMeta?.approval_required && !approved
   const unavailable = algMeta && (!algMeta.available || algMeta.status === 'planned')
 
   if (engines.isLoading) return <Loading label="Loading engine registry…" />
@@ -204,6 +208,7 @@ export function RunAlgorithm({
               <Badge tone="muted">{algMeta.backend}</Badge>
               {!algMeta.deterministic && <Badge tone="muted">stochastic (set a seed)</Badge>}
               {algMeta.long_running && <Badge tone="warn">long-running</Badge>}
+              {algMeta.approval_required && <Badge tone="warn">needs approval: {algMeta.approval_required}</Badge>}
               {engine && !engine.enabled && <Badge tone="danger">engine disabled</Badge>}
             </div>
             <div className="text-muted">{algMeta.description}</div>
@@ -283,11 +288,22 @@ export function RunAlgorithm({
           )}
         </div>
 
+        {algMeta?.approval_required && (
+          <Notice tone="warn" className="mt-3">
+            This algorithm opens a live, read-only connection to an external system. It runs only if an administrator has
+            put the endpoint on the server's allow-list, and only when you approve this run (the approval is audited and
+            covers this run only).
+            <div className="mt-2">
+              <Checkbox label={`I approve this ${algMeta.approval_required.replace('_', ' ')} for this run`} checked={approved} onChange={setApproved} />
+            </div>
+          </Notice>
+        )}
+
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <Button variant="outline" onClick={() => validate.mutate()} loading={validate.isPending} disabled={!alg || !schema}>
             Validate
           </Button>
-          <Button variant="primary" onClick={() => run.mutate()} loading={run.isPending} disabled={!alg || !schema || !!unavailable}>
+          <Button variant="primary" onClick={() => run.mutate()} loading={run.isPending} disabled={!alg || !schema || !!unavailable || needsApproval}>
             Run
           </Button>
           {clientErrors > 0 && <span className="text-xs text-warn">{clientErrors} field issue(s) — the server will validate on submit</span>}

@@ -93,6 +93,7 @@ and jobs in process isolation with resource limits.
 | `UCIP_ISOLATION` | `process` (default for the server: forkserver, rlimits, killable) or `thread` |
 | `UCIP_MAX_JOB_MEMORY_MB` | largest memory budget a caller may request per job (default 16384). The default budget is 4096 MB above the worker's baseline |
 | `UCIP_WORKER_THREADS` | numeric-library threads per isolated worker (default: CPUs ÷ job workers) |
+| `UCIP_INDUSTRIAL_ENDPOINTS` | comma-separated `opc.tcp://`, `mqtt://` or `mqtts://` endpoints the read-only digital twin connectors may reach (default: none). Each run also needs the `external_connection` approval |
 | `UCIP_MAX_OUTPUT_ELEMENTS` | arrays in engine outputs larger than this are stored as `.npy` artifacts instead of inline JSON (default 1000000) |
 | `UCIP_MAX_ORCHESTRATIONS`, `UCIP_MAX_ORCHESTRATIONS_PER_OWNER` | concurrent workflow/discovery/research runs in total (8) and per user (4) |
 | `UCIP_CORS_ORIGINS` | allowed browser origins |

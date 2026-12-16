@@ -26,7 +26,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 20 | [Complexity Analysis Engine](engines/complexity_analysis.md) (`complexity_analysis`) | implemented | 15/15 | complex-systems | Logistic map: r=2.8 fixed point with lambda<0, r=3.2 period-2, r=4 lambda ~ ln 2; CSN power law on synthetic Pareto data. |
 | 21 | [Resilience Engine](engines/resilience.md) (`resilience`) | implemented | 11/11 | complex-systems | Barabasi-Albert graph more fragile under adaptive degree attack than random failure (R_targeted << R_random); analytic series/parallel/k-out-of-n reliability and MTTF; ER site percolation threshold <k>^-1. |
 | 22 | [Uncertainty Quantification Engine](engines/uncertainty.md) (`uncertainty`) | implemented | 8/8 | uncertainty-and-sensitivity | Y = 2 X1 + 3 X2 with X1~N(1,0.5^2), X2~N(2,0.2^2): MC and linear variance equal 1.36 analytically; Y = X1 X2 exact variance mu1^2 s2^2 + mu2^2 s1^2 + s1^2 s2^2 recovered by MC and PCE; PCE Sobol indices of a linear model equal a_i^2 s_i^2 / Var(Y). |
-| 23 | [Digital Twin Engine](engines/digital_twin.md) (`digital_twin`) | partial | 9/9 | simulation-and-twins | Simulated mass-spring-damper sensor stream assimilated with the EKF: estimated position RMSE well below the sensor-noise RMSE; an injected sensor-bias fault is flagged by the NIS chi-square test; replay is deterministic (identical hash). |
+| 23 | [Digital Twin Engine](engines/digital_twin.md) (`digital_twin`) | partial | 11/11 | simulation-and-twins | Simulated mass-spring-damper sensor stream assimilated with the EKF: estimated position RMSE well below the sensor-noise RMSE; an injected sensor-bias fault is flagged by the NIS chi-square test; replay is deterministic (identical hash). The read-only connectors are tested against an in-process OPC UA server (asyncua) and a minimal local MQTT broker that records every packet the client sends (no PUBLISH). |
 | 24 | [Visualization Engine](engines/visualization.md) (`visualization`) | partial | 19/19 | presentation | Rendered PNGs start with the PNG magic bytes and decode to the requested pixel size; SVGs are well-formed XML with an <svg> root; every builder's spec passes validate_spec; renders are byte-identical for the same spec and seed; the logistic-map bifurcation diagram has a single branch at x*=1-1/r below r=3 and two above it, and the Lorenz attractor's largest Lyapunov exponent ≈ 0.9. |
 | 25 | [Experimentation Engine](engines/experimentation.md) (`experimentation`) | partial | 6/6 | research-automation | A full-factorial experiment on a known linear response y = 3 + 2A - 1.5B + 0.5AB recovers main effects 4 and -3 and interaction 1 exactly; re-running an experiment with the same seed yields identical result hashes; a 2^(4-1) design with D = ABC has resolution IV; Bayesian optimisation locates the minimum of a quadratic response. |
 | 26 | [Symbolic Computing Engine](engines/symbolic_computing.md) (`symbolic_computing`) | implemented | 10/10 | mathematical-foundations | d/dx sin(x^2) = 2x cos(x^2); simplify(sin^2 x + cos^2 x) = 1; integral of exp(-x^2) over R = sqrt(pi); x^2 - 5x + 6 = 0 has roots {2, 3}; E = m c^2 is dimensionally consistent while E = m c is not. |
@@ -45,7 +45,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 11/12 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 414 algorithms, 413 available in this environment.
+Total: 40 engines, 416 algorithms, 415 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -447,12 +447,12 @@ Model-based digital twins: versioned twin definitions (safe-expression ODE dynam
 - **Optional packages:** asyncua, paho-mqtt, fmpy, filterpy
 - **Data modalities:** time_series, sensor_streams, equations
 
-**Planned (not implemented):** OPC UA read-only connector (asyncua); MQTT subscriber (paho-mqtt); FMI/FMU co-simulation (fmpy); unscented / ensemble Kalman filters; joint state-parameter estimation; persistent twin registry with version history (uses runtime storage)
+**Planned (not implemented):** OPC UA signed/encrypted sessions with server-held credentials; FMI/FMU co-simulation (fmpy); unscented / ensemble Kalman filters; joint state-parameter estimation; persistent twin registry with version history (uses runtime storage)
 
 **Limitations:**
 - EKF linearization can diverge for strongly nonlinear dynamics or poor initial estimates (no UKF/particle filter).
 - Parameters are fixed during assimilation (joint state-parameter estimation requires augmenting the state).
-- No live industrial connectivity: OPC UA, MQTT and FMI/FMU co-simulation adapters are not implemented and no network connections are opened.
+- Live connectivity is read-only OPC UA (Read service, anonymous sessions) and MQTT (QoS 0 subscribe). There is no write path, no OPC UA subscriptions/history read, no authenticated or certificate-secured OPC UA sessions and no FMI/FMU co-simulation. Connectors need an administrator allow-list and a per-request approval.
 - RUL prediction uses simple linear/exponential degradation models with bootstrap intervals.
 
 ## 24. Visualization Engine (`visualization`)

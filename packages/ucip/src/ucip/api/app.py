@@ -11,7 +11,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,6 +46,8 @@ class ExecuteBody(BaseModel):
     use_cache: bool = True
     priority: int = Field(5, ge=0, le=9)
     memory_mb: int | None = Field(None, ge=64, description="memory budget (MB) for an isolated worker above its baseline; capped by the server")
+    approvals: list[Literal["external_connection"]] = Field(
+        [], description="approvals the caller grants for this run (audited); needed by live industrial reads")
 
 
 class TransformBody(BaseModel):
@@ -215,7 +217,10 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     @app.post(f"{API}/engines/{{engine_id}}/execute", status_code=202)
     def execute(engine_id: str, body: ExecuteBody, wait: float = Query(0, ge=0, le=60), p: Principal = Depends(researcher)):
         req = EngineRequest(engine_id=engine_id, algorithm_id=body.algorithm_id, inputs=body.inputs, parameters=body.parameters,
-                            seed=body.seed, experiment_id=body.experiment_id, timeout_s=body.timeout_s, use_cache=body.use_cache)
+                            seed=body.seed, experiment_id=body.experiment_id, timeout_s=body.timeout_s, use_cache=body.use_cache,
+                            approvals=body.approvals)
+        if body.approvals:
+            audit(p, "approval_granted", f"{engine_id}.{body.algorithm_id}", {"approvals": body.approvals})
         try:
             job = plat.jobs.submit(req, owner=p.name, priority=body.priority, memory_mb=body.memory_mb)
         except ValueError as exc:

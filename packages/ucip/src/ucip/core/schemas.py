@@ -78,6 +78,8 @@ class AlgorithmMetadata(BaseModel):
     complexity: str | None = None
     deterministic: bool = True
     long_running: bool = False
+    approval_required: str | None = Field(
+        None, description="approval a request must carry (e.g. 'external_connection'); never granted automatically")
 
 
 class EngineMetadata(BaseModel):
@@ -114,6 +116,8 @@ class EngineRequest(BaseModel):
     experiment_id: str | None = None
     timeout_s: float | None = None
     use_cache: bool = True
+    approvals: list[Literal["external_connection"]] = Field(
+        [], description="approvals a person granted for this request; algorithms that need one refuse to run without it")
 
 
 class UncertaintyEstimate(BaseModel):

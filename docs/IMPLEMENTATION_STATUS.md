@@ -26,9 +26,9 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 414 (413 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Algorithms registered | 416 (415 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 348 reference tests, 0 failures, 184 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 424 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Full test suite | 432 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -61,7 +61,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 20 | complexity_analysis | implemented | 15 | Grid continuation (no pseudo-arclength). No transfer entropy or multifractal DFA. |
 | 21 | resilience | implemented | 11 | No physics-based flows (wntr/pandapower planned). Exact reliability only for small graphs. |
 | 22 | uncertainty | implemented | 8 | |
-| 23 | digital_twin | partial | 9 | No OPC UA/MQTT/FMI adapters. Streams are replayed or synthetic. Simulation-only control. |
+| 23 | digital_twin | partial | 11 | Live data only through read-only, anonymous OPC UA Read and MQTT subscribe, behind an admin allow-list and a per-run approval; tested against local test servers, not plant equipment. No FMI. Simulation-only control. |
 | 24 | visualization | partial | 19 | No exact Plotly static export (kaleido). |
 | 25 | experimentation | partial | 6 | No MLflow/W&B/DVC tracking adapters. |
 | 26 | symbolic_computing | implemented | 10 | |
@@ -155,8 +155,9 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
 5. **Partial engines, by value.** In progress. Done 2026-12-16: system dynamics loop dominance (loops-that-matter
    scores) and a Vensim `.mdl` importer (pysd was dropped: it executes generated Python), control H∞ synthesis
    (DGKF), numerical P1/P2 finite elements (scikit-fem), formal verification cvc5 cross-check and MDP max/min
-   reachability. Remaining: knowledge graph (Neo4j adapter), digital twin (read-only OPC UA/MQTT adapters behind
-   the `external_connection` approval, never write paths), topological (alpha/witness complexes: gudhi wheels
+   reachability, digital twin read-only OPC UA/MQTT connectors (admin allow-list `UCIP_INDUSTRIAL_ENDPOINTS` plus a
+   per-run `external_connection` approval enforced by the engine framework and job manager). Remaining: knowledge
+   graph (Neo4j adapter), topological (alpha/witness complexes: gudhi wheels
    bundle GPL-licensed CGAL code, so adding it is a licensing decision for the organization, not taken here).
 6. **External validation.** For each engine, add at least one comparison against a published reference
    dataset with citation (14), recorded in `docs/SCIENTIFIC_VALIDATION.md`. Never use fabricated values.
