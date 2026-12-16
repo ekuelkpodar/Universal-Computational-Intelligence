@@ -1,0 +1,37 @@
+{
+  "source": "Test Set for IVP Solvers, https://archimede.uniba.it/~testset/",
+  "license": "Copyright DM (University of Bari), INdAM, SMC and STW; non-exclusive license to use free of charge for research purposes; no redistribution grant. Not stored in this repository. Terms: https://archimede.uniba.it/~testset/testsetivpsolvers/?page_id=34",
+  "fetched": "2026-12-16",
+  "files": {
+    "hires.f": {
+      "url": "https://archimede.uniba.it/~testset/src/problems/hires.f",
+      "sha256": "da56c5c4ef45174b6cbbadbb5d9dc0c54e6a7520054042b6ab2a55f0b2e5cb9d",
+      "bytes": 5229
+    },
+    "rober.f": {
+      "url": "https://archimede.uniba.it/~testset/src/problems/rober.f",
+      "sha256": "8a0baa38ee982706d72579da74ca0fde1a9663f130ff84043dbf52c17a7da40e",
+      "bytes": 4321
+    },
+    "orego.f": {
+      "url": "https://archimede.uniba.it/~testset/src/problems/orego.f",
+      "sha256": "aa58d9090f1f581f2e60e29b02b409466197981f5399120ce66bfb2d34f41c27",
+      "bytes": 4457
+    },
+    "vdpol.f": {
+      "url": "https://archimede.uniba.it/~testset/src/problems/vdpol.f",
+      "sha256": "e1eeff4e7fdfe9df4a630f05370cdc742d1488307f684cdfa54b0cfa4efe8b9b",
+      "bytes": 3953
+    },
+    "e5.f": {
+      "url": "https://archimede.uniba.it/~testset/src/problems/e5.f",
+      "sha256": "d2ccae155ae0c9fc313463036e01bfae88661749ce53e228d35282fcf408f118",
+      "bytes": 4742
+    },
+    "pollu.f": {
+      "url": "https://archimede.uniba.it/~testset/src/problems/pollu.f",
+      "sha256": "2aba777ee6de34e0ee074951375e029ad5171e937dabb7ab4c6461c0736e6c20",
+      "bytes": 9922
+    }
+  }
+}

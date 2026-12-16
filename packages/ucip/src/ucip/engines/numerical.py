@@ -27,6 +27,8 @@ class ODEInputs(Inputs):
     atol: float = Field(1e-10, gt=0)
     n_points: int = Field(500, ge=2, le=100_000)
     max_step: float | None = Field(None, gt=0)
+    global_error_check: bool = Field(False, description="re-solve with rtol and atol 100x tighter and report the "
+                                                        "difference as an estimate of the global error (about 2-5x cost)")
 
 
 class QuadInputs(Inputs):
@@ -155,21 +157,42 @@ class NumericalEngine(Engine):
         state = list(p.initial_conditions)
         f = ode_rhs(p.equations, state, p.parameters)
         t_eval = np.linspace(p.t_span[0], p.t_span[1], p.n_points)
+        y0 = [p.initial_conditions[v] for v in state]
         kw = {"max_step": p.max_step} if p.max_step else {}
-        sol = integrate.solve_ivp(f, p.t_span, [p.initial_conditions[v] for v in state], method=p.method,
-                                  t_eval=t_eval, rtol=p.rtol, atol=p.atol, **kw)
-        out = Out({"t": sol.t, "y": {v: sol.y[i] for i, v in enumerate(state)}, "success": bool(sol.success),
+
+        def solve(rtol: float, atol: float):
+            sol = integrate.solve_ivp(f, p.t_span, y0, method=p.method, t_eval=t_eval, rtol=rtol, atol=atol, **kw)
+            # On failure scipy can return y as an empty list; keep the (n_state, n_points) shape.
+            return sol, np.asarray(sol.y, dtype=float).reshape(len(state), -1)
+
+        sol, Y = solve(p.rtol, p.atol)
+        out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": bool(sol.success),
                    "message": sol.message, "nfev": int(sol.nfev), "method": p.method,
                    "tolerances": {"rtol": p.rtol, "atol": p.atol}})
         out.check("solver_success", sol.success, sol.message)
-        out.check("finite_solution", bool(np.all(np.isfinite(sol.y))), None)
+        out.check("finite_solution", bool(np.all(np.isfinite(Y))), None)
+        if p.global_error_check and sol.success:
+            fine, Yf = solve(p.rtol / 100, max(p.atol / 100, 1e-300))
+            if fine.success and Yf.shape == Y.shape:
+                diff = np.abs(Y - Yf)
+                scale = p.atol + p.rtol * np.abs(Yf)
+                ratio = float(np.max(diff / scale))
+                out.outputs["global_error_estimate"] = {
+                    "max_abs": float(np.max(diff)), "max_weighted": ratio, "nfev_reference": int(fine.nfev),
+                    "per_state_max_abs": {v: float(np.max(diff[i])) for i, v in enumerate(state)}}
+                out.check("global_error_within_tolerance", ratio <= 100.0,
+                          f"max |y - y_ref| / (atol + rtol |y_ref|) = {ratio:.3g} against a re-solve with 100x "
+                          "tighter tolerances", severity="warning")
+            else:
+                out.warnings.append(f"global error check: the tighter re-solve failed ({fine.message})")
         out.uncertainty.append(UncertaintyEstimate(quantity="local_truncation_error", std=p.rtol, kind="tolerance",
                                                    source="numerical", method=p.method,
                                                    interpretation="Requested per-step relative tolerance; global error may be larger."))
-        t, *ys = downsample(sol.t, *sol.y)
-        out.visualizations.append(viz.line("ODE solution", t, dict(zip(state, ys, strict=False)), "t", "state"))
-        if len(state) >= 2:
-            out.visualizations.append(viz.line("Phase portrait", ys[0], {f"{state[1]} vs {state[0]}": ys[1]}, state[0], state[1]))
+        if Y.shape[1]:
+            t, *ys = downsample(sol.t, *Y)
+            out.visualizations.append(viz.line("ODE solution", t, dict(zip(state, ys, strict=False)), "t", "state"))
+            if len(state) >= 2:
+                out.visualizations.append(viz.line("Phase portrait", ys[0], {f"{state[1]} vs {state[0]}": ys[1]}, state[0], state[1]))
         return out
 
     @algorithm("quad", inputs=QuadInputs, capabilities=["numerical_integration"], backend="scipy.integrate.quad (QUADPACK)")

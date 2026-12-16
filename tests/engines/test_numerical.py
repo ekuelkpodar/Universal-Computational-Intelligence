@@ -69,3 +69,24 @@ def test_finite_element_maximum_principle_and_validation(run):
     bad = run("numerical", "finite_element", expect_success=False, k="x-0.5")
     assert "k > 0" in bad.errors[0]
     assert run("numerical", "finite_element", expect_success=False, f="__import__('os')").status.value == "failed"
+
+
+def test_ode_solver_failure_is_reported_not_raised(run):
+    # y' = y^2, y(0) = 1 blows up at t = 1: the solver stops early and the run reports it.
+    r = run("numerical", "ode_solve", equations={"y": "y^2"}, initial_conditions={"y": 1.0}, t_span=[0, 2], method="RK45",
+            n_points=5)
+    checks = {c["name"]: c["passed"] for c in r.validation.checks}
+    assert r.outputs["success"] is False and checks["solver_success"] is False
+    assert len(r.outputs["y"]["y"]) == len(r.outputs["t"])
+
+
+def test_ode_global_error_check(run):
+    # Exponential decay: the estimate from a 100x tighter re-solve tracks the true error to within its order.
+    import numpy as np
+
+    r = run("numerical", "ode_solve", equations={"y": "-y"}, initial_conditions={"y": 1.0}, t_span=[0, 5], rtol=1e-4,
+            atol=1e-8, n_points=11, global_error_check=True)
+    est = r.outputs["global_error_estimate"]["max_abs"]
+    true = float(np.max(np.abs(np.asarray(r.outputs["y"]["y"]) - np.exp(-np.asarray(r.outputs["t"])))))
+    assert 0.3 * true <= est <= 3 * true
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["global_error_within_tolerance"]

@@ -28,8 +28,8 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 501 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
-| External validation | statistical engine vs all 47 NIST StRD datasets; 49 certified-value tests pass (floors about 1 digit below measured) | `docs/EXTERNAL_VALIDATION.md` |
+| Full test suite | 521 passed, 0 failed, 20 skipped (the examples, which are opt-in) with the IVP test set cached; without it 8 more skip | `pytest tests` |
+| External validation | statistical engine vs all 47 NIST StRD datasets (49 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -41,7 +41,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | # | Engine | Status | Algorithms | Main documented gaps |
 |---|---|---|---|---|
 | 01 | mathematical | implemented | 8 | |
-| 02 | numerical | partial | 9 | FEM limited to 2-D steady problems on rectangles (scikit-fem). No FVM or DAE solver. Other PDEs are 1-D finite differences. |
+| 02 | numerical | partial | 9 | FEM limited to 2-D steady problems on rectangles (scikit-fem). No FVM or DAE solver. Other PDEs are 1-D finite differences. `ode_solve` checked against six IVP test set problems; E5 is not solved (`docs/EXTERNAL_VALIDATION.md`). |
 | 03 | statistical | implemented | 12 | Externally validated on NIST StRD (`docs/EXTERNAL_VALIDATION.md`). |
 | 04 | probability | implemented | 8 | |
 | 05 | graph | implemented | 17 | Exact algorithms are bounded by node limits. node2vec uses PPMI+SVD, not skip-gram. No 4-node motifs. |
@@ -132,8 +132,9 @@ Security (see `docs/SECURITY_MODEL.md`):
 
 Science:
 14. Validation mostly uses synthetic benchmarks with known answers. Partly fixed: the statistical engine
-    (descriptive, OLS, nonlinear least squares) is scored against all 47 NIST StRD datasets
-    (`docs/EXTERNAL_VALIDATION.md`). The other 39 engines have no external reference-dataset comparison yet, and no
+    (descriptive, OLS, nonlinear least squares) is scored against all 47 NIST StRD datasets, and the numerical
+    engine's `ode_solve` against six stiff problems of the IVP test set (`docs/EXTERNAL_VALIDATION.md`). The other
+    38 engines have no external reference-dataset comparison yet, and no
     claims are made about real-world performance.
 15. ~~Discovery supports polynomial-library ODEs only.~~ Partly fixed: weak-form SINDy (also used by the discovery pipeline), PDE-FIND and Hankel (delay-embedding) DMD. Noisy-PDE (weak-form) and stochastic model discovery are not covered.
 
@@ -174,7 +175,13 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
 6. **External validation.** In progress. Done 2026-12-16: the NIST StRD suites (vendored unmodified with a
    SHA-256 manifest, `scripts/fetch_nist_strd.py`) score the statistical engine. They found and fixed two real
    accuracy problems: OLS lost every digit on Filip (pinv on an ill-conditioned design; now Householder QR, 8.1
-   digits) and there was no general nonlinear least squares (added `nonlinear_regression`). Remaining: a
+   digits) and there was no general nonlinear least squares (added `nonlinear_regression`). Also done: `ode_solve`
+   against the reference solutions of six IVP test set problems (HIRES, ROBER, OREGO, VDPOL, E5, POLLU; the files
+   are research-use only, so they are fetched into a git-ignored cache by `scripts/fetch_ivp_testset.py` and only
+   their hashes are committed). It found that the engine raised IndexError when LSODA failed (fixed), that BDF and
+   LSODA can report success with ROBER wrong by orders of magnitude at loose tolerances (added the opt-in
+   `global_error_check`), and that no scipy integrator solves E5 (documented, not fixed). Whether research-use
+   files may be used in the organization's validation is a licensing question for the organization. Remaining: a
    published reference for each of the other engines (14), recorded in `docs/EXTERNAL_VALIDATION.md` by
    `validation/run_external_validation.py`. Never use fabricated values.
 7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
@@ -189,7 +196,8 @@ pytest tests                                   # full suite
 UCIP_RUN_EXAMPLES=1 pytest tests/integration/test_examples.py
 python benchmarks/run_benchmarks.py --output docs/BENCHMARK_REPORT.md
 ucip catalog                                   # regenerates the three catalogs
-python validation/run_external_validation.py   # NIST StRD comparison -> docs/EXTERNAL_VALIDATION.md
+python scripts/fetch_ivp_testset.py            # caches the IVP test set files (not committed; research-use licence)
+python validation/run_external_validation.py   # NIST StRD + IVP test set -> docs/EXTERNAL_VALIDATION.md
 ruff check packages tests scripts benchmarks examples
 (cd apps/web && npm ci && npm run build)
 ```
