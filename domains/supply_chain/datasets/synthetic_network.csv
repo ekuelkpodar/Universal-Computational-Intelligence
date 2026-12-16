@@ -1,0 +1,11 @@
+source,target,capacity,unit_cost
+supplier_A,plant_1,80,2
+supplier_B,plant_1,50,3
+supplier_B,plant_2,70,2
+plant_1,dc_north,90,1
+plant_2,dc_north,40,2
+plant_2,dc_south,60,1
+dc_north,market,100,1
+dc_south,market,60,1
+source,supplier_A,80,0
+source,supplier_B,120,0

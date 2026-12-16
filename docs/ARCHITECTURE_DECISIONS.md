@@ -1,0 +1,65 @@
+# Architecture Decision Records
+
+## ADR-001 — One Python distribution with subpackages instead of eight distributions
+**Context.** The specification suggests `packages/ucip-core`, `ucip-engines`, `ucip-runtime`, and so on.
+**Decision.** Ship one distribution, `ucip`, at `packages/ucip/src/ucip`, with subpackages `core`,
+`engines`, `runtime`, `workflows`, `discovery`, `knowledge`, `sdk`, `mcp`, `api` and `domains`. Optional
+dependency groups (`pyproject.toml` extras) supply the modularity that matters for installation.
+**Consequences.** It installs and versions as one unit, and imports stay simple. The core has no
+dependency on engines, and engines depend only on `ucip.core`, so the package can be split later without
+code changes. Third-party engines are already separate distributions, registered through entry points.
+
+## ADR-002 — Engines are logical capabilities, not microservices
+Each engine is a Python module and class. Isolation happens per job (an isolated worker process), not
+per engine. This avoids running 40 services while still protecting the API from crashes and runaway memory
+in native code.
+
+## ADR-003 — Single input model per algorithm; defaults mark parameters
+One pydantic model per algorithm keeps engine code short and the JSON Schema complete for generated forms.
+`get_parameter_schema` derives the parameter subset (the fields with defaults).
+
+## ADR-004 — SQLite + content-addressed files for local mode
+Local mode must need no infrastructure. The store exposes a narrow document-collection interface. The
+PostgreSQL, Redis and object-storage backends for research-server mode are **not implemented yet** (status file).
+
+## ADR-005 — Safe expression language instead of code execution
+Users write models as mathematical expressions (ODE right-hand sides, objectives, constraints, conditions).
+The parser walks the Python AST against a whitelist and builds SymPy objects directly. There is no `eval`,
+`sympify` or pickle. Size, node-count and exponent limits block resource-exhaustion inputs.
+
+## ADR-006 — Workflows are DAGs; iteration lives in the orchestrator
+Unmanaged cycles make provenance and termination hard to reason about. Sweeps cover parameter iteration.
+Adaptive loops (iterative experimentation) belong to the research orchestrator, which has explicit budgets
+and termination conditions.
+
+## ADR-007 — Deterministic research orchestrator; LLM optional
+A deterministic, rule-based orchestrator implements the research agents (planning, data quality, statistics,
+networks, causal, discovery, simulation, validation, critique, reproducibility, report, and so on). It runs
+without an API key and is fully reproducible. LangGraph, OpenAI Agents SDK and DSPy were not adopted: they
+add moving parts without adding computational capability here. A provider-independent `LLMProvider`
+(Anthropic SDK; OpenAI-compatible endpoint for local models) can be enabled for conjecture generation and
+narrative text. Anything it produces is labeled `origin="llm"` and never counted as evidence.
+
+## ADR-008 — Forkserver-isolated worker processes
+`fork` from a multithreaded server process risks deadlocks, and `spawn` re-imports the scientific stack for
+every job (seconds). A single-threaded forkserver preloads the registry once, so children start fast and
+safely. Children get `RLIMIT_AS`/`RLIMIT_CPU` and are killed on timeout or cancellation.
+
+## ADR-009 — Honest maturity labels enforced by the runtime
+Every engine and algorithm carries an `ImplementationStatus`. `PLANNED` algorithms cannot run. Algorithms
+with missing optional modules report `available=false` and the missing modules. Status documents are
+generated from the registry (`ucip catalog`), so they cannot drift from the code.
+
+## ADR-010 — Hypothesis status transitions are constrained
+The hypothesis registry enforces a transition graph. `provisionally_supported` requires supporting evidence.
+`independently_replicated` requires supporting evidence from at least two independent sources. No path leads
+to "proven".
+
+## ADR-011 — No separate workflow orchestrator (Prefect/Temporal) yet
+The local DAG runner covers the requirements of Phases 0–5. Adding Prefect or Temporal now would mean two
+overlapping orchestrators. Revisit when distributed execution (Phase 6) needs durable cross-host scheduling.
+
+## ADR-012 — Local mode runs without authentication only when no keys are configured
+When no API keys are configured, the server runs in "local development" mode with an admin principal,
+and `/health` says so. Configuring any key (environment variable or admin-created) turns on
+authentication for every route except `/health`. The Docker Compose file requires keys.

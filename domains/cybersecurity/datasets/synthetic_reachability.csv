@@ -1,0 +1,13 @@
+source,target,effort
+internet,web_dmz,1
+internet,vpn_gw,1
+web_dmz,app_srv,2
+vpn_gw,workstation_1,2
+vpn_gw,workstation_2,2
+workstation_1,file_srv,2
+workstation_2,file_srv,2
+app_srv,db_srv,3
+file_srv,dc,4
+workstation_1,dc,5
+app_srv,dc,5
+dc,db_srv,1

@@ -1,0 +1,29 @@
+# Local research-server deployment. Only the `ucip` service is required; the profile-gated
+# services are optional integrations (not yet wired into the platform — see docs/IMPLEMENTATION_STATUS.md).
+services:
+  ucip:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      UCIP_API_KEYS: ${UCIP_API_KEYS:?set UCIP_API_KEYS, e.g. "change-me-admin:admin:admin"}
+      UCIP_CORS_ORIGINS: ${UCIP_CORS_ORIGINS:-}
+    volumes: ["ucip-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 8g
+  ucip-mcp:
+    profiles: ["mcp"]
+    build: { context: ., dockerfile: docker/Dockerfile }
+    command: ["ucip-mcp", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8765"]
+    environment: { UCIP_MCP_TOKEN: "${UCIP_MCP_TOKEN:?set UCIP_MCP_TOKEN}", UCIP_MCP_DATA_DIR: /data/inbox }
+    ports: ["127.0.0.1:8765:8765"]
+    volumes: ["ucip-data:/data"]
+  neo4j:
+    profiles: ["knowledge"]
+    image: neo4j:5
+    environment: { NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD}" }
+    ports: ["127.0.0.1:7474:7474", "127.0.0.1:7687:7687"]
+volumes:
+  ucip-data: {}

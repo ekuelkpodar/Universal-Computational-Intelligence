@@ -1,0 +1,103 @@
+"""Discovery pipeline and research orchestrator (deterministic, no LLM)."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from ucip.discovery.pipeline import InvestigationRequest
+from ucip.discovery.research import ResearchRequest
+from ucip.runtime.platform import Platform
+
+
+@pytest.fixture(scope="module")
+def plat(tmp_path_factory):
+    from ucip.runtime.store import Store
+
+    return Platform(store=Store(tmp_path_factory.mktemp("store")), isolation="thread", max_workers=2)
+
+
+def _linear(seed=0, n=200):
+    rng = np.random.default_rng(seed)
+    x1, x2 = rng.uniform(0, 5, n), rng.uniform(0, 5, n)
+    return pd.DataFrame({"x1": x1, "x2": x2, "y": 3 * x1 - 2 * x2 + 0.5 + rng.normal(0, 0.1, n)})
+
+
+def test_relationship_investigation_supports_true_law_and_never_proves(plat):
+    df = _linear()
+    ds = plat.datasets.register_dataframe(df, name="linear")
+    inv = plat.discovery.create(InvestigationRequest(question="What determines y?", dataset_id=ds["id"], target_columns=["y"]))
+    res = plat.discovery.run(inv["id"])
+    assert res["status"] == "succeeded", res.get("error")
+    assert all(s["status"] == "completed" for s in res["stages"].values())
+    top = res["stages"]["comparison"]["summary"]["ranking"][0]
+    assert top["status"] == "provisionally_supported"
+    assert top["holdout_r2"] > 0.99
+    statuses = {plat.hypotheses.get(h)["status"] for h in res["hypothesis_ids"]}
+    assert "proven" not in statuses and statuses <= {"provisionally_supported", "inconclusive", "contradicted"}
+    assert "Limitations" in res["report_markdown"]
+    assert len(res["jobs"]) >= 3
+
+
+def test_noise_only_is_not_supported(plat):
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame({"a": rng.normal(size=150), "b": rng.normal(size=150), "y": rng.normal(size=150)})
+    ds = plat.datasets.register_dataframe(df, name="noise")
+    res = plat.discovery.run(plat.discovery.create(InvestigationRequest(question="What drives y?", dataset_id=ds["id"],
+                                                                        target_columns=["y"]))["id"])
+    assert res["status"] == "succeeded"
+    for h in res["hypothesis_ids"]:
+        assert plat.hypotheses.get(h)["status"] != "provisionally_supported"
+
+
+def test_research_orchestrator_with_approvals_and_budget(plat):
+    ds = plat.datasets.register_dataframe(_linear(1), name="linear2")
+    req = ResearchRequest(question="What determines y?", dataset_ids=[ds["id"]], objective="relationship", target_columns=["y"],
+                          approval_checkpoints=["plan"], reproduce_top_k=1)
+    rec = plat.research.create(req, owner="tester")
+    r1 = plat.research.run(rec["id"])
+    assert r1["status"] == "awaiting_approval" and r1["pending_approval"]["checkpoint"] == "plan"
+    assert r1["usage"]["jobs"] == 0
+    plat.research.approve(rec["id"], {"plan": True})
+    r2 = plat.research.run(rec["id"])
+    assert r2["status"] == "completed", r2.get("error")
+    assert r2["hypothesis_ids"] and r2["findings"]["skeptic"]
+    assert all(c["identical_outputs"] for c in r2["findings"]["reproducibility"])
+    assert "Research report" in r2["report_markdown"]
+    roles = {s["role"] for s in r2["steps"]}
+    assert {"research_planner", "skeptic", "report_writer"} <= roles
+
+    # rejected plan -> cancelled
+    rec2 = plat.research.create(req, owner="tester")
+    plat.research.run(rec2["id"])
+    plat.research.approve(rec2["id"], {"plan": False})
+    assert plat.research.run(rec2["id"])["status"] == "cancelled"
+
+    # tiny budget -> budget_exhausted with partial report
+    rec3 = plat.research.create(ResearchRequest(question="What drives y?", dataset_ids=[ds["id"]], objective="relationship",
+                                                target_columns=["y"], budget={"max_jobs": 1}), owner="tester")
+    r3 = plat.research.run(rec3["id"])
+    assert r3["status"] == "budget_exhausted"
+    assert "PARTIAL" in r3["report_markdown"]
+
+
+def test_external_llm_requires_approval(plat, monkeypatch):
+    from ucip.discovery import llm
+
+    class Fake:
+        name, external = "fake", True
+        calls = 0
+
+        def complete(self, system, prompt, max_tokens=4000):
+            Fake.calls += 1
+            return llm.LLMReply(text="H1: y increases with x1\nH2: y decreases with x2", provider="fake", model="m")
+
+    monkeypatch.setattr(llm, "get_provider", lambda name=None: Fake())
+    rec = plat.research.create(ResearchRequest(question="Why?", use_llm=True), owner="t")
+    r = plat.research.run(rec["id"])
+    assert r["status"] == "awaiting_approval" and r["pending_approval"]["checkpoint"] == "external_llm"
+    assert Fake.calls == 0
+    plat.research.approve(rec["id"], {"external_llm": True})
+    r = plat.research.run(rec["id"])
+    assert r["status"] == "completed" and Fake.calls == 1
+    hs = [plat.hypotheses.get(h) for h in r["hypothesis_ids"]]
+    assert len(hs) == 2 and all(h["status"] == "proposed" and h["origin"] == "llm" for h in hs)

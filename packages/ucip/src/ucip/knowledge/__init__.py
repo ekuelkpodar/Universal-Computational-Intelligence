@@ -1,1 +1,1 @@
-"""UCIP knowledge package."""
+"""Scientific knowledge infrastructure (platform knowledge graph)."""

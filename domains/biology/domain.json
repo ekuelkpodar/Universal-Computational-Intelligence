@@ -1,0 +1,223 @@
+{
+  "id": "biology",
+  "name": "Biology & Ecology",
+  "description": "Population dynamics, epidemiology and ecological interactions.",
+  "disciplines": [
+    "ecology",
+    "epidemiology",
+    "evolution"
+  ],
+  "ontology": {
+    "classes": [
+      "Population",
+      "Species",
+      "Pathogen",
+      "Host",
+      "Interaction"
+    ],
+    "relations": [
+      "preysOn",
+      "competesWith",
+      "infects",
+      "transmitsTo"
+    ]
+  },
+  "entities": [
+    {
+      "id": "prey",
+      "type": "Population"
+    },
+    {
+      "id": "predator",
+      "type": "Population"
+    }
+  ],
+  "relationships": [
+    {
+      "source": "predator",
+      "target": "prey",
+      "type": "preysOn"
+    }
+  ],
+  "units": {
+    "prey": "individuals",
+    "predator": "individuals",
+    "t": "time units"
+  },
+  "constraints": [
+    {
+      "id": "nonnegative_population",
+      "description": "Population sizes must be \u2265 0."
+    }
+  ],
+  "known_relationships": [
+    {
+      "id": "lotka_volterra",
+      "equations": {
+        "prey": "a*prey - b*prey*predator",
+        "predator": "-c*predator + d*prey*predator"
+      }
+    }
+  ],
+  "supported_engines": [
+    "numerical",
+    "propagation",
+    "scientific_discovery",
+    "agent_based",
+    "stochastic_processes",
+    "uncertainty",
+    "sensitivity_analysis",
+    "autonomous_research"
+  ],
+  "workflows": [
+    {
+      "id": "sir_epidemic",
+      "name": "SIR epidemic with uncertainty in R0",
+      "description": "Deterministic SIR plus Monte Carlo on R0 = beta/gamma.",
+      "workflow": {
+        "id": "wf_sir_epidemic",
+        "name": "SIR epidemic with uncertainty in R0",
+        "description": "Deterministic SIR plus Monte Carlo on R0 = beta/gamma.",
+        "nodes": [
+          {
+            "id": "sir",
+            "engine_id": "propagation",
+            "algorithm_id": "compartmental_ode",
+            "inputs": {},
+            "parameters": {
+              "model": "SIR",
+              "beta": 0.3,
+              "gamma": 0.1,
+              "population": 10000,
+              "initial_infected": 10,
+              "t_final": 160
+            }
+          },
+          {
+            "id": "r0",
+            "engine_id": "uncertainty",
+            "algorithm_id": "monte_carlo_propagation",
+            "inputs": {
+              "expression": "beta/gamma",
+              "inputs": {
+                "beta": {
+                  "type": "uniform",
+                  "low": 0.25,
+                  "high": 0.35
+                },
+                "gamma": {
+                  "type": "uniform",
+                  "low": 0.08,
+                  "high": 0.12
+                }
+              }
+            },
+            "parameters": {
+              "n_samples": 20000
+            }
+          }
+        ],
+        "seed": 0,
+        "tags": [
+          "domain"
+        ]
+      }
+    },
+    {
+      "id": "logistic_pom",
+      "name": "Pattern-oriented calibration of logistic growth",
+      "description": "Filter logistic growth parameters with three observed patterns (rejection ABC).",
+      "workflow": {
+        "id": "wf_logistic_pom",
+        "name": "Pattern-oriented calibration of logistic growth",
+        "description": "Filter logistic growth parameters with three observed patterns (rejection ABC).",
+        "nodes": [
+          {
+            "id": "pom",
+            "engine_id": "autonomous_research",
+            "algorithm_id": "pattern_oriented_modeling",
+            "inputs": {
+              "equations": {
+                "N": "r*N*(1 - N/K)"
+              },
+              "initial_conditions": {
+                "N": 5.0
+              },
+              "t_span": [
+                0,
+                15
+              ],
+              "priors": {
+                "r": {
+                  "low": 0.1,
+                  "high": 2.0
+                },
+                "K": {
+                  "low": 50,
+                  "high": 150
+                }
+              },
+              "patterns": [
+                {
+                  "name": "final",
+                  "variable": "N",
+                  "statistic": "final",
+                  "observed": 99.9,
+                  "tolerance": 3
+                },
+                {
+                  "name": "mid",
+                  "variable": "N",
+                  "statistic": "value_at",
+                  "at_time": 3.68,
+                  "observed": 50.0,
+                  "tolerance": 5
+                }
+              ]
+            },
+            "parameters": {
+              "n_samples": 800
+            }
+          }
+        ],
+        "seed": 0,
+        "tags": [
+          "domain"
+        ]
+      }
+    }
+  ],
+  "model_templates": [
+    {
+      "id": "lotka_volterra",
+      "kind": "ode",
+      "equations": {
+        "prey": "a*prey - b*prey*predator",
+        "predator": "-c*predator + d*prey*predator"
+      },
+      "parameters": {
+        "a": 1.0,
+        "b": 0.1,
+        "c": 1.5,
+        "d": 0.075
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "file": "predator_prey.csv",
+      "time_column": "t",
+      "description": "Lotka\u2013Volterra trajectory (a=1, b=0.1, c=1.5, d=0.075) with 1% multiplicative noise.",
+      "license": "CC0-1.0 (synthetic, generated by scripts/generate_domains.py)",
+      "synthetic": true
+    }
+  ],
+  "assumptions": [
+    "Well-mixed populations",
+    "Deterministic dynamics unless a stochastic engine is used"
+  ],
+  "disclaimers": [
+    "Epidemic scenarios are illustrative; they are not public-health forecasts."
+  ],
+  "license": "Apache-2.0"
+}

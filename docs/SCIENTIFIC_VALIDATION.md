@@ -1,0 +1,60 @@
+# Scientific validation
+
+UCIP's rule: a number shown to a user must come from an executed computation that has provenance,
+and its uncertainty and assumptions must be stated next to it. This document describes how that is
+enforced and tested.
+
+## Validation layers
+
+| Layer | Mechanism | Where |
+|---|---|---|
+| Input validation | Pydantic schema per algorithm (`extra="forbid"`), finite-value checks, size limits, safe expression parser | `core/engine.py`, `core/expressions.py`, `engines/_common.py` |
+| Algorithm self-checks | Each algorithm appends named checks (`Out.check`) such as residual norms, convergence, conservation, positivity and sample-size adequacy. They roll up into `ValidationResult.state` (`passed`/`warning`/`failed`/`not_validated`) | every engine |
+| Reference-solution benchmarks | One or more tests per engine compare results against analytic or published reference solutions | `tests/engines/test_*.py`, `benchmarks/run_benchmarks.py` |
+| Cross-backend checks | Where two independent implementations exist (e.g. NetworkX vs igraph centrality), results are compared with `cross_check` | graph engine |
+| Reproducibility | Seeded RNG (`ctx.rng()`), canonical result hashing, `reproduce`/`replay` that re-executes without cache and compares hashes | `runtime/jobs.py`, `workflows/dag.py`, `sdk/client.py` |
+| Held-out validation | The discovery pipeline never evaluates on fitted data: temporal split for dynamics, random split for relationships | `discovery/pipeline.py` |
+| Baselines | Every discovered model is compared with a trivial baseline (persistence or mean) and with simple regression | `discovery/pipeline.py` |
+| Robustness | Support stability of sparse models under 1% noise | `discovery/pipeline.py` |
+| Hypothesis governance | Evidence-typed transitions; `provisionally_supported` needs supporting evidence; `independently_replicated` needs ≥2 independent sources; there is no "proven" state | `runtime/registries.py` |
+
+## Benchmark principles
+
+1. Benchmarks use analytic solutions, closed forms, or problems with known optima (e.g. the harmonic
+   oscillator against `cos(ωt)`, the heat equation against `exp(-π²αt) sin(πx)`, LP optima checked
+   by hand, Lotka–Volterra coefficient recovery, ABC posteriors covering the true parameters).
+2. The tolerances in tests are the tolerances we claim. If a tolerance is loosened, the docs change with it.
+3. Benchmark reports are produced by `benchmarks/run_benchmarks.py` on the machine that runs them.
+   The repository contains no hand-typed performance numbers.
+4. A failing benchmark fails CI.
+
+## Discovery pipeline criteria
+
+Candidate models are reported against **separate** criteria. No single confidence percentage is computed:
+
+* held-out RMSE and R² (never on the training portion),
+* skill versus baseline `1 - RMSE_model / RMSE_baseline`,
+* residual lag-1 autocorrelation (structure left in the residuals),
+* complexity (number of terms),
+* stability of the model support under perturbation.
+
+The automated status rule (`provisionally_supported` if skill > 0.5, held-out R² > 0.8 and not
+unstable) is a screening heuristic. It is documented as such in every report, and every report
+states that independent replication is required.
+
+## What UCIP does not do
+
+* It does not mark hypotheses as proven or true.
+* It does not fabricate citations: literature is recorded only as supplied by the user and labelled unverified.
+* It does not infer causation from fit quality. Causal claims go through the Causal Engine, which
+  separates discovery, identification and estimation and reports refutation and sensitivity analyses.
+* It does not present a planned or optional capability as executed: PLANNED algorithms refuse to
+  run, and algorithms with missing optional backends report `available: false` with the missing package names.
+
+## Running validation
+
+```bash
+pytest tests/engines -q                      # reference-solution tests per engine
+python benchmarks/run_benchmarks.py --output benchmark-report.md
+pytest tests/integration -q                  # cross-engine workflows, domains, discovery, research
+```

@@ -1,0 +1,40 @@
+# Security Model
+
+UCIP executes computation on user-supplied data and models. This document lists the threats, the controls
+that are **implemented**, and the controls that are **planned**. Never deploy UCIP to the internet without
+API keys and a TLS-terminating reverse proxy.
+
+## Implemented controls
+
+| Threat | Control | Where |
+|---|---|---|
+| Arbitrary code execution via expressions | AST whitelist parser. No `eval`/`exec`/`sympify` on user text. Size, node and exponent limits | `ucip/core/expressions.py` |
+| Arbitrary code via workflows/conditions | Conditions use the same safe comparator. Workflows reference registered algorithms only | `ucip/workflows/dag.py` |
+| Unsafe deserialization | `pkl`, `pickle`, `joblib`, `npy`, `npz`, `dill` and `sav` uploads rejected. No pickle anywhere in the platform | `ucip/runtime/datasets.py` |
+| XML attacks (GraphML/GEXF/RDF-XML) | Parsed with ElementTree-based readers that do not resolve external entities | datasets |
+| Path traversal | Artifact names sanitized. Artifacts addressed by SHA-256 checked as hex. Domain dataset paths and MCP data dir confined with `resolve()` + parent checks | store, domains, MCP |
+| Resource exhaustion | Upload size limit (200 MB), request body limit (20 MB), array element caps, pydantic `Field` bounds, sweep caps, per-job timeout, `RLIMIT_AS`/`RLIMIT_CPU` in isolated workers, queue length cap, rate limiting | runtime, API |
+| Crashes in native libraries | Jobs run in forked worker processes (process isolation mode, the API default) | `ucip/runtime/jobs.py` |
+| Unauthorized access | API keys (SHA-256 hashed at rest, constant-time compare), roles `viewer` < `researcher` < `admin`, owner-scoped datasets/jobs/workflows/hypotheses/models (`can_read`) | `ucip/api/security.py` |
+| Abuse | Per-principal token-bucket rate limit | API |
+| Repudiation | Audit log of uploads, executions, cancellations, approvals, key and setting changes | `audit_log` collection |
+| SPARQL injection / updates | Knowledge queries are read-only (UPDATE, INSERT, DELETE, LOAD, SERVICE, ... rejected) | `ucip/knowledge/platform_graph.py`, knowledge graph engine |
+| Prompt injection via research documents | The default research orchestrator uses no LLM. Document text is data, never instructions. With an LLM enabled, its output is labeled conjecture and cannot trigger tools that act externally | `ucip/discovery/research.py` |
+| Agent overreach | No shell access for agents. Research agents call registered engines only. Budgets, iteration limits and timeouts. Approval checkpoints for external data transfer, paid services and external LLM calls | research orchestrator |
+| MCP exposure | stdio by default. HTTP requires a bearer token. Engine allow-list, time caps, data-dir confinement. No destructive or approval tools exposed | `ucip/mcp/server.py` |
+| Secrets in source/logs | Keys come from the environment or a hashed store and are never logged. `.env` is git-ignored. The API returns a created key exactly once | API |
+| Safety-critical control | The Control Systems and Digital Twin engines are simulation-only. External industrial connectors are not implemented, and are read-only by design when added | engines |
+| Supply chain | CI runs `pip-audit` and generates a CycloneDX SBOM | `.github/workflows/ci.yml` |
+| Container hardening | Non-root user, read-only root filesystem, `no-new-privileges`, all capabilities dropped, ports bound to localhost | `docker/`, `docker-compose.yml` |
+
+## Known gaps (planned)
+
+* Multi-tenant isolation is owner-based within one store. Project-level tenancy with separate storage roots
+  is planned.
+* Worker processes share the host network and filesystem. Network-less sandboxes (namespaces, gVisor,
+  containers per job) are planned for untrusted multi-tenant deployments.
+* OAuth/OIDC single sign-on is not implemented (API keys only).
+* Rate limiting is per process (in memory). A shared limiter (Redis) is needed for multiple replicas.
+* No secrets manager integration (Vault, cloud KMS).
+* Some fields of the knowledge graph aggregate all users' records for admins only; non-admin knowledge-graph
+  views are not yet filtered per owner. Treat the knowledge graph as shared metadata.
