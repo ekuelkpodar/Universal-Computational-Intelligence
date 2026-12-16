@@ -136,6 +136,38 @@ def lmc_complexity(P: np.ndarray) -> tuple[float, float]:
     return H, float(Q0 * JS * H)
 
 
+def _nolds():
+    """Import nolds, working around nolds 0.6.3 on Python < 3.12.
+
+    nolds 0.6.3 loads its bundled datasets at import time with ``importlib.resources.files("nolds.datasets")``.
+    ``nolds.datasets`` is a module, not a package, and Python 3.11 rejects that with
+    ``TypeError: 'nolds.datasets' is not a package`` (3.12 accepts modules). The data files live in the
+    ``nolds/datasets/`` directory, so for that one name we resolve against the ``nolds`` package instead.
+    The measures used here never read those files.
+    """
+    import sys
+
+    if "nolds" in sys.modules or sys.version_info >= (3, 12):
+        import nolds
+
+        return nolds
+    from importlib import resources
+
+    original = resources.files
+
+    def files(anchor=None):
+        if anchor == "nolds.datasets":
+            return original("nolds")
+        return original(anchor)
+
+    resources.files = files
+    try:
+        import nolds
+    finally:
+        resources.files = original
+    return nolds
+
+
 def _with_quiet(fn, *a, **k):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -466,7 +498,7 @@ class ComplexityAnalysisEngine(Engine):
                assumptions=["Stationary, deterministic, noise-free enough for neighbour divergence to be exponential"])
     def lyapunov_from_series(self, p: LyapunovInputs, ctx) -> Out:
         """Largest Lyapunov exponent from a time series (Rosenstein divergence of nearest neighbours)."""
-        import nolds
+        nolds = _nolds()
 
         x = _series(p.series, max_len=20_000)
         kw: dict[str, Any] = {"emb_dim": p.emb_dim, "trajectory_len": p.trajectory_len, "fit": "poly"}
@@ -524,7 +556,7 @@ class ComplexityAnalysisEngine(Engine):
             out.visualizations.append(viz.line("Box counting (log-log)", -logeps, {"log N(eps)": np.log(counts)}, "log(1/eps)", "log N",
                                                mode="lines+markers"))
             return out
-        import nolds
+        nolds = _nolds()
 
         if p.series is None:
             raise InputValidationError("series required for correlation dimension")
@@ -577,7 +609,7 @@ class ComplexityAnalysisEngine(Engine):
                references=["Hurst 1951", "Peng et al. 1994"])
     def long_range_dependence(self, p: HurstInputs, ctx) -> Out:
         """Rescaled-range Hurst exponent (Anis-Lloyd corrected) and DFA scaling exponent."""
-        import nolds
+        nolds = _nolds()
 
         x = _series(p.series, min_len=100, max_len=200_000)
         h, (nv, rs, _) = _with_quiet(nolds.hurst_rs, x, fit="poly", debug_data=True)
@@ -1106,7 +1138,7 @@ class ComplexityAnalysisEngine(Engine):
     def assess_dynamics(self, p: AssessInputs, ctx) -> Out:
         """Multi-indicator assessment (surrogate test, Lyapunov, 0-1 test, correlation dimension, entropies, DFA) with a cautious summary."""
         import antropy as ant
-        import nolds
+        nolds = _nolds()
 
         x = _series(p.series, min_len=200, max_len=100_000)
         rng = ctx.rng()
