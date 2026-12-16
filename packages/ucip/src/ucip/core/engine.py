@@ -1,0 +1,388 @@
+"""Standardized computational engine interface.
+
+An engine is a logical computational capability (e.g. the Numerical Engine). It groups
+algorithms. Each algorithm is a method decorated with :func:`algorithm`, which declares a
+pydantic input model, capabilities, backend requirements, assumptions and maturity status.
+
+Convention: fields of the input model *without* defaults are inputs (data); fields *with*
+defaults are parameters. ``EngineRequest.inputs`` and ``EngineRequest.parameters`` are merged
+before validation (duplicate keys are rejected).
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import platform
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, ClassVar
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from ucip.core.errors import (
+    AlgorithmNotFoundError,
+    BackendUnavailableError,
+    CancelledError,
+    InputValidationError,
+    NotImplementedCapabilityError,
+    UCIPError,
+)
+from ucip.core.schemas import (
+    AlgorithmMetadata,
+    ComputationalArtifact,
+    EngineMetadata,
+    EngineRequest,
+    EngineResult,
+    ExecutionContext,
+    ExecutionStatus,
+    ImplementationStatus,
+    ProvenanceRecord,
+    ResourceRequirements,
+    UncertaintyEstimate,
+    ValidationResult,
+    new_id,
+    utcnow,
+)
+from ucip.core.serialization import stable_hash, to_jsonable
+
+
+class Inputs(BaseModel):
+    """Base class for algorithm input models. Unknown fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=False)
+
+
+class EmptyInputs(Inputs):
+    pass
+
+
+@dataclass
+class Out:
+    """What an algorithm returns. The engine wraps it into an :class:`EngineResult`."""
+
+    outputs: dict[str, Any]
+    warnings: list[str] = field(default_factory=list)
+    assumptions: list[str] = field(default_factory=list)
+    uncertainty: list[UncertaintyEstimate] = field(default_factory=list)
+    checks: list[dict[str, Any]] = field(default_factory=list)
+    visualizations: list[dict[str, Any]] = field(default_factory=list)
+    artifacts: list[ComputationalArtifact] = field(default_factory=list)
+
+    def check(self, name: str, passed: bool, detail: Any = None, severity: str = "error") -> Out:
+        self.checks.append({"name": name, "passed": bool(passed), "detail": to_jsonable(detail), "severity": severity})
+        return self
+
+
+@dataclass
+class AlgorithmSpec:
+    id: str
+    name: str
+    description: str
+    input_model: type[BaseModel]
+    func: Callable[..., Out]
+    capabilities: tuple[str, ...] = ()
+    status: ImplementationStatus = ImplementationStatus.IMPLEMENTED
+    backend: str = "numpy/scipy"
+    requires: tuple[str, ...] = ()
+    assumptions: tuple[str, ...] = ()
+    references: tuple[str, ...] = ()
+    complexity: str | None = None
+    deterministic: bool = True
+    long_running: bool = False
+    resources: ResourceRequirements | None = None
+    output_model: type[BaseModel] | None = None
+
+
+def algorithm(
+    id: str,
+    *,
+    name: str | None = None,
+    description: str = "",
+    inputs: type[BaseModel] = EmptyInputs,
+    capabilities: tuple[str, ...] | list[str] = (),
+    status: ImplementationStatus = ImplementationStatus.IMPLEMENTED,
+    backend: str = "numpy/scipy",
+    requires: tuple[str, ...] | list[str] = (),
+    assumptions: tuple[str, ...] | list[str] = (),
+    references: tuple[str, ...] | list[str] = (),
+    complexity: str | None = None,
+    deterministic: bool = True,
+    long_running: bool = False,
+    resources: ResourceRequirements | None = None,
+    outputs: type[BaseModel] | None = None,
+):
+    """Decorator registering an engine method as an algorithm."""
+
+    def deco(func: Callable[..., Out]) -> Callable[..., Out]:
+        func._ucip_algo = AlgorithmSpec(  # type: ignore[attr-defined]
+            id=id,
+            name=name or id.replace("_", " ").title(),
+            description=description or (func.__doc__ or "").strip().split("\n")[0],
+            input_model=inputs,
+            func=func,
+            capabilities=tuple(capabilities),
+            status=status,
+            backend=backend,
+            requires=tuple(requires),
+            assumptions=tuple(assumptions),
+            references=tuple(references),
+            complexity=complexity,
+            deterministic=deterministic,
+            long_running=long_running,
+            resources=resources,
+            output_model=outputs,
+        )
+        return func
+
+    return deco
+
+
+def module_available(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def package_version(name: str) -> str | None:
+    from importlib import metadata
+
+    candidates = {name, name.replace("_", "-"), {"sklearn": "scikit-learn", "z3": "z3-solver", "pywt": "PyWavelets",
+                  "igraph": "python-igraph", "causallearn": "causal-learn", "pysat": "python-sat"}.get(name, name)}
+    for c in candidates:
+        try:
+            return metadata.version(c)
+        except metadata.PackageNotFoundError:
+            continue
+    return None
+
+
+class Engine:
+    """Base class for every UCIP computational engine."""
+
+    id: ClassVar[str]
+    number: ClassVar[int]
+    name: ClassVar[str]
+    version: ClassVar[str] = "0.1.0"
+    description: ClassVar[str] = ""
+    subsystem: ClassVar[str] = "general"
+    domains: ClassVar[list[str]] = []
+    primary_packages: ClassVar[list[str]] = []
+    optional_packages: ClassVar[list[str]] = []
+    data_modalities: ClassVar[list[str]] = []
+    assumptions: ClassVar[list[str]] = []
+    limitations: ClassVar[list[str]] = []
+    planned: ClassVar[list[str]] = []
+    benchmark: ClassVar[str | None] = None
+    status: ClassVar[ImplementationStatus] = ImplementationStatus.PARTIAL
+
+    _algorithms: ClassVar[dict[str, AlgorithmSpec]]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        algos: dict[str, AlgorithmSpec] = {}
+        for base in reversed(cls.__mro__):
+            for attr in vars(base).values():
+                spec = getattr(attr, "_ucip_algo", None)
+                if isinstance(spec, AlgorithmSpec):
+                    algos[spec.id] = spec
+        cls._algorithms = algos
+
+    def __init__(self) -> None:
+        self.enabled = True
+
+    # ---------------------------------------------------------------- metadata
+    def _algo(self, algorithm_id: str) -> AlgorithmSpec:
+        try:
+            return self._algorithms[algorithm_id]
+        except KeyError:
+            raise AlgorithmNotFoundError(
+                f"engine '{self.id}' has no algorithm '{algorithm_id}'. Available: {sorted(self._algorithms)}"
+            ) from None
+
+    def algorithm_metadata(self, spec: AlgorithmSpec) -> AlgorithmMetadata:
+        missing = [m for m in spec.requires if not module_available(m)]
+        return AlgorithmMetadata(
+            id=spec.id,
+            name=spec.name,
+            description=spec.description,
+            capabilities=list(spec.capabilities),
+            status=spec.status,
+            backend=spec.backend,
+            requires=list(spec.requires),
+            available=not missing and spec.status != ImplementationStatus.PLANNED,
+            missing=missing,
+            assumptions=list(spec.assumptions),
+            references=list(spec.references),
+            complexity=spec.complexity,
+            deterministic=spec.deterministic,
+            long_running=spec.long_running,
+        )
+
+    def describe(self) -> EngineMetadata:
+        algos = [self.algorithm_metadata(s) for s in self._algorithms.values()]
+        return EngineMetadata(
+            id=self.id,
+            number=self.number,
+            name=self.name,
+            version=self.version,
+            description=self.description,
+            subsystem=self.subsystem,
+            domains=list(self.domains),
+            capabilities=self.list_capabilities(),
+            algorithms=algos,
+            primary_packages=list(self.primary_packages),
+            optional_packages=list(self.optional_packages),
+            data_modalities=list(self.data_modalities),
+            assumptions=list(self.assumptions),
+            limitations=list(self.limitations),
+            planned=list(self.planned),
+            status=self.status,
+            benchmark=self.benchmark,
+            enabled=self.enabled,
+        )
+
+    def list_capabilities(self) -> list[str]:
+        caps: list[str] = []
+        for s in self._algorithms.values():
+            for c in s.capabilities:
+                if c not in caps:
+                    caps.append(c)
+        return caps
+
+    def list_algorithms(self) -> list[AlgorithmMetadata]:
+        return [self.algorithm_metadata(s) for s in self._algorithms.values()]
+
+    def get_input_schema(self, algorithm_id: str) -> dict[str, Any]:
+        return self._algo(algorithm_id).input_model.model_json_schema()
+
+    def get_parameter_schema(self, algorithm_id: str) -> dict[str, Any]:
+        """Subset of the input schema made of fields with defaults (tunable parameters)."""
+        model = self._algo(algorithm_id).input_model
+        full = model.model_json_schema()
+        props = {k: v for k, v in full.get("properties", {}).items() if not model.model_fields[k].is_required()}
+        return {"title": f"{model.__name__}Parameters", "type": "object", "properties": props, "$defs": full.get("$defs", {})}
+
+    def get_output_schema(self, algorithm_id: str) -> dict[str, Any]:
+        spec = self._algo(algorithm_id)
+        if spec.output_model is not None:
+            return spec.output_model.model_json_schema()
+        return {"type": "object", "description": "Algorithm-specific outputs; see engine documentation."}
+
+    # --------------------------------------------------------------- execution
+    def validate_input(self, algorithm_id: str, payload: dict[str, Any]) -> BaseModel:
+        spec = self._algo(algorithm_id)
+        try:
+            return spec.input_model.model_validate(payload)
+        except ValidationError as exc:
+            raise InputValidationError(f"invalid input for {self.id}.{algorithm_id}: {exc}") from exc
+
+    def estimate_resources(self, algorithm_id: str, payload: dict[str, Any] | None = None) -> ResourceRequirements:
+        spec = self._algo(algorithm_id)
+        est = spec.resources or ResourceRequirements(complexity=spec.complexity)
+        hook = getattr(self, f"estimate_{algorithm_id}", None)
+        if hook is not None and payload is not None:
+            try:
+                est = hook(self.validate_input(algorithm_id, payload))
+            except UCIPError:
+                pass
+        return est
+
+    def validate_result(self, algorithm_id: str, out: Out) -> ValidationResult:
+        return ValidationResult.from_checks(out.checks)
+
+    def get_visualization_specs(self, algorithm_id: str, out: Out) -> list[dict[str, Any]]:
+        return out.visualizations
+
+    def health_check(self) -> dict[str, Any]:
+        algos = self.list_algorithms()
+        return {
+            "engine_id": self.id,
+            "healthy": any(a.available for a in algos),
+            "available_algorithms": [a.id for a in algos if a.available],
+            "unavailable_algorithms": {a.id: a.missing for a in algos if not a.available},
+        }
+
+    def run(self, algorithm_id: str, inputs: BaseModel, ctx: ExecutionContext) -> Out:
+        spec = self._algo(algorithm_id)
+        if spec.status == ImplementationStatus.PLANNED:
+            raise NotImplementedCapabilityError(f"{self.id}.{algorithm_id} is planned and not implemented")
+        missing = [m for m in spec.requires if not module_available(m)]
+        if missing:
+            raise BackendUnavailableError(
+                f"{self.id}.{algorithm_id} requires missing packages: {missing}. Install the matching optional extra."
+            )
+        out = spec.func(self, inputs, ctx)
+        if not isinstance(out, Out):
+            raise TypeError(f"algorithm {self.id}.{algorithm_id} must return Out")
+        return out
+
+    def execute(self, request: EngineRequest, ctx: ExecutionContext | None = None) -> EngineResult:
+        """Validate, run and wrap a request. Pure: no persistence (the runtime adds that)."""
+        if request.engine_id != self.id:
+            raise InputValidationError(f"request targets engine '{request.engine_id}', not '{self.id}'")
+        ctx = ctx or ExecutionContext(seed=request.seed, timeout_s=request.timeout_s)
+        if ctx.seed is None:
+            ctx.seed = request.seed
+        spec = self._algo(request.algorithm_id)
+        overlap = set(request.inputs) & set(request.parameters)
+        if overlap:
+            raise InputValidationError(f"keys given both as inputs and parameters: {sorted(overlap)}")
+        payload = {**request.inputs, **request.parameters}
+        started = utcnow()
+        t0 = time.perf_counter()
+        prov = ProvenanceRecord(
+            activity_id=ctx.execution_id,
+            engine_id=self.id,
+            engine_version=self.version,
+            algorithm_id=spec.id,
+            started_at=started,
+            input_hash=stable_hash(payload),
+            parameters=to_jsonable(request.parameters),
+            seed=ctx.seed,
+            dataset_refs=list(request.dataset_refs),
+            package_versions={p: v for p in ("numpy", "scipy", *spec.requires) if (v := package_version(p))},
+            python_version=sys.version.split()[0],
+            platform=platform.platform(),
+        )
+        result = EngineResult(
+            execution_id=ctx.execution_id,
+            engine_id=self.id,
+            algorithm_id=spec.id,
+            status=ExecutionStatus.RUNNING,
+            parameters=to_jsonable(request.parameters),
+            dataset_refs=list(request.dataset_refs),
+        )
+        try:
+            model = self.validate_input(spec.id, payload)
+            ctx.check_cancelled()
+            out = self.run(spec.id, model, ctx)
+            result.outputs = to_jsonable(out.outputs)
+            result.warnings = out.warnings
+            result.assumptions = list(spec.assumptions) + [a for a in out.assumptions if a not in spec.assumptions]
+            result.uncertainty = out.uncertainty
+            result.validation = self.validate_result(spec.id, out)
+            result.visualizations = to_jsonable(self.get_visualization_specs(spec.id, out))
+            result.artifacts = out.artifacts
+            result.status = ExecutionStatus.SUCCEEDED
+        except CancelledError as exc:
+            result.status = ExecutionStatus.CANCELLED
+            result.errors.append(str(exc))
+        except UCIPError as exc:
+            result.status = ExecutionStatus.FAILED
+            result.errors.append(f"{type(exc).__name__}: {exc}")
+        except Exception as exc:  # scientific libraries raise many exception types
+            result.status = ExecutionStatus.FAILED
+            result.errors.append(f"{type(exc).__name__}: {exc}")
+        result.duration_s = time.perf_counter() - t0
+        prov.ended_at = utcnow()
+        prov.generated_artifacts = [a.id for a in result.artifacts]
+        result.provenance = prov
+        result.resource_usage = {"wall_time_s": result.duration_s}
+        return result
+
+
+def new_execution_id() -> str:
+    return new_id("exe")
