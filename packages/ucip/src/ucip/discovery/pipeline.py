@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import EngineRequest, new_id, utcnow
 from ucip.core.systems import Evidence, Hypothesis
+from ucip.runtime.tasks import supervisor_tag
 
 if TYPE_CHECKING:  # pragma: no cover
     from ucip.runtime.platform import Platform
@@ -94,6 +95,7 @@ class DiscoveryPipeline:
             raise InputValidationError(f"unknown investigation {inv_id}")
         req = InvestigationRequest.model_validate(doc["request"])
         doc["status"], doc["started_at"] = "running", utcnow().isoformat()
+        doc["supervisor"] = supervisor_tag()
         self._save(doc)
         ctx: dict[str, Any] = {}
         try:

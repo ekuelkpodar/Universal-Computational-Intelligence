@@ -108,6 +108,10 @@ keys or delete data. Restrict engines with `UCIP_MCP_ALLOWED_ENGINES=numerical,s
 | `InputValidationError ... Extra inputs are not permitted` | A misspelt field name. Check `GET /api/v1/engines/{e}/algorithms/{a}` for the schema |
 | `UnsafeExpressionError` | The expression uses a function or attribute outside the whitelist. Only arithmetic, standard math functions and declared symbols are allowed |
 | Job `timed_out` | Raise `timeout_s` (the server caps it) or reduce the problem size. Process isolation kills the worker |
+| Job failed with `failure_kind: memory_limit` | The job used more than its memory budget. Pass a larger `memory_mb` (up to the server's `UCIP_MAX_JOB_MEMORY_MB`) or reduce the problem size. `limits` on the job shows what applied |
+| Job failed with `failure_kind: crash` | Native code in a backend crashed. The server is unaffected. Report the inputs if it is reproducible |
+| Job or run failed with "interrupted" | The server stopped while it was running. Submit it again |
+| 429 on starting a workflow, investigation or research project | You already have the per-user maximum of active orchestrations (default 4). Wait for one to finish |
 | 401 / 403 | Missing or wrong key / insufficient role |
 | 429 | Rate limit. Back off and retry |
 | `cache hit` message | The same inputs ran before. Pass `use_cache=False` to force re-execution |

@@ -25,6 +25,7 @@ from ucip.core.serialization import stable_hash
 from ucip.runtime.datasets import get_path, resolve_refs
 from ucip.runtime.jobs import JobManager
 from ucip.runtime.store import Store
+from ucip.runtime.tasks import supervisor_tag
 
 MAX_NODES = 200
 MAX_SWEEP = 500
@@ -195,6 +196,7 @@ class WorkflowRunner:
                    "nodes": {n.id: {"status": "pending"} for n in wf.nodes}, "owner": owner, "started_at": utcnow().isoformat(),
                    "definition_hash": stable_hash(wf.model_dump(mode="json")["nodes"]), "approvals": {}}
         run["status"] = "running"
+        run["supervisor"] = supervisor_tag()
         run["approvals"].update(approvals or {})
         self.store.workflow_runs.put(run)
         g = build_graph(wf)
@@ -253,15 +255,34 @@ class WorkflowRunner:
         self.store.workflow_runs.put(run)
         return self.start(wf, owner=owner, run_id=run_id, approvals=approvals)
 
-    def replay(self, run_id: str, owner: str | None = None) -> dict[str, Any]:
-        """Re-execute a finished run from scratch (no cache) and report whether outputs are identical."""
+    def replay(self, run_id: str, owner: str | None = None, new_run_id: str | None = None) -> dict[str, Any]:
+        """Re-execute a finished run from scratch (no cache) and report whether outputs are identical.
+
+        ``new_run_id`` lets a caller create the replay record first (see :meth:`prepare_replay`) and run
+        the replay in the background.
+        """
         run = self.store.workflow_runs.get(run_id)
         if run is None:
             raise InputValidationError(f"unknown run {run_id}")
         wf = self.load(run["workflow_id"], run["workflow_version"])
-        new = self.start(wf, owner=owner, use_cache=False, approvals=run.get("approvals"))
+        new = self.start(wf, owner=owner, use_cache=False, approvals=run.get("approvals"), run_id=new_run_id)
         new["replay_of"] = run_id
         new["reproduced"] = new.get("outputs_hash") == run.get("outputs_hash")
+        self.store.workflow_runs.put(new)
+        return new
+
+    def prepare_replay(self, run_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Create the record for a background replay of ``run_id`` and return it (status ``queued``)."""
+        run = self.store.workflow_runs.get(run_id)
+        if run is None:
+            raise InputValidationError(f"unknown run {run_id}")
+        if run.get("status") not in ("succeeded", "failed", "cancelled"):
+            raise InputValidationError(f"run {run_id} has not finished (status {run.get('status')})")
+        wf = self.load(run["workflow_id"], run["workflow_version"])
+        new = {"id": new_id("wfr"), "workflow_id": wf.id, "workflow_version": wf.version, "status": "queued",
+               "nodes": {n.id: {"status": "pending"} for n in wf.nodes}, "owner": owner, "replay_of": run_id,
+               "definition_hash": stable_hash(wf.model_dump(mode="json")["nodes"]), "approvals": {},
+               "supervisor": supervisor_tag()}
         self.store.workflow_runs.put(new)
         return new
 

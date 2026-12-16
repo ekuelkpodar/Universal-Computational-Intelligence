@@ -91,6 +91,9 @@ and jobs in process isolation with resource limits.
 | `UCIP_HOME` | data directory (default `~/.ucip`): SQLite store and content-addressed artifacts |
 | `UCIP_API_KEYS` | `key:role[:name],...` with roles `viewer` < `researcher` < `admin`. If unset, local-dev mode applies (bind to localhost only) |
 | `UCIP_ISOLATION` | `process` (default for the server: forkserver, rlimits, killable) or `thread` |
+| `UCIP_MAX_JOB_MEMORY_MB` | largest memory budget a caller may request per job (default 16384). The default budget is 4096 MB above the worker's baseline |
+| `UCIP_WORKER_THREADS` | numeric-library threads per isolated worker (default: CPUs ÷ job workers) |
+| `UCIP_MAX_ORCHESTRATIONS`, `UCIP_MAX_ORCHESTRATIONS_PER_OWNER` | concurrent workflow/discovery/research runs in total (8) and per user (4) |
 | `UCIP_CORS_ORIGINS` | allowed browser origins |
 | `UCIP_DOMAINS_PATH` | extra domain plugin directories |
 | `UCIP_LLM_PROVIDER` | `none` (default), `anthropic`, or `openai_compatible` (local models). Optional; see below |

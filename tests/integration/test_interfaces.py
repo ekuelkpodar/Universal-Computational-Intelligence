@@ -102,6 +102,26 @@ def test_workflow_save_execute(client):
             break
         time.sleep(0.1)
     assert doc["status"] == "succeeded"
+    # replay runs in the background and reports whether outputs were reproduced
+    r = client.post(f"/api/v1/workflow-runs/{run['run_id']}/replay", headers=R)
+    assert r.status_code == 202 and r.json()["status"] == "queued"
+    rid = r.json()["run_id"]
+    for _ in range(100):
+        rep = client.get(f"/api/v1/workflow-runs/{rid}", headers=R).json()
+        if rep["status"] in ("succeeded", "failed"):
+            break
+        time.sleep(0.1)
+    assert rep["status"] == "succeeded" and rep["replay_of"] == run["run_id"] and rep["reproduced"] is True
+    res = client.get("/api/v1/resources", headers=R).json()
+    assert res["orchestrations"]["submitted"] >= 2 and res["orchestrations"]["failed"] == 0
+
+
+def test_execute_memory_option_validated(client):
+    body = {"algorithm_id": "quad", "inputs": {"expression": "x", "lower": 0, "upper": 1}, "memory_mb": 10**7}
+    assert client.post("/api/v1/engines/numerical/execute", json=body, headers=R).status_code == 422
+    body["memory_mb"] = 512
+    job = client.post("/api/v1/engines/numerical/execute?wait=30", json=body, headers=R).json()
+    assert job["status"] == "succeeded" and "limits" in job
 
 
 def test_hypothesis_governance_via_api(client):

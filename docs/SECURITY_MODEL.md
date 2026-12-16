@@ -14,7 +14,9 @@ API keys and a TLS-terminating reverse proxy.
 | XML attacks (GraphML/GEXF/RDF-XML) | Parsed by NetworkX/rdflib on Python's expat, which does not fetch external entities by default and, in current expat releases, limits entity-expansion amplification. Hardening with `defusedxml` is planned (see gaps) | datasets |
 | Path traversal | Artifact names sanitized. Artifacts addressed by SHA-256 checked as hex. Domain dataset paths and MCP data dir confined with `resolve()` + parent checks | store, domains, MCP |
 | Resource exhaustion | Upload size limit (200 MB), request body limit (20 MB), array element caps, pydantic `Field` bounds, sweep caps, per-job timeout, `RLIMIT_AS`/`RLIMIT_CPU` in isolated workers, queue length cap, rate limiting | runtime, API |
-| Crashes in native libraries | Jobs run in forked worker processes (process isolation mode, the API default) | `ucip/runtime/jobs.py` |
+| Crashes in native libraries | Jobs run in forked worker processes (process isolation, the default for the API and MCP servers). Each worker leads its own process group, which is killed as a whole on timeout or cancellation. Abnormal exits are classified (`failure_kind`: memory_limit, cpu_limit, crash) and the server keeps running | `ucip/runtime/jobs.py` |
+| Runaway orchestration | Workflow runs, replays, investigations and research projects run on a bounded pool (`UCIP_MAX_ORCHESTRATIONS`, default 8) with a per-user cap (`UCIP_MAX_ORCHESTRATIONS_PER_OWNER`, default 4; excess requests get 429). Their computation runs as isolated jobs | `ucip/runtime/tasks.py` |
+| Records stuck after a crash or restart | At startup, jobs and orchestrations whose supervising process (host:pid tag) no longer exists are marked interrupted. Records driven by another live process sharing the store are left alone | `ucip/runtime/tasks.py` |
 | Unauthorized access | API keys (SHA-256 hashed at rest, constant-time compare), roles `viewer` < `researcher` < `admin`, owner-scoped datasets/jobs/workflows/hypotheses/models (`can_read`) | `ucip/api/security.py` |
 | Abuse | Per-principal token-bucket rate limit | API |
 | Repudiation | Audit log of uploads, executions, cancellations, approvals, key and setting changes | `audit_log` collection |
@@ -39,4 +41,10 @@ API keys and a TLS-terminating reverse proxy.
 * The platform knowledge graph is built from all users' records (names, statements, links) and is not filtered
   per owner. Treat it as shared metadata, and do not put confidential text in titles or hypothesis statements.
 * XML-based uploads are not yet routed through `defusedxml`.
-* Process isolation applies to engine jobs. Discovery and research orchestration logic runs in the API process.
+* Orchestration logic (workflow DAG traversal, discovery stage bookkeeping, research planning) runs on bounded
+  threads in the API process. Only its engine calls run in isolated workers. A bug in that logic can affect
+  the API process.
+* The memory budget is an address-space limit (`RLIMIT_AS`), not resident memory. It stops runaway allocation
+  but does not account for memory-mapped files exactly. cgroup limits per job are planned.
+* Thread isolation (`UCIP_ISOLATION=thread`, used by the SDK's local mode and notebooks) enforces timeouts
+  only cooperatively and applies no memory limit. Job records say so in `limits`.

@@ -16,6 +16,7 @@ from ucip.runtime.datasets import DatasetRegistry
 from ucip.runtime.jobs import JobManager
 from ucip.runtime.registries import ExperimentRegistry, HypothesisRegistry, ModelRegistry
 from ucip.runtime.store import Store, get_store
+from ucip.runtime.tasks import TaskRunner, recover
 
 
 class Platform:
@@ -29,6 +30,11 @@ class Platform:
         self.hypotheses = HypothesisRegistry(self.store)
         self.models = ModelRegistry(self.store)
         self.experiments = ExperimentRegistry(self.store)
+        self.tasks = TaskRunner()
+
+    def recover(self) -> dict[str, int]:
+        """Mark jobs and orchestrations orphaned by a previous server process as interrupted."""
+        return recover(self.store, self.jobs)
 
     @cached_property
     def workflows(self):

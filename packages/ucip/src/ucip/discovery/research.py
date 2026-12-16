@@ -28,6 +28,7 @@ from ucip.core.errors import InputValidationError
 from ucip.core.schemas import EngineRequest, new_id, utcnow
 from ucip.core.serialization import stable_hash
 from ucip.core.systems import Hypothesis
+from ucip.runtime.tasks import supervisor_tag
 
 if TYPE_CHECKING:  # pragma: no cover
     from ucip.runtime.platform import Platform
@@ -194,6 +195,7 @@ class ResearchOrchestrator:
             return doc
         req = ResearchRequest.model_validate(doc["request"])
         doc["status"] = "running"
+        doc["supervisor"] = supervisor_tag()
         doc["usage"]["seconds_before"] = doc["usage"].get("seconds", 0.0)
         doc.setdefault("started_at", utcnow().isoformat())
         self._save(doc)

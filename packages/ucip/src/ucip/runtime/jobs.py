@@ -2,10 +2,13 @@
 
 Isolation modes
 ---------------
-* ``process`` (default for the API): every job runs in a child process forked from a single-threaded
-  *forkserver* that has the engine registry pre-loaded. The child gets an address-space limit
-  (``RLIMIT_AS``) and CPU-time limit; the supervisor kills it on timeout or cancellation. A crash
-  in scientific native code cannot take down the API.
+* ``process`` (default for the API, CLI server and MCP server): every job runs in a child process
+  forked from a single-threaded *forkserver* that has the engine registry pre-loaded. The child
+  runs in its own process group with an address-space limit (``RLIMIT_AS``), a CPU-time limit
+  (twice the wall-clock timeout) and a cap on numeric-library threads. The supervisor kills the
+  whole group on timeout or cancellation, and classifies abnormal exits (memory limit, CPU limit,
+  native crash) into ``failure_kind``. A crash in scientific native code cannot take down the API.
+  The limits applied are recorded on the job under ``limits``.
 * ``thread``: in-process execution with cooperative cancellation (used by tests, the SDK and
   notebooks). Timeouts are cooperative in this mode.
 """
@@ -28,25 +31,60 @@ from ucip.core.schemas import EngineRequest, EngineResult, ExecutionContext, Exe
 from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
 from ucip.runtime.store import Store, get_store
+from ucip.runtime.tasks import supervisor_alive, supervisor_tag
 
 log = logging.getLogger(__name__)
 LARGE_OUTPUT_BYTES = 2 * 1024 * 1024
 TERMINAL = {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED, ExecutionStatus.TIMED_OUT}
 
 
-def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | None, cpu_s: float | None) -> None:
+def _vm_size_mb() -> int | None:
+    """Current virtual address-space size of this process in MB (Linux), or None."""
+    try:
+        with open("/proc/self/status") as fh:
+            for line in fh:
+                if line.startswith("VmSize:"):
+                    return int(line.split()[1]) // 1024 + 1
+    except OSError:
+        return None
+    return None
+
+
+def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | None, cpu_s: float | None,
+                threads: int | None = None) -> None:
     """Entry point of an isolated worker process."""
+    try:
+        os.setsid()  # own process group: the supervisor kills helpers this job starts along with it
+    except OSError:
+        pass
+    baseline_mb = _vm_size_mb()
+    applied: dict[str, Any] = {"baseline_mb": baseline_mb}
     try:
         import resource
 
         if memory_mb:
-            lim = int(memory_mb) * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_AS, (lim, lim))
+            # the budget is on top of the warm worker's own address space (preloaded engines and libraries),
+            # so a job gets the memory it asked for whatever the platform has preloaded
+            lim_mb = int(memory_mb) + (baseline_mb or 0)
+            resource.setrlimit(resource.RLIMIT_AS, (lim_mb * 1024 * 1024, lim_mb * 1024 * 1024))
+            applied["address_space_limit_mb"] = lim_mb
         if cpu_s:
             c = int(cpu_s) + 1
             resource.setrlimit(resource.RLIMIT_CPU, (c, c + 1))
     except (ImportError, ValueError, OSError):
         pass
+    try:
+        conn.send(("limits", applied))
+    except (BrokenPipeError, OSError):
+        return
+    if threads:
+        # numeric libraries were imported by the forkserver, so environment variables are too late here
+        try:
+            from threadpoolctl import threadpool_limits
+
+            threadpool_limits(limits=int(threads))
+        except ImportError:
+            pass
     try:
         req = EngineRequest.model_validate_json(request_json)
         reg = get_registry()
@@ -86,16 +124,70 @@ def _mp_context():
         return _mp_ctx
 
 
+def classify_exit(exitcode: int | None, memory_mb: int | None, cpu_s: float | None) -> tuple[str, str]:
+    """Explain why an isolated worker died without reporting a result: (failure_kind, message)."""
+    import signal
+
+    mem = f"{memory_mb} MB memory budget" if memory_mb else "memory limit"
+    if exitcode is None:
+        return "crash", "worker ended without an exit code"
+    if exitcode == -signal.SIGXCPU:
+        return "cpu_limit", f"exceeded the CPU-time limit of {cpu_s:.0f}s" if cpu_s else "exceeded the CPU-time limit"
+    if exitcode == -signal.SIGKILL:
+        return "memory_limit", "killed by SIGKILL (usually the operating system's out-of-memory killer)"
+    if exitcode == -signal.SIGABRT and memory_mb:
+        return "memory_limit", f"aborted (SIGABRT); this usually means a native allocation failed under the {mem}"
+    if exitcode == -signal.SIGSEGV:
+        return "crash", "crashed with a segmentation fault in native code; the server was not affected"
+    if exitcode < 0:
+        return "crash", f"terminated by signal {-exitcode}"
+    if memory_mb and exitcode == 1:
+        return "memory_limit", (f"exited with code 1 without a result; the {mem} may be too small "
+                                "(an allocation can fail before the error is reported)")
+    return "crash", f"worker exited with code {exitcode} without a result"
+
+
+def _result_failure_kind(status: ExecutionStatus, result: dict[str, Any] | None) -> str | None:
+    """failure_kind for a job whose engine reported back (as opposed to a worker that died)."""
+    if status == ExecutionStatus.SUCCEEDED:
+        return None
+    if status == ExecutionStatus.TIMED_OUT:
+        return "timeout"
+    if status == ExecutionStatus.CANCELLED:
+        return "cancelled"
+    errors = " ".join((result or {}).get("errors", []))
+    if "MemoryError" in errors:
+        return "memory_limit"
+    if "InputValidationError" in errors:
+        return "invalid_input"
+    return "error"
+
+
+def _kill_group(proc) -> None:
+    import signal
+
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+    try:
+        proc.kill()
+    except (ProcessLookupError, OSError, ValueError):
+        pass
+
+
 class JobManager:
     def __init__(self, store: Store | None = None, registry: EngineRegistry | None = None, *, max_workers: int | None = None,
                  isolation: str = "thread", default_timeout_s: float = 600.0, max_queue: int = 1000,
-                 default_memory_mb: int | None = 4096) -> None:
+                 default_memory_mb: int | None = 4096, max_memory_mb: int | None = None,
+                 worker_threads: int | None = None) -> None:
         self.store = store or get_store()
         self.registry = registry or get_registry()
         self.datasets = DatasetRegistry(self.store)
         self.isolation = isolation
         self.default_timeout_s = default_timeout_s
         self.default_memory_mb = default_memory_mb
+        self.max_memory_mb = max_memory_mb or int(os.environ.get("UCIP_MAX_JOB_MEMORY_MB", "16384"))
         self.max_queue = max_queue
         self._q: queue.PriorityQueue = queue.PriorityQueue()
         self._seq = itertools.count()
@@ -112,6 +204,9 @@ class JobManager:
             t.start()
             self._threads.append(t)
         self.max_workers = n
+        # numeric threads per isolated worker: share the CPUs between concurrent jobs instead of oversubscribing
+        env_threads = os.environ.get("UCIP_WORKER_THREADS")
+        self.worker_threads = worker_threads or (int(env_threads) if env_threads else max(1, (os.cpu_count() or 1) // n))
 
     # --------------------------------------------------------------- public
     def submit(self, request: EngineRequest, *, owner: str | None = None, priority: int = 5, project_id: str | None = None,
@@ -120,6 +215,8 @@ class JobManager:
         if not engine.enabled:
             raise PermissionError(f"engine '{request.engine_id}' is disabled")
         algo_md = engine.algorithm_metadata(engine._algo(request.algorithm_id))
+        if memory_mb is not None and not (64 <= memory_mb <= self.max_memory_mb):
+            raise ValueError(f"memory_mb must be between 64 and {self.max_memory_mb}")
         if self._q.qsize() >= self.max_queue:
             raise RuntimeError("job queue is full; try again later")
         used: list[str] = list(request.dataset_refs)
@@ -133,6 +230,7 @@ class JobManager:
                "progress": 0.0, "message": "queued", "request": request.model_dump(mode="json"), "owner": owner,
                "priority": priority, "experiment_id": request.experiment_id, "project_id": project_id,
                "cache_key": cache_key, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
+               "supervisor": supervisor_tag(),
                "resources": engine.estimate_resources(request.algorithm_id, {**inputs, **params}).model_dump()}
         cacheable = request.use_cache and (algo_md.deterministic or request.seed is not None)
         if cacheable and (hit := self.store.cache_get(cache_key)):
@@ -152,6 +250,23 @@ class JobManager:
             self._stats["submitted"] += 1
         self._q.put((priority, next(self._seq), job_id, resolved.model_dump_json(), cacheable, memory_mb))
         return job
+
+    def recover_orphans(self) -> int:
+        """Mark jobs left queued or running by a previous server process as failed (interrupted).
+
+        The in-memory queue does not survive a restart, so such jobs would otherwise never finish.
+        Call once at startup, before submitting new work.
+        """
+        n = 0
+        for st in ("queued", "running"):
+            for job in self.store.jobs.list(status=st, limit=100_000):
+                if job["id"] in self._cancel or supervisor_alive(job.get("supervisor")):
+                    continue  # still owned by this or another live process
+                self.store.jobs.update(job["id"], status=ExecutionStatus.FAILED.value, failure_kind="interrupted",
+                                       error="interrupted: the server stopped before this job finished; resubmit it",
+                                       message="failed", ended_at=utcnow().isoformat())
+                n += 1
+        return n
 
     def run_sync(self, request: EngineRequest, **kw: Any) -> dict[str, Any]:
         job = self.submit(request, **kw)
@@ -181,7 +296,7 @@ class JobManager:
         if ev:
             ev.set()
         if job["status"] == "queued":
-            self._finish(job_id, ExecutionStatus.CANCELLED, None, "cancelled before start")
+            self._finish(job_id, ExecutionStatus.CANCELLED, None, "cancelled before start", failure_kind="cancelled")
         return self.get(job_id)
 
     def subscribe(self, job_id: str, fn: Callable[[dict[str, Any]], None]) -> None:
@@ -220,13 +335,21 @@ class JobManager:
                 self._emit(job_id, {"type": "status", "job_id": job_id, "status": "running"})
                 req = EngineRequest.model_validate_json(req_json)
                 timeout = req.timeout_s or self.default_timeout_s
-                if self.isolation == "process":
-                    status, result, err = self._run_process(job_id, req_json, req, timeout, memory_mb or self.default_memory_mb)
+                mem = memory_mb or self.default_memory_mb
+                process = self.isolation == "process"
+                limits = {"isolation": self.isolation, "timeout_s": timeout,
+                          "timeout_enforcement": "kill" if process else "cooperative",
+                          "memory_mb": mem if process else None, "cpu_s": timeout * 2 if process else None,
+                          "threads": self.worker_threads if process else None}
+                self.store.jobs.update(job_id, limits=limits)
+                if process:
+                    status, result, err, kind = self._run_process(job_id, req_json, req, timeout, mem)
                 else:
                     status, result, err = self._run_thread(job_id, req, timeout)
+                    kind = _result_failure_kind(status, result)
                 if result is not None:
                     result = self._externalize_large(result, job.get("owner"))
-                self._finish(job_id, status, result, err)
+                self._finish(job_id, status, result, err, failure_kind=kind)
                 if status == ExecutionStatus.SUCCEEDED and cacheable:
                     self.store.cache_put(job["cache_key"], job_id)
             except Exception as exc:  # pragma: no cover - defensive
@@ -244,41 +367,53 @@ class JobManager:
         return res.status, res.model_dump(mode="json"), "; ".join(res.errors) or None
 
     def _run_process(self, job_id: str, req_json: str, req: EngineRequest, timeout: float, memory_mb: int | None):
+        """Run one job in a fresh worker process. Returns (status, result, error, failure_kind)."""
         ctx = _mp_context()
+        cpu_s = timeout * 2
         parent_conn, child_conn = ctx.Pipe(duplex=False)
-        proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, timeout * 2), daemon=True)
+        proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, cpu_s, self.worker_threads),
+                           daemon=True)
         proc.start()
         child_conn.close()
+        self.store.jobs.update(job_id, worker_pid=proc.pid)
         t0 = time.time()
         ev = self._cancel[job_id]
         try:
             while True:
                 if ev.is_set():
-                    proc.kill()
-                    return ExecutionStatus.CANCELLED, None, "cancelled by user"
+                    _kill_group(proc)
+                    return ExecutionStatus.CANCELLED, None, "cancelled by user", "cancelled"
                 if time.time() - t0 > timeout:
-                    proc.kill()
-                    return ExecutionStatus.TIMED_OUT, None, f"exceeded time limit of {timeout:.0f}s"
+                    _kill_group(proc)
+                    return ExecutionStatus.TIMED_OUT, None, f"exceeded time limit of {timeout:.0f}s", "timeout"
                 if parent_conn.poll(0.05):
                     try:
                         msg = parent_conn.recv()
                     except EOFError:
-                        proc.join(1)
-                        return ExecutionStatus.FAILED, None, f"worker exited unexpectedly (code {proc.exitcode})"
+                        proc.join(2)
+                        kind, why = classify_exit(proc.exitcode, memory_mb, cpu_s)
+                        return ExecutionStatus.FAILED, None, f"worker {why}", kind
                     if msg[0] == "progress":
                         self._progress(job_id, msg[1], msg[2])
+                    elif msg[0] == "limits":
+                        job_limits = (self.store.jobs.get(job_id) or {}).get("limits") or {}
+                        self.store.jobs.update(job_id, limits={**job_limits, **msg[1]})
                     elif msg[0] == "result":
                         res = json.loads(msg[1])
-                        return ExecutionStatus(res["status"]), res, "; ".join(res.get("errors", [])) or None
+                        status = ExecutionStatus(res["status"])
+                        return status, res, "; ".join(res.get("errors", [])) or None, _result_failure_kind(status, res)
                     else:
-                        return ExecutionStatus.FAILED, None, msg[1]
+                        kind = "memory_limit" if msg[1].startswith("MemoryError") else "error"
+                        return ExecutionStatus.FAILED, None, msg[1], kind
                 elif not proc.is_alive() and not parent_conn.poll(0):
-                    return ExecutionStatus.FAILED, None, f"worker exited unexpectedly (code {proc.exitcode}); possible memory limit"
+                    proc.join(2)
+                    kind, why = classify_exit(proc.exitcode, memory_mb, cpu_s)
+                    return ExecutionStatus.FAILED, None, f"worker {why}", kind
         finally:
             parent_conn.close()
+            # reap helpers the job left behind in its process group, then the worker itself
+            _kill_group(proc)
             proc.join(1)
-            if proc.is_alive():
-                proc.kill()
 
     def _externalize_large(self, result: dict[str, Any], owner: str | None) -> dict[str, Any]:
         """Move very large outputs into artifact storage and keep a reference in the job record."""
@@ -294,7 +429,8 @@ class JobManager:
         result.setdefault("warnings", []).append(f"outputs larger than {LARGE_OUTPUT_BYTES} bytes stored as artifact {art.id}")
         return result
 
-    def _finish(self, job_id: str, status: ExecutionStatus, result: dict[str, Any] | None, err: str | None) -> None:
+    def _finish(self, job_id: str, status: ExecutionStatus, result: dict[str, Any] | None, err: str | None,
+                failure_kind: str | None = None) -> None:
         job = self.store.jobs.get(job_id) or {}
         started = job.get("started_at")
         runtime = None
@@ -304,7 +440,8 @@ class JobManager:
             runtime = (utcnow() - datetime.fromisoformat(started)).total_seconds()
         self.store.jobs.update(job_id, status=status.value, result=to_jsonable(result), error=err, ended_at=utcnow().isoformat(),
                                progress=1.0 if status == ExecutionStatus.SUCCEEDED else job.get("progress", 0.0),
-                               message=status.value, runtime_s=runtime)
+                               message=status.value, runtime_s=runtime,
+                               failure_kind=failure_kind if status != ExecutionStatus.SUCCEEDED else None)
         with self._lock:
             key = status.value if status.value in self._stats else None
             if key:

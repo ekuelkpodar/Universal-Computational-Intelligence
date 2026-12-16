@@ -80,7 +80,7 @@ and runs the experiment reproducibility check (all runs reproduced bit-for-bit).
 * `POST /engines/{id}/validate` does not resolve `$ref` dataset/node references (execution does), so validating a form that contains references reports spurious type errors. The form shows a hint when this happens. (`packages/ucip/src/ucip/api/app.py`, `validate_input`.)
 * Discovery runs do not persist per-candidate predictions on the held-out window, so the *Observed vs predicted* chart re-simulates candidate equations with `numerical.ode_solve` from the first observed state (an approximation of what the pipeline validated). (`packages/ucip/src/ucip/discovery/pipeline.py`, candidate serialization.)
 * `ResearchRequest` has no field restricting which engines the agents may use; the "permitted engines" checklist in the Research form is recorded only in the browser and is clearly marked as not enforced. (`packages/ucip/src/ucip/discovery/research.py`.)
-* `POST /workflow-runs/{id}/replay` executes synchronously inside the HTTP request; long workflows block the request until done.
+* ~~`POST /workflow-runs/{id}/replay` executes synchronously.~~ Fixed: it returns 202 with the new run id; the builder polls the run and shows the reproducibility verdict when it finishes.
 * `POST /recommend` accepts unknown objective names silently (returns no recommendations instead of a 422). (`packages/ucip/src/ucip/runtime/selector.py`.)
 * Experiment runs do not record that a job is a reproduction of another job; after a reload, reproductions appear as ordinary runs.
 * Execution defaults changed under Administration are not persisted across API restarts (documented in the UI).

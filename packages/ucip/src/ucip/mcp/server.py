@@ -57,7 +57,11 @@ def build_server(platform=None):
 
     from ucip.runtime.platform import Platform
 
-    plat = platform or Platform(isolation=os.environ.get("UCIP_ISOLATION", "process"))
+    if platform is None:
+        plat = Platform(isolation=os.environ.get("UCIP_ISOLATION", "process"))
+        plat.recover()  # interrupt records orphaned by an earlier server process (live processes are left alone)
+    else:
+        plat = platform
     allowed = {e.strip() for e in os.environ.get("UCIP_MCP_ALLOWED_ENGINES", "").split(",") if e.strip()}
     max_timeout = float(os.environ.get("UCIP_MCP_MAX_TIMEOUT_S", "300"))
     data_dir = Path(os.environ.get("UCIP_MCP_DATA_DIR", Path.cwd())).resolve()

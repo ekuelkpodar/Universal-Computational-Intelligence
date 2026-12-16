@@ -479,7 +479,7 @@ function Builder() {
     queryKey: ['workflow-run', runId],
     queryFn: () => get<WorkflowRun>(`/workflow-runs/${runId}`),
     enabled: !!runId,
-    refetchInterval: (q) => (q.state.data && !['running', 'resuming'].includes(q.state.data.status) ? false : 1000),
+    refetchInterval: (q) => (q.state.data && !['queued', 'running', 'resuming'].includes(q.state.data.status) ? false : 1000),
   })
 
   // decorate nodes with run state & validation errors
@@ -594,9 +594,10 @@ function Builder() {
     setTimeout(() => void qc.invalidateQueries({ queryKey: ['workflow-run', runId] }), 600)
   })
   const replay = () => act('replay', async () => {
-    const r = await post<WorkflowRun>(`/workflow-runs/${runId}/replay`)
-    setRunId(r.id)
-    setNotice(`Replay ${r.id}: outputs ${r.reproduced ? 'identical — reproduced' : 'differ from the original run'}`)
+    // replays run in the background; the run view polls until the comparison is available
+    const r = await post<{ run_id: string; replay_of: string; status: string }>(`/workflow-runs/${runId}/replay`)
+    setRunId(r.run_id)
+    setNotice(`Replay ${r.run_id} started without cache; the badge shows whether outputs match once it finishes`)
     void qc.invalidateQueries({ queryKey: ['workflow', meta.id] })
   })
 
@@ -730,8 +731,10 @@ function Builder() {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono">{run.data.id}</span> <StatusBadge status={run.data.status} />
-                    {run.data.replay_of && <Badge tone={run.data.reproduced ? 'ok' : 'warn'}>replay of {run.data.replay_of.slice(-6)} · {run.data.reproduced ? 'reproduced' : 'differs'}</Badge>}
-                    <Button size="sm" variant="outline" className="ml-auto" loading={busy === 'replay'} disabled={['running', 'resuming'].includes(run.data.status)} onClick={() => void replay()} title="re-execute without cache and compare output hashes">
+                    {run.data.replay_of && (['queued', 'running'].includes(run.data.status)
+                      ? <Badge>replay of {run.data.replay_of.slice(-6)} · comparing…</Badge>
+                      : <Badge tone={run.data.reproduced ? 'ok' : 'warn'}>replay of {run.data.replay_of.slice(-6)} · {run.data.reproduced ? 'reproduced' : 'differs'}</Badge>)}
+                    <Button size="sm" variant="outline" className="ml-auto" loading={busy === 'replay'} disabled={['queued', 'running', 'resuming'].includes(run.data.status)} onClick={() => void replay()} title="re-execute without cache and compare output hashes">
                       Replay
                     </Button>
                   </div>

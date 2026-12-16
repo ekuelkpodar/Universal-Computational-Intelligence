@@ -79,11 +79,24 @@ defaults are *parameters*. `get_parameter_schema` returns the second group.
    computes a cache key (engine version, algorithm, inputs, parameters, seed) and, for deterministic or
    seeded requests, returns an earlier identical result.
 3. A worker thread takes the highest-priority job. In `process` isolation it forks a child from a
-   single-threaded forkserver that has the registry preloaded, then applies `RLIMIT_AS`/`RLIMIT_CPU`
-   and kills the child on timeout or cancellation. In `thread` mode cancellation is cooperative.
+   single-threaded forkserver that has the registry preloaded. The child starts its own process group,
+   measures its baseline address space and applies `RLIMIT_AS` = baseline + the job's memory budget,
+   `RLIMIT_CPU` = 2 × the timeout, and a numeric-thread cap. The supervisor kills the whole group on
+   timeout or cancellation, and turns abnormal exits into a `failure_kind` (`timeout`, `cancelled`,
+   `memory_limit`, `cpu_limit`, `crash`, `invalid_input`, `error`). The limits applied are stored on the job
+   under `limits`. In `thread` mode cancellation and timeouts are cooperative and no memory limit applies.
 4. `Engine.execute` validates input, runs the algorithm, wraps outputs, validation, uncertainty,
    visualizations and provenance, and catches every exception into a failed result.
 5. Outputs over 2 MB move to content-addressed artifact storage, leaving a reference behind.
+
+## Orchestration and recovery
+
+Workflow runs, replays, discovery investigations and research projects coordinate many jobs. The API runs
+them on `ucip.runtime.tasks.TaskRunner`, a bounded thread pool with a per-user cap, so requests return 202
+at once and a burst of requests cannot create unbounded threads. Each record an orchestration or job drives
+carries a `supervisor` tag (`host:pid:boot`). At startup the API and MCP servers call `Platform.recover()`,
+which marks records whose supervising process has gone as interrupted (`failure_kind="interrupted"` for jobs).
+Runs waiting for approval are left as they are, since they can be resumed.
 
 ## Workflows
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import threading
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +27,7 @@ from ucip.core.errors import (
     InputValidationError,
     UCIPError,
 )
-from ucip.core.schemas import EngineRequest
+from ucip.core.schemas import EngineRequest, utcnow
 from ucip.runtime import resources, selector
 from ucip.runtime.datasets import MAX_UPLOAD_BYTES, resolve_refs
 from ucip.runtime.platform import Platform
@@ -46,6 +45,7 @@ class ExecuteBody(BaseModel):
     timeout_s: float | None = Field(None, gt=0, le=86_400)
     use_cache: bool = True
     priority: int = Field(5, ge=0, le=9)
+    memory_mb: int | None = Field(None, ge=64, description="memory budget (MB) for an isolated worker above its baseline; capped by the server")
 
 
 class TransformBody(BaseModel):
@@ -96,8 +96,12 @@ class ApprovalBody(BaseModel):
     approvals: dict[str, bool]
 
 
-def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> FastAPI:
+def create_app(platform: Platform | None = None, *, serve_web: bool = True, recover_on_start: bool | None = None) -> FastAPI:
+    """Build the API. ``recover_on_start`` (default: only when the app creates its own platform) marks
+    jobs and orchestrations orphaned by a previous server process as interrupted."""
     plat = platform or Platform(isolation=os.environ.get("UCIP_ISOLATION", "process"))
+    if recover_on_start or (recover_on_start is None and platform is None):
+        plat.recover()
     keys = KeyStore(plat.store)
     limiter = RateLimiter(float(os.environ.get("UCIP_RATE_PER_S", "50")), int(os.environ.get("UCIP_RATE_BURST", "200")))
     auth = principal_dependency(keys, limiter)
@@ -156,7 +160,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
             e = by_engine.setdefault(j["engine_id"], {"total": 0, "failed": 0})
             e["total"] += 1
             e["failed"] += j["status"] in ("failed", "timed_out")
-        return {"system": resources.snapshot(plat.store), "jobs": plat.jobs.stats(),
+        return {"system": resources.snapshot(plat.store), "jobs": plat.jobs.stats(), "orchestrations": plat.tasks.stats(),
                 "recent_durations_s": durations[:200], "by_engine": by_engine,
                 "queue": [{"id": j["id"], "engine_id": j["engine_id"], "algorithm_id": j["algorithm_id"], "status": j["status"],
                            "priority": j.get("priority")} for j in jobs if j["status"] in ("queued", "running")]}
@@ -213,7 +217,9 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
         req = EngineRequest(engine_id=engine_id, algorithm_id=body.algorithm_id, inputs=body.inputs, parameters=body.parameters,
                             seed=body.seed, experiment_id=body.experiment_id, timeout_s=body.timeout_s, use_cache=body.use_cache)
         try:
-            job = plat.jobs.submit(req, owner=p.name, priority=body.priority)
+            job = plat.jobs.submit(req, owner=p.name, priority=body.priority, memory_mb=body.memory_mb)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from None
         except RuntimeError as exc:
@@ -386,8 +392,16 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
                        for r in plat.store.workflow_runs.list(where={"workflow_id": workflow_id}, limit=50)]
         return doc
 
-    def _bg(fn, *args, **kw) -> None:
-        threading.Thread(target=fn, args=args, kwargs=kw, daemon=True).start()
+    def _bg(kind: str, coll: str, target_id: str, fn, *args, owner: str | None = None, **kw) -> None:
+        """Run an orchestration on the bounded task runner. Failures are written to the target record."""
+        def failed(exc: BaseException) -> None:
+            getattr(plat.store, coll).update(target_id, status="failed", error=f"{type(exc).__name__}: {exc}",
+                                             ended_at=utcnow().isoformat())
+        try:
+            plat.tasks.submit(kind, target_id, fn, *args, owner=owner, on_error=failed, **kw)
+        except RuntimeError as exc:
+            getattr(plat.store, coll).update(target_id, status="failed", error=str(exc))
+            raise HTTPException(429, str(exc)) from None
 
     @app.post(f"{API}/workflows/{{workflow_id}}/execute", status_code=202)
     def execute_workflow(workflow_id: str, version: int | None = None, use_cache: bool = True, p: Principal = Depends(researcher)):
@@ -402,7 +416,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
         run_id = new_id("wfr")
         plat.store.workflow_runs.put({"id": run_id, "workflow_id": wf.id, "workflow_version": wf.version, "status": "running",
                                       "nodes": {n.id: {"status": "pending"} for n in wf.nodes}, "owner": p.name, "approvals": {}})
-        _bg(plat.workflows.start, wf, owner=p.name, use_cache=use_cache, run_id=run_id)
+        _bg("workflow", "workflow_runs", run_id, plat.workflows.start, wf, owner=p.name, use_cache=use_cache, run_id=run_id)
         audit(p, "workflow_execute", workflow_id, {"run_id": run_id})
         return {"run_id": run_id, "status": "running"}
 
@@ -414,13 +428,20 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
     def resume_run(run_id: str, body: ApprovalBody, p: Principal = Depends(researcher)):
         owned(plat.store.workflow_runs.get(run_id), p, "run")
         audit(p, "workflow_approval", run_id, body.approvals)
-        _bg(plat.workflows.resume, run_id, approvals=body.approvals, owner=p.name)
+        _bg("workflow_resume", "workflow_runs", run_id, plat.workflows.resume, run_id, approvals=body.approvals, owner=p.name)
         return {"run_id": run_id, "status": "resuming"}
 
-    @app.post(f"{API}/workflow-runs/{{run_id}}/replay")
+    @app.post(f"{API}/workflow-runs/{{run_id}}/replay", status_code=202)
     def replay_run(run_id: str, p: Principal = Depends(researcher)):
+        """Start a cache-free replay in the background; poll the returned run for ``reproduced``."""
         owned(plat.store.workflow_runs.get(run_id), p, "run")
-        return plat.workflows.replay(run_id, owner=p.name)
+        try:
+            new = plat.workflows.prepare_replay(run_id, owner=p.name)
+        except InputValidationError as exc:
+            raise HTTPException(409, str(exc)) from None
+        _bg("workflow_replay", "workflow_runs", new["id"], plat.workflows.replay, run_id, owner=p.name, new_run_id=new["id"])
+        audit(p, "workflow_replay", run_id, {"run_id": new["id"]})
+        return {"run_id": new["id"], "replay_of": run_id, "status": "queued"}
 
     # ------------------------------------------------------------- experiments
     @app.post(f"{API}/experiments", status_code=201)
@@ -496,7 +517,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
         if req.dataset_id:
             owned(plat.store.datasets.get(req.dataset_id), p, "dataset")
         rec = plat.discovery.create(req, owner=p.name)
-        _bg(plat.discovery.run, rec["id"])
+        _bg("investigation", "research_projects", rec["id"], plat.discovery.run, rec["id"], owner=p.name)
         audit(p, "investigate", rec["id"], {"question": req.question})
         return rec
 
@@ -526,7 +547,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
 
         req = ResearchRequest.model_validate(body)
         rec = plat.research.create(req, owner=p.name)
-        _bg(plat.research.run, rec["id"])
+        _bg("research", "research_projects", rec["id"], plat.research.run, rec["id"], owner=p.name)
         audit(p, "research_create", rec["id"], {"question": req.question})
         return rec
 
@@ -544,7 +565,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
         owned(plat.store.research_projects.get(project_id), p, "research project")
         plat.research.approve(project_id, body.approvals, actor=p.name)
         audit(p, "research_approval", project_id, body.approvals)
-        _bg(plat.research.run, project_id)
+        _bg("research", "research_projects", project_id, plat.research.run, project_id, owner=p.name)
         return {"id": project_id, "status": "resuming"}
 
     @app.post(f"{API}/research/{{project_id}}/cancel")

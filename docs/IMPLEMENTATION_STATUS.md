@@ -28,7 +28,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 409 (408 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 370 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Full test suite | 384 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -87,7 +87,8 @@ limitations.
 | Component | Status | Notes |
 |---|---|---|
 | Engine framework, registry, entry-point plugins | implemented | Standard interface, schema generation, resource estimates, health checks. |
-| Job manager, cache, provenance (W3C PROV-JSON) | implemented | Thread-pool execution in-process. Reproduction re-runs with the cache off and compares output hashes. |
+| Job manager, cache, provenance (W3C PROV-JSON) | implemented | Process isolation by default in the API and MCP servers: one worker per job, its own process group, memory budget above the worker baseline, CPU limit, thread cap, classified failures, limits recorded per job (`tests/integration/test_isolation.py`). Thread mode for the SDK and notebooks. Reproduction re-runs with the cache off and compares output hashes. |
+| Orchestration runner and restart recovery | implemented | Bounded pool with per-user cap for workflow runs, replays, investigations and research. Orphaned records are marked interrupted at startup. |
 | Method selector | implemented | Rule-based on data profiles and objectives. Not learned. |
 | DAG workflows (conditions, sweeps, retries, approvals, `$ref` wiring) | implemented | Tested across engines in `tests/integration/test_cross_engine.py`. |
 | Discovery pipeline (10 stages) | implemented | SINDy/DMD/symbolic regression/regression candidates, calibration through `inverse_problems`, holdout, residual and noise-robustness checks. Hypotheses are never marked proven. |
@@ -111,7 +112,7 @@ API and runtime:
    observed-vs-predicted chart.
 2. `ResearchRequest` has no field restricting which engines the research agents may use. The UI checklist is
    marked "not enforced".
-3. `POST /workflow-runs/{id}/replay` runs synchronously inside the request.
+3. ~~`POST /workflow-runs/{id}/replay` runs synchronously inside the request.~~ Fixed: replay returns 202 and runs on the orchestration pool.
 4. Jobs do not record that they are reproductions of another job. The reproduction result is only returned to the caller.
 5. Execution defaults changed in Administration are held in memory and lost on restart.
 6. Uploaded datasets do not return their `domain` in the list endpoint, so the domain page cannot show
@@ -124,8 +125,9 @@ API and runtime:
 Security (see `docs/SECURITY_MODEL.md`):
 10. The knowledge graph is shared by all authenticated users.
 11. XML inputs are parsed with DOCTYPE/ENTITY rejected, but `defusedxml` is not yet used throughout.
-12. The orchestrator, discovery pipeline and jobs run inside the API process. They are not sandboxed per job,
-    and there are no per-job memory limits.
+12. Jobs run in isolated worker processes with limits, but orchestration logic (DAG traversal, discovery and
+    research bookkeeping) still runs on bounded threads in the API process. Workers share the host network
+    and filesystem (no namespaces or cgroups). The memory budget is an address-space limit, not resident memory.
 13. No independent security review, dependency audit pipeline or secrets scanning in CI.
 
 Science:
@@ -137,8 +139,10 @@ Science:
 
 Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benchmarks/run_benchmarks.py` green.
 
-1. **Isolation.** Make the existing `isolation="process"` job path the default, with per-job memory
-   and time limits. Run the orchestrator as a job, not in the request thread. Make workflow replay async (gap 3).
+1. ~~**Isolation.**~~ Done 2026-12-16. Process isolation hardened (process groups, memory budget above the
+   worker baseline, thread caps, failure classification, recorded limits) and tested in process mode for the
+   first time. Orchestrations moved to a bounded runner, replay made async, restart recovery added.
+   Remaining for untrusted multi-tenant use: cgroup memory limits and network-less worker sandboxes (gap 12).
 2. **Security hardening.** Per-owner knowledge-graph named graphs (gap 10). Use `defusedxml` everywhere (11).
    Add `pip-audit`, secret scanning and SAST to CI. Persist administration settings (5). Commission an
    independent review before any deployment claims.
