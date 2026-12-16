@@ -1,9 +1,9 @@
 """Run the external validation suites and write docs/EXTERNAL_VALIDATION.md.
 
-Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD, cached IVP test set); nothing is
+Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP and MIPLIB); nothing is
 copied from elsewhere.
 
-    python validation/run_external_validation.py [--output docs/EXTERNAL_VALIDATION.md]
+    python validation/run_external_validation.py [--output docs/EXTERNAL_VALIDATION.md] [--mip-time-limit 60]
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ivp_testset as IVP  # noqa: E402
+import miplib as MIP  # noqa: E402
 import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
 
@@ -96,6 +97,86 @@ def _lp_section(reg) -> list[str]:
     ]
 
 
+def _mip_section(reg, time_limit: float) -> list[str]:
+    head = ["## Mixed-integer linear programming (`optimization.linear_program`, MILP)", ""]
+    bad = MIP.missing_or_changed()
+    if bad:
+        return [*head, f"Not run: the MIPLIB files are not cached or differ from the manifest ({len(bad)} files). "
+                "Run `python scripts/fetch_miplib.py` first.", ""]
+    opt = MIP.optimal_values()
+    names = MIP.instances()
+    size_ok = sum(MIP.counts(MIP.load(n)) == MIP.SIZES[n] for n in names)
+    rows = [MIP.run(reg, n, opt[n], time_limit_s=time_limit) for n in names]
+
+    def table_row(r):
+        if r["status"] == "failed":
+            return f"| {r['instance']} | | | | {r['reference']} | failed: {str(r['error'][0])[:60]} | | | | | |"
+        obj = "—" if r.get("objective") is None else f"{r['objective']:.10g}"
+        bound = "—" if r.get("dual_bound") is None else f"{r['dual_bound']:.10g}"
+        gap = "—" if r.get("gap") is None else f"{r['gap']:.1e}"
+        return (f"| {r['instance']} | {r['variables']} ({r['binaries']}/{r['integers']}/{r['continuous']}) | "
+                f"{r['constraints']} | {r['nonzeros']} | {r['reference']} | {obj} | {_f(r.get('lre'))} | {bound} | "
+                f"{gap} | {'optimal' if r['status'] == 'optimal' else 'time limit' if r['status'] == 'time_or_node_limit' else r['status']} | "
+                f"{r['seconds']:.1f} |")
+
+    solved = [r for r in rows if r["status"] == "optimal"]
+    stopped = [r for r in rows if r["status"] == "time_or_node_limit"]
+    other = [r for r in rows if r not in solved and r not in stopped]
+    lres = [r["lre"] for r in solved]
+    low = [r for r in solved if r["lre"] < MIP.score_cap(r["reference"]) - 0.5]
+    found = [r for r in stopped if r.get("lre", 0) >= 6]
+    tiny = [r for r in stopped if r["variables"] <= 100]
+    bracket = [r for r in rows if r.get("bracket_ok") is not None]
+    broken = [r["instance"] for r in bracket if not r["bracket_ok"]]
+    beats = [r for r in solved if r["objective"] < float(r["reference"])
+             and MIP.lre(r["objective"], float(r["reference"])) < 7]
+    return [
+        *head,
+        "Reference optima: the `=opt=` entries of MIPLIB 2017's `miplib2017-v38.solu` (Gleixner et al. 2021, "
+        "*Mathematical Programming Computation* 13:443-490, https://miplib.zib.de/). Instances: every one in the "
+        "collection that the MIPLIB site marks \"easy\" with at most 500 variables and 5000 nonzeros and a proven "
+        "optimum, 55 in all, chosen by that rule before any was solved here. The site states no licence, so the files "
+        "are not committed: `scripts/fetch_miplib.py` caches them and the run checks the hashes in "
+        "`validation/reference_data/miplib/MANIFEST.json`.",
+        "",
+        "`validation/miplib.py` reads the MPS files (tokens and `float` only; it refuses sections and bound types it "
+        f"does not handle). Its variable, binary, integer, continuous, constraint and nonzero counts equal the "
+        f"published ones for {size_ok} of {len(names)} instances. Each instance gets a {time_limit:g} s limit in "
+        "HiGHS (through SciPy), default settings, one run. `LRE` is the agreement of the objective found with the "
+        "published optimum, capped at 9 digits or, for decimal values, at the digits the .solu file prints. Variables are listed as "
+        "total (binary/integer/continuous).",
+        "",
+        "| instance | variables | constraints | nonzeros | published optimum | objective found | LRE | proven bound | "
+        "gap | status | seconds |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+        *[table_row(r) for r in rows],
+        "",
+        "Findings, from the rows above:",
+        "",
+        f"- {len(solved)} of {len(rows)} instances are solved to proven optimality within {time_limit:g} s, and every "
+        f"one of them agrees with the published optimum (LRE {min(lres):.1f} to {max(lres):.1f})."
+        + (" Below the cap: " + ", ".join(f"{r['instance']} ({r['lre']:.1f})" for r in low) + "." if low else ""),
+        f"- {len(stopped)} stop at the time limit; {len(found)} of them already hold an incumbent equal to the "
+        "published optimum to 6 or more digits but have not proven it."
+        + (" Small size does not mean easy: " + ", ".join(f"{r['instance']} ({r['variables']} variables, "
+                                                          f"{r['constraints']} constraint{'s' if r['constraints'] != 1 else ''})" for r in tiny)
+           + " are not closed in that time." if tiny else "")
+        + (f" {len(other)} other outcome(s): " + ", ".join(f"{r['instance']} ({r['status']})" for r in other) + "."
+           if other else ""),
+        f"- Consistency: in {len(bracket) - len(broken)} of {len(bracket)} runs the incumbent is no better than the "
+        "published optimum and the proven lower bound no higher, within 1e-6 relative"
+        + (f"; violated by {', '.join(broken)}." if broken else ". A wrong model read from the MPS file, or a solver "
+           "bug, would show up here as a bound above the optimum or a feasible point below it."),
+        *([f"- {', '.join(r['instance'] for r in beats)}: the objective found lies below the published optimum by "
+           "about 1e-6 relative, with a constraint violation of the same size; this is HiGHS's default feasibility "
+           "tolerance, not a better solution."] if beats else []),
+        "- Scope: one open-source solver at default settings with a short limit, on small instances. This checks "
+        "that the engine passes models to HiGHS correctly and reports what HiGHS returns; it is not a solver "
+        "benchmark.",
+        "",
+    ]
+
+
 def _ivp_section(reg) -> list[str]:
     head = ["## Stiff initial-value problems (`numerical.ode_solve`)", ""]
     bad = IVP.missing_or_changed()
@@ -168,6 +249,7 @@ def _ivp_section(reg) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--mip-time-limit", type=float, default=60.0, help="seconds per MIPLIB instance")
     ap.add_argument("--output", default=str(Path(__file__).resolve().parents[1] / "docs" / "EXTERNAL_VALIDATION.md"))
     args = ap.parse_args()
     warnings.filterwarnings("ignore")
@@ -186,6 +268,7 @@ def main() -> int:
     anova = [(N.run_anova(reg, ds), N.anova_float64_bound(ds)) for p in N.datasets("anova") for ds in [N.parse(p)]]
     ivp_lines = _ivp_section(reg)
     lp_lines = _lp_section(reg)
+    mip_lines = _mip_section(reg, args.mip_time_limit)
 
     lines = [
         "# External validation",
@@ -247,6 +330,7 @@ def main() -> int:
         "",
         *ivp_lines,
         *lp_lines,
+        *mip_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -257,8 +341,8 @@ def main() -> int:
         f"certified residual sum of squares is {_rss('Lanczos1')}, so its standard errors sit at the limit of double "
         "precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.",
         "- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and "
-        "nonlinear least squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, and the Netlib LP problems "
-        "validate `optimization.linear_program`. Other engines are "
+        "nonlinear least squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems "
+        "validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path. Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",
         "",

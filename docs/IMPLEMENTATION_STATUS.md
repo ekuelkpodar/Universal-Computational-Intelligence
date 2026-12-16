@@ -29,7 +29,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
 | Full test suite | 597 passed, 0 failed, 33 skipped on SQLite (the opt-in examples and 13 PostgreSQL-only tests) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 610 passed, 20 skipped | `pytest tests` |
-| External validation | statistical engine vs all 58 NIST StRD datasets (60 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) | `docs/EXTERNAL_VALIDATION.md` |
+| External validation | statistical engine vs all 58 NIST StRD datasets (60 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) and 55 MIPLIB 2017 MILP optima (27 solved to proven optimality in 60 s, all matching; bounds bracket the optimum in all 55) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -137,7 +137,7 @@ Science:
 14. Validation mostly uses synthetic benchmarks with known answers. Partly fixed: the statistical engine
     (descriptive, one-way ANOVA, OLS, nonlinear least squares) is scored against all 58 NIST StRD datasets, and the numerical
     engine's `ode_solve` against six stiff problems of the IVP test set, and `linear_program` against 41 Netlib LP
-    optima (`docs/EXTERNAL_VALIDATION.md`). The other 37 engines have no external reference-dataset comparison yet, and no
+    optima and 55 MIPLIB 2017 instances (`docs/EXTERNAL_VALIDATION.md`). The other 37 engines have no external reference-dataset comparison yet, and no
     claims are made about real-world performance.
 15. ~~Discovery supports polynomial-library ODEs only.~~ Partly fixed: weak-form SINDy (also used by the discovery pipeline), PDE-FIND and Hankel (delay-embedding) DMD. Noisy-PDE (weak-form) and stochastic model discovery are not covered.
 
@@ -191,8 +191,12 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    ANOVA against the 11 NIST StRD ANOVA datasets. The first comparison showed the engine's sums of squares losing
    1.5-1.7 digits on data with many constant leading digits (SmLs04-09, AtmWtAg); they are now taken after
    shifting by one observation, and every dataset reaches the bound set by float64 rounding of its inputs,
-   which the report computes in rational arithmetic (4 digits on SmLs07-09, 10-15 elsewhere). Remaining: a
-   published reference for each of the other engines (14), recorded in `docs/EXTERNAL_VALIDATION.md` by
+   which the report computes in rational arithmetic (4 digits on SmLs07-09, 10-15 elsewhere). Also done: the
+   MILP path of `linear_program` on the 55 MIPLIB 2017 instances that the site marks easy with at most 500
+   variables and 5000 nonzeros and a proven optimum (fetched by `scripts/fetch_miplib.py`, not committed; read by
+   a small MPS reader that reproduces the published size counts for all 55). With 60 s each, 27 are
+   solved to proven optimality and all match the published optimum; the rest stop at the limit with incumbent
+   and bound bracketing the optimum. Remaining: a published reference for each of the other 37 engines, recorded in `docs/EXTERNAL_VALIDATION.md` by
    `validation/run_external_validation.py`. Never use fabricated values.
 7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
 8. **Operations.** Partly done 2026-12-16: PostgreSQL metadata store (`UCIP_DATABASE_URL`), S3-compatible
@@ -222,6 +226,7 @@ python benchmarks/run_benchmarks.py --output docs/BENCHMARK_REPORT.md
 ucip catalog                                   # regenerates the three catalogs
 python scripts/fetch_ivp_testset.py            # caches the IVP test set files (not committed; research-use licence)
 python scripts/fetch_netlib_lp.py              # caches the Netlib LP files (not committed)
+python scripts/fetch_miplib.py                 # caches the MIPLIB 2017 instances (not committed)
 python validation/run_external_validation.py   # NIST StRD + IVP test set + Netlib LP -> docs/EXTERNAL_VALIDATION.md
 ruff check packages tests scripts benchmarks examples
 (cd apps/web && npm ci && npm run build)

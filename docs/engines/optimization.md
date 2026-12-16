@@ -127,7 +127,12 @@ LP max 3x+5y s.t. x<=4, 2y<=12, 3x+2y<=18 -> 36 at (2,6); OR-Tools 3x3 job-shop 
 **External:** `linear_program` is scored against the optimal values in netlib's `lp/data/readme` on 41 Netlib LP
 problems (up to 1000 columns; data from the SuiteSparse LPnetlib group). 40 agree with at least one of the readme's
 values (MINOS on VAX, CPLEX, MINOS on MIPS) to 10 or more digits; FINNIS agrees with the only value given (MINOS) to
-6.2 digits, an open discrepancy. Results in `docs/EXTERNAL_VALIDATION.md`; the files are fetched, not committed.
+6.2 digits, an open discrepancy. The MILP path is run on 55 small MIPLIB 2017 instances (at most 500 variables,
+marked easy, proven optimum) with a 60 s limit: 27 of them are solved to proven optimality and all of those
+match the published optimum; the rest stop at the limit, and in every run the incumbent and the proven bound
+bracket the published optimum. `validation/miplib.py` reads the MPS files itself (no evaluation) and reproduces
+MIPLIB's published size counts for all 55. Results in `docs/EXTERNAL_VALIDATION.md`; the files are fetched, not
+committed.
 
 ## Implementation status
 

@@ -1,0 +1,287 @@
+{
+  "source": "MIPLIB 2017 collection, https://miplib.zib.de/",
+  "license": "MIPLIB 2017 (Gleixner et al. 2021, Mathematical Programming Computation 13:443-490), https://miplib.zib.de/. The site states no licence for the instance files or the solution file. Not stored in this repository.",
+  "fetched": "2026-12-16",
+  "files": {
+    "miplib2017-v38.solu": {
+      "url": "https://miplib.zib.de/downloads/miplib2017-v38.solu",
+      "sha256": "10d8707da8d8ed9935af8ed94cb90fe62e038cc28aa7c653309470b9e8703ea7",
+      "bytes": 65872
+    },
+    "noswot.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/noswot.mps.gz",
+      "sha256": "f4ac4805801d06bd12e7f67204101928413f7df27fa347bfca1c918e29bca86b",
+      "bytes": 4492
+    },
+    "gen-ip002.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gen-ip002.mps.gz",
+      "sha256": "cb37e723fa2187947981215bf9c8ba40d452984d7b9be3467e9f9d18f0343f78",
+      "bytes": 10577
+    },
+    "gen-ip021.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gen-ip021.mps.gz",
+      "sha256": "9ac8b2fb75d669fab7dc382f633a6579a07524faea4f3ddf5ded6e21a054ce93",
+      "bytes": 10076
+    },
+    "gen-ip036.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gen-ip036.mps.gz",
+      "sha256": "cdb97b0176d4e46c12755eba12568048d9650cc26d09b93478bf64bbf5682cf7",
+      "bytes": 14459
+    },
+    "gen-ip054.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gen-ip054.mps.gz",
+      "sha256": "b5089ebc97c43bd583fcadf30955b8800861044d632d747c0b7ac73f19b9e6f3",
+      "bytes": 5884
+    },
+    "gen-ip016.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gen-ip016.mps.gz",
+      "sha256": "ba1599099bccf0cf78cbc7e4c181f03a3af877b1ba596dac67ad296c81220bee",
+      "bytes": 7444
+    },
+    "pk1.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/pk1.mps.gz",
+      "sha256": "6c64530538b254a8ae648f8f8f188847366ae52da560fdec0ad290c642973ba0",
+      "bytes": 4005
+    },
+    "neos-1425699.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-1425699.mps.gz",
+      "sha256": "66f7ae93f5715a025ebc2d2ff9b90abdd62b7bd1edefc48307ec38c19d9e722e",
+      "bytes": 3021
+    },
+    "blend2.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/blend2.mps.gz",
+      "sha256": "f184964447dce4b84ee4ebd8a0144df767319801e99923da53d1b548472cf820",
+      "bytes": 9817
+    },
+    "gr4x6.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gr4x6.mps.gz",
+      "sha256": "ecb539938284a6453b8b94f47dfdd88d635e47cfd2977365f7246bb62ed562c7",
+      "bytes": 925
+    },
+    "enlight8.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/enlight8.mps.gz",
+      "sha256": "012d661241f3ef70a7ae28d89408a030ed0b7c538ccbd1e0d820af49fd7397a3",
+      "bytes": 2382
+    },
+    "p0201.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/p0201.mps.gz",
+      "sha256": "2ecd7f035c546453ffd5e4fe12cf41c111be192411c4cb7e268b3c8ba81e5335",
+      "bytes": 7665
+    },
+    "nsa.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/nsa.mps.gz",
+      "sha256": "3b76b4e4e404d4d47871e55f36a7b7520c13ef2e532c2a378848e487c86cede9",
+      "bytes": 22700
+    },
+    "markshare1.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/markshare1.mps.gz",
+      "sha256": "83516aa1a1d503f01fcea273586406486623370158a119164bd2ffa3594d4752",
+      "bytes": 1607
+    },
+    "mas74.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/mas74.mps.gz",
+      "sha256": "019a9ca2dac800342a887cd07e326526b463dca9646ba16ad955a16fa4b6ecc1",
+      "bytes": 9840
+    },
+    "markshare_4_0.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/markshare_4_0.mps.gz",
+      "sha256": "1a1feb04f5637db9f69be53bd6224fcd9fe5b8d750870d9b2002b535d25f4353",
+      "bytes": 797
+    },
+    "nexp-50-20-1-1.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/nexp-50-20-1-1.mps.gz",
+      "sha256": "2517cf480d3f4378ae9dcdc501582d4c32bd0b679817beda4b745ad05a793a96",
+      "bytes": 9655
+    },
+    "k16x240b.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/k16x240b.mps.gz",
+      "sha256": "9419777aed4f6f709363418843c01d447253f8545ab886dda1834c98f82bed71",
+      "bytes": 7284
+    },
+    "22433.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/22433.mps.gz",
+      "sha256": "bf1d9bf9427c43e02b1fd93e7e0c8298f71b5c7a6beaa440b58eeb725b6b86f2",
+      "bytes": 13997
+    },
+    "neos-1430701.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-1430701.mps.gz",
+      "sha256": "cef33f7658f8d772ce106c6da28a52fc6eb2290ab2e553a0e5145f65d65caf3a",
+      "bytes": 14426
+    },
+    "mas76.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/mas76.mps.gz",
+      "sha256": "91f624659e181538020e0c627910f02ffa6b355d6df708ef324e697a69485a74",
+      "bytes": 9186
+    },
+    "gt2.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gt2.mps.gz",
+      "sha256": "67e1ac3d5504e6b033cecd78b66091e3b64952a90147613d7c87e9652422a005",
+      "bytes": 2810
+    },
+    "23588.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/23588.mps.gz",
+      "sha256": "7c94abc1aae206cef54c43107f1493d027719b1b4f3b9dfcbfaf0d5fa66a129b",
+      "bytes": 13727
+    },
+    "ran13x13.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/ran13x13.mps.gz",
+      "sha256": "ddf6f7b055f8cc7442c39a5f3853c3813a8b1f18ae66378d752938337b9cc579",
+      "bytes": 5403
+    },
+    "rlp1.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/rlp1.mps.gz",
+      "sha256": "edd6f521c7abe8b2de7425601d1739599b44d27bc192e8c757fe9b5ba03fa2c3",
+      "bytes": 3895
+    },
+    "neos5.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos5.mps.gz",
+      "sha256": "2888e9aeb10a4cf16d3b9ad221302fd3de815ce1454b31e660ebd060589c1072",
+      "bytes": 5686
+    },
+    "flugpl.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/flugpl.mps.gz",
+      "sha256": "d0b817caf496c95336f64815a740d6a54db1e37924785fcfd3c5da3ee6a15640",
+      "bytes": 889
+    },
+    "enlight_hard.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/enlight_hard.mps.gz",
+      "sha256": "942168c2126a2a91ae3ec1ededea59bc1af0cad55f94223edf4c03d20e831f66",
+      "bytes": 3872
+    },
+    "timtab1CUTS.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/timtab1CUTS.mps.gz",
+      "sha256": "574583b63c642756f5286016c28f9c29857c4e8993b8a62f463adb4562825d80",
+      "bytes": 12350
+    },
+    "beavma.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/beavma.mps.gz",
+      "sha256": "0c0ffc4296db278854e7a027d4f0d1e1fa7ecb1a161eba5d4ea41c07561adf4c",
+      "bytes": 8306
+    },
+    "markshare_5_0.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/markshare_5_0.mps.gz",
+      "sha256": "5309e16f917ec25e9f70402a8c039d4595a91c9499f682b1483babfff5f55b4a",
+      "bytes": 1174
+    },
+    "neos-3611447-jijia.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-3611447-jijia.mps.gz",
+      "sha256": "58d5cd2bd2d01352c44d285aad64afbc49a84cc0d2a70234aa297f2a4a874766",
+      "bytes": 9290
+    },
+    "neos-3046601-motu.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-3046601-motu.mps.gz",
+      "sha256": "8b82e6dfda9ac48f12db9b23c3426dca95b88dc393483cb9f42736d4862fcbec",
+      "bytes": 9998
+    },
+    "neos-3611689-kaihu.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-3611689-kaihu.mps.gz",
+      "sha256": "60004f4ee9cef8f8e7e9d811d5de63e75e6e96b577a54c923ef1971b89a87039",
+      "bytes": 8086
+    },
+    "neos-3610040-iskar.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-3610040-iskar.mps.gz",
+      "sha256": "21af4a188c565a06e2c4ad3776b1925f48d9782425c0a6b80fe67adfe2e9320d",
+      "bytes": 8263
+    },
+    "neos-5192052-neckar.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-5192052-neckar.mps.gz",
+      "sha256": "a683554818c078fca80fe21c0f452463d5d6a051f6898d9da641d5d9f9575906",
+      "bytes": 3257
+    },
+    "neos-5140963-mincio.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-5140963-mincio.mps.gz",
+      "sha256": "cf5cafaab453d0d450f7e654dfc85e0492a1a20d9229c0371158a6cc88b1de4b",
+      "bytes": 5460
+    },
+    "neos-3046615-murg.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-3046615-murg.mps.gz",
+      "sha256": "07d98d3032b201c023a7628a75974093c945987119a19803bcc69f0476956e19",
+      "bytes": 8706
+    },
+    "neos-3754480-nidda.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos-3754480-nidda.mps.gz",
+      "sha256": "63f322dd9be49acf31f7579d8f04e3bb578bdd7ca7d3525683384190c9a8bf7f",
+      "bytes": 11954
+    },
+    "neos16.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/neos16.mps.gz",
+      "sha256": "6447cb00b0caf2439381940fdb631a1f28daf2a8cce9aac6ad626f7dbfc2f16c",
+      "bytes": 17911
+    },
+    "b-ball.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/b-ball.mps.gz",
+      "sha256": "67c5cb2dc43704d11f456537f6a951cb8d5bfb6d74c90fb1827a3bc34abf3586",
+      "bytes": 1381
+    },
+    "mad.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/mad.mps.gz",
+      "sha256": "0109c5aefd23dbe6d46dd84ab4ad451eab329904249b7acaa38e9a0c94a6bc7a",
+      "bytes": 16882
+    },
+    "bppc8-02.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/bppc8-02.mps.gz",
+      "sha256": "e112292bda72d2f3934e50ccfc6367f336df0e932971b74a196b4f43f8659677",
+      "bytes": 15151
+    },
+    "glass4.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/glass4.mps.gz",
+      "sha256": "0d6e6ceaf921e5d5489b9926fdfed2ce0aa25fd9acfa9deb6794669b56b59591",
+      "bytes": 12661
+    },
+    "supportcase16.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/supportcase16.mps.gz",
+      "sha256": "2063fbcfb893abb2c80662ba88e473b13cbc89402aeae2c2f2b7d4c19647b663",
+      "bytes": 6393
+    },
+    "supportcase14.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/supportcase14.mps.gz",
+      "sha256": "a8cb263fed392f55c3a506274e69b5172ae82d308cf05240bde0c8070df7c5f5",
+      "bytes": 7112
+    },
+    "supportcase26.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/supportcase26.mps.gz",
+      "sha256": "e5769bd12cc2b5e711165d986ec324d68d336d6314e2b9db4156d5003b9f4ae4",
+      "bytes": 16561
+    },
+    "f2gap40400.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/f2gap40400.mps.gz",
+      "sha256": "f592e8d127e1f3c5d36d65b05ddcb88ad5bf34d23de7e22941fd050221314a74",
+      "bytes": 8082
+    },
+    "graphdraw-domain.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/graphdraw-domain.mps.gz",
+      "sha256": "b34048178c8856db760e87b62d22a11dda8690103a2c51540e578ab16644e80c",
+      "bytes": 18092
+    },
+    "graphdraw-gemcutter.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/graphdraw-gemcutter.mps.gz",
+      "sha256": "38b4966704782c32f1ed34bcd2c7146a8dd04ccaff97881570a694c71485b6c0",
+      "bytes": 10116
+    },
+    "gsvm2rl3.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/gsvm2rl3.mps.gz",
+      "sha256": "ca8a95a04635aeca37a724611c811d8d098b98015a1b0ee16aac8cd1b3f321e5",
+      "bytes": 33367
+    },
+    "timtab1.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/timtab1.mps.gz",
+      "sha256": "5867d1a9c1067a849211c1a61bdb8839fb0025255dde09989d0ed333e0674d7a",
+      "bytes": 7077
+    },
+    "ej.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/ej.mps.gz",
+      "sha256": "8a427d75008db853496fc29759c11bb77fddd5e0a0934601710f95a0a1935b00",
+      "bytes": 197
+    },
+    "assign1-5-8.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/assign1-5-8.mps.gz",
+      "sha256": "305c26c9eee8da7242f2f42504cb0988c9503f65972859ad5f26d9615086cde3",
+      "bytes": 12566
+    },
+    "control30-3-2-3.mps.gz": {
+      "url": "https://miplib.zib.de/WebData/instances/control30-3-2-3.mps.gz",
+      "sha256": "f222d4d79908bc0677826ea4885703a168f6216395fa5e856f2047e0ead555d4",
+      "bytes": 11054
+    }
+  }
+}
