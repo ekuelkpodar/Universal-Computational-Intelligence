@@ -56,6 +56,8 @@ class _SQLBackend:
     dialect = "?"
     like = "LIKE"
     for_update = ""
+    skip_locked = ""
+    priority_expr = "0"
 
     def connection(self):  # context manager yielding a connection inside a transaction
         raise NotImplementedError
@@ -89,6 +91,7 @@ class _SQLBackend:
 
 class SQLiteBackend(_SQLBackend):
     dialect = "sqlite"
+    priority_expr = "COALESCE(CAST(json_extract(payload, '$.priority') AS INTEGER), 5)"
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -127,6 +130,8 @@ class PostgresBackend(_SQLBackend):
     dialect = "postgresql"
     like = "ILIKE"  # SQLite's LIKE is case-insensitive for ASCII; keep search behaviour the same
     for_update = " FOR UPDATE"
+    skip_locked = " FOR UPDATE SKIP LOCKED"  # concurrent claimers each get a different row instead of waiting
+    priority_expr = "COALESCE((payload::jsonb ->> 'priority')::int, 5)"
 
     def __init__(self, url: str, *, max_size: int | None = None) -> None:
         try:
@@ -228,6 +233,29 @@ class Collection:
 
     def update(self, doc_id: str, **fields: Any) -> dict[str, Any]:
         return self.modify(doc_id, lambda _doc: fields)
+
+    def claim_next(self, status: str, fields: dict[str, Any], where: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        """Atomically take the next document with ``status`` (lowest ``priority``, then oldest) and merge ``fields``.
+
+        The shared job queue: any number of processes, on any number of hosts, may call this at once and each
+        document is handed to exactly one of them (``FOR UPDATE SKIP LOCKED`` on PostgreSQL; on SQLite the
+        write transaction is exclusive).
+        """
+        q, args = f"SELECT id, payload FROM {self.name} WHERE status=?", [status]  # nosec B608: identifier from the COLLECTIONS whitelist
+        for k, v in (where or {}).items():
+            if not k.replace("_", "").isalnum():
+                raise ValueError("invalid filter key")
+            q += " AND " + self._db.json_eq(k)  # key validated above; value bound
+            args.append(self._db.json_arg(v))
+        q += f" ORDER BY {self._db.priority_expr}, created_at, id LIMIT 1{self._db.skip_locked}"
+        with self._db.connection() as c:
+            row = c.execute(q, args).fetchone()
+            if row is None:
+                return None
+            doc = json.loads(row[1])
+            doc.update(to_jsonable(fields))
+            self._write(c, doc, row[0], None)
+            return doc
 
     def last_updated(self) -> str | None:
         """Most recent update time in the collection (ISO string), or None when empty."""

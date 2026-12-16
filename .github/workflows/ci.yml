@@ -41,6 +41,18 @@ jobs:
         run: uv run pytest -q -p no:cacheprovider tests/unit/test_store_backends.py
       - name: Full suite on PostgreSQL
         run: UCIP_DATABASE_URL=postgresql://ucip@localhost:5432/ucip uv run pytest -q -p no:cacheprovider
+      # API, workflow and discovery tests with every job going through the shared queue in PostgreSQL. Not the
+      # whole suite: some tests build job managers with deliberately different settings (process isolation,
+      # output limits, a custom registry), and servers sharing a queue must share their configuration.
+      - name: API, workflow and discovery tests through the shared job queue on PostgreSQL
+        run: |
+          psql -h localhost -U ucip -d ucip -c "CREATE DATABASE ucip_shared"
+          UCIP_SHARED_QUEUE=1 UCIP_DATABASE_URL=postgresql://ucip@localhost:5432/ucip_shared uv run pytest -q -p no:cacheprovider $SHARED_QUEUE_TESTS
+        env:
+          SHARED_QUEUE_TESTS: >-
+            tests/unit/test_shared_queue.py tests/unit/test_workflows.py tests/integration/test_interfaces.py
+            tests/integration/test_observability.py tests/integration/test_cross_engine.py
+            tests/integration/test_domains.py tests/integration/test_discovery.py
   web:
     runs-on: ubuntu-latest
     steps:

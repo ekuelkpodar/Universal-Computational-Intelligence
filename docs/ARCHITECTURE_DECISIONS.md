@@ -31,8 +31,16 @@ code runs on two metadata backends and two artifact backends (added 2026-12-16):
   and verified on every read.
 
 Several server processes can share one PostgreSQL store. Each records a heartbeat; recovery at startup only
-marks another host's jobs interrupted when its heartbeat is older than `UCIP_HEARTBEAT_STALE_S`. There is no
-Redis yet: rate limits and the job queue are still per process, so a job runs on the replica that accepted it.
+marks another host's jobs interrupted when its heartbeat is older than `UCIP_HEARTBEAT_STALE_S`. With
+`UCIP_SHARED_QUEUE=1` the job queue lives in the store too: submitted jobs wait as `queued` rows and every
+replica's workers claim the next one (lowest priority number, then oldest) with `SELECT ... FOR UPDATE SKIP
+LOCKED` on PostgreSQL or the exclusive write transaction on SQLite, so each job runs exactly once, queued jobs
+survive restarts, and a cancel sent to any replica reaches the one running the job (polled every
+`UCIP_QUEUE_POLL_S`). A database queue was chosen over Redis because it needs no further infrastructure and
+keeps the job record and its queue entry in one transaction; polling makes it unsuitable for very high job
+rates. A job runs under the settings of the server that claims it (isolation, memory and output limits), so
+servers sharing a queue must use the same configuration; servers without the shared queue keep their own jobs.
+Rate limits remain per process: with N replicas set `UCIP_RATE_PER_S` to the total divided by N.
 `ucip migrate-store` (`ucip.runtime.migrate`) copies a stopped store into an empty one (SQLite to PostgreSQL, or
 back for a local backup, and artifact bytes between a directory and S3), keeping ids and timestamps, and
 verifies row counts, per-table digests and each artifact's SHA-256.

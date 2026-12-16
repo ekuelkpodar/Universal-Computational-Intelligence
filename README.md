@@ -101,6 +101,7 @@ and jobs in process isolation with resource limits.
 | `UCIP_DB_POOL_SIZE`, `UCIP_DB_CONNECT_TIMEOUT_S` | PostgreSQL connection pool size per process (10) and connect timeout (15 s) |
 | `UCIP_ARTIFACT_STORE` | `file://<dir>` (default `UCIP_HOME/artifacts`) or `s3://<bucket>/<prefix>` (needs the `s3` extra; credentials come from boto3's standard chain, never from UCIP) |
 | `UCIP_S3_ENDPOINT_URL` | endpoint for MinIO, Ceph or another S3-compatible service |
+| `UCIP_SHARED_QUEUE`, `UCIP_QUEUE_POLL_S` | `1` to keep the job queue in the store, so every server sharing it runs jobs submitted to any of them and queued jobs survive restarts (default off: each server runs its own jobs); idle workers check the queue every 0.25 s. Rate limits stay per server, so divide `UCIP_RATE_PER_S` by the number of servers |
 | `UCIP_HEARTBEAT_INTERVAL_S`, `UCIP_HEARTBEAT_STALE_S` | how often each server process records that it is alive in a shared store (15 s), and how old a heartbeat must be before another host's jobs are marked interrupted (90 s) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | send OpenTelemetry traces (HTTP requests and jobs) over OTLP/HTTP (needs the `observability` extra). Prometheus metrics are always at `GET /api/v1/metrics` (viewer role) |
 | `UCIP_CORS_ORIGINS` | allowed browser origins |

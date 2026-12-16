@@ -161,7 +161,7 @@ JOB_QUEUE_WAIT = REGISTRY.add(Histogram("ucip_job_queue_wait_seconds", "Time fro
 
 def register_job_gauges(jobs: Any) -> None:
     """Queue depth, running jobs and worker count of a JobManager, read at scrape time."""
-    REGISTRY.add(Gauge("ucip_job_queue_depth", "Jobs queued in this process.", lambda: jobs.stats()["queued"]))
+    REGISTRY.add(Gauge("ucip_job_queue_depth", "Jobs waiting: in this process, or in the shared queue (UCIP_SHARED_QUEUE).", lambda: jobs.stats()["queued"]))
     REGISTRY.add(Gauge("ucip_jobs_running", "Jobs running in this process.", lambda: jobs.stats()["running"]))
     REGISTRY.add(Gauge("ucip_job_workers", "Job worker threads in this process.", lambda: jobs.max_workers))
 

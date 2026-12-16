@@ -201,8 +201,16 @@ class JobManager:
     def __init__(self, store: Store | None = None, registry: EngineRegistry | None = None, *, max_workers: int | None = None,
                  isolation: str = "thread", default_timeout_s: float = 600.0, max_queue: int = 1000,
                  default_memory_mb: int | None = 4096, max_memory_mb: int | None = None,
-                 worker_threads: int | None = None, max_output_elements: int | None = None) -> None:
+                 worker_threads: int | None = None, max_output_elements: int | None = None,
+                 shared_queue: bool | None = None) -> None:
         self.store = store or get_store()
+        # Shared queue: jobs wait in the store and any process using it (other replicas included) may run them.
+        # Otherwise jobs wait in this process's memory and only it runs them.
+        self.shared_queue = (os.environ.get("UCIP_SHARED_QUEUE", "").lower() in ("1", "true", "yes")
+                             if shared_queue is None else shared_queue)
+        self.queue_poll_s = float(os.environ.get("UCIP_QUEUE_POLL_S", "0.25"))
+        self._wake = threading.Event()
+        self._stop = threading.Event()
         self.registry = registry or get_registry()
         self.datasets = DatasetRegistry(self.store)
         self.isolation = isolation
@@ -230,9 +238,17 @@ class JobManager:
         self.store.heartbeat(supervisor_tag())
         self._hb_stop = threading.Event()
         threading.Thread(target=self._heartbeat_loop, name="ucip-heartbeat", daemon=True).start()
+        if self.shared_queue:
+            threading.Thread(target=self._cancel_watch_loop, name="ucip-cancel-watch", daemon=True).start()
         # numeric threads per isolated worker: share the CPUs between concurrent jobs instead of oversubscribing
         env_threads = os.environ.get("UCIP_WORKER_THREADS")
         self.worker_threads = worker_threads or (int(env_threads) if env_threads else max(1, (os.cpu_count() or 1) // n))
+
+    def close(self) -> None:
+        """Stop taking new jobs from the shared queue and stop the heartbeat (jobs already running finish)."""
+        self._stop.set()
+        self._hb_stop.set()
+        self._wake.set()
 
     def _heartbeat_loop(self) -> None:
         while not self._hb_stop.wait(HEARTBEAT_INTERVAL_S):
@@ -253,7 +269,7 @@ class JobManager:
                                   "approval, which a person must grant on the request")
         if memory_mb is not None and not (64 <= memory_mb <= self.max_memory_mb):
             raise ValueError(f"memory_mb must be between 64 and {self.max_memory_mb}")
-        if self._q.qsize() >= self.max_queue:
+        if self._queued_count() >= self.max_queue:
             raise RuntimeError("job queue is full; try again later")
         used: list[str] = list(request.dataset_refs)
         inputs = resolve_refs(request.inputs, datasets=self.datasets, used=used)
@@ -285,13 +301,22 @@ class JobManager:
                 metrics.JOBS_SUBMITTED.inc(engine=request.engine_id, algorithm=request.algorithm_id)
                 metrics.JOB_CACHE_HITS.inc(engine=request.engine_id)
                 return job
+        job["queue"] = {"shared": self.shared_queue, "cacheable": cacheable, "memory_mb": memory_mb}
+        job["shared_queue"] = self.shared_queue  # top level, so claimers can filter on it in SQL
         self.store.jobs.put(job)
-        self._cancel[job_id] = threading.Event()
+        if not self.shared_queue:  # with the shared queue the process that claims the job creates its event
+            self._cancel[job_id] = threading.Event()
         with self._lock:
             self._stats["submitted"] += 1
         metrics.JOBS_SUBMITTED.inc(engine=request.engine_id, algorithm=request.algorithm_id)
-        self._q.put((priority, next(self._seq), job_id, resolved.model_dump_json(), cacheable, memory_mb))
+        if self.shared_queue:
+            self._wake.set()  # a local worker can start at once; other processes find it on their next poll
+        else:
+            self._q.put((priority, next(self._seq), job_id, resolved.model_dump_json(), cacheable, memory_mb))
         return job
+
+    def _queued_count(self) -> int:
+        return self.store.jobs.count(status="queued") if self.shared_queue else self._q.qsize()
 
     def recover_orphans(self) -> int:
         """Mark jobs left queued or running by a previous server process as failed (interrupted).
@@ -304,6 +329,8 @@ class JobManager:
             for job in self.store.jobs.list(status=st, limit=100_000):
                 if job["id"] in self._cancel or supervisor_alive(job.get("supervisor"), self.store):
                     continue  # still owned by this or another live process
+                if st == "queued" and (job.get("queue") or {}).get("shared") and self.shared_queue:
+                    continue  # waiting in the shared queue, which survives restarts: it will still run
                 self.store.jobs.update(job["id"], status=ExecutionStatus.FAILED.value, failure_kind="interrupted",
                                        error="interrupted: the server stopped before this job finished; resubmit it",
                                        message="failed", ended_at=utcnow().isoformat())
@@ -360,11 +387,15 @@ class JobManager:
         job = self.get(job_id)
         if job["status"] in {s.value for s in TERMINAL}:
             return job
+        if job["status"] == "queued" and self._finish(job_id, ExecutionStatus.CANCELLED, None, "cancelled before start",
+                                                      failure_kind="cancelled", only_if_status="queued"):
+            return self.get(job_id)
+        # running (or claimed a moment ago): stop it here, or flag it for the process that is running it
         ev = self._cancel.get(job_id)
         if ev:
             ev.set()
-        if job["status"] == "queued":
-            self._finish(job_id, ExecutionStatus.CANCELLED, None, "cancelled before start", failure_kind="cancelled")
+        if self.get(job_id)["status"] not in {s.value for s in TERMINAL}:
+            self.store.jobs.update(job_id, cancel_requested=True)
         return self.get(job_id)
 
     def subscribe(self, job_id: str, fn: Callable[[dict[str, Any]], None]) -> None:
@@ -373,7 +404,8 @@ class JobManager:
     def stats(self) -> dict[str, Any]:
         with self._lock:
             s = dict(self._stats)
-        s.update(queued=self._q.qsize(), running=len(self._running), workers=self.max_workers, isolation=self.isolation)
+        s.update(queued=self._queued_count(), running=len(self._running), workers=self.max_workers, isolation=self.isolation,
+                 shared_queue=self.shared_queue)
         return s
 
     # -------------------------------------------------------------- internals
@@ -391,16 +423,65 @@ class JobManager:
             return
         self._emit(job_id, {"type": "progress", "job_id": job_id, "progress": frac, "message": msg})
 
+    def _claim_local(self, job_id: str) -> dict[str, Any] | None:
+        """Move one of this process's queued jobs to running, unless it was cancelled meanwhile."""
+        out: dict[str, Any] = {}
+
+        def fn(doc: dict[str, Any]) -> dict[str, Any] | None:
+            if doc.get("status") != "queued":
+                return None
+            out["ok"] = True
+            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running"}
+
+        try:
+            doc = self.store.jobs.modify(job_id, fn)
+        except KeyError:
+            return None
+        return doc if out else None
+
+    def _claim_shared(self) -> tuple[str, dict[str, Any], str, bool, int | None] | None:
+        """Take the next queued job from the shared queue in the store, whichever process submitted it."""
+        # only jobs submitted to the shared queue: a server running its own in-memory queue keeps its jobs
+        job = self.store.jobs.claim_next("queued", {"status": "running", "started_at": utcnow().isoformat(),
+                                                    "message": "running", "supervisor": supervisor_tag()},
+                                         where={"shared_queue": True})
+        if job is None:
+            return None
+        self._cancel.setdefault(job["id"], threading.Event())
+        try:
+            req = EngineRequest.model_validate(job["request"])
+            used: list[str] = list(req.dataset_refs)
+            resolved = req.model_copy(update={"inputs": resolve_refs(req.inputs, datasets=self.datasets, used=used),
+                                              "parameters": resolve_refs(req.parameters, datasets=self.datasets, used=used),
+                                              "dataset_refs": sorted(set(used))})
+        except Exception as exc:  # noqa: BLE001 - e.g. a dataset deleted while the job waited
+            self._finish(job["id"], ExecutionStatus.FAILED, None, f"could not prepare the job: {exc}",
+                         failure_kind="invalid_input")
+            return None
+        queue_info = job.get("queue") or {}
+        return job["id"], job, resolved.model_dump_json(), bool(queue_info.get("cacheable")), queue_info.get("memory_mb")
+
+    def _next_job(self) -> tuple[str, dict[str, Any], str, bool, int | None] | None:
+        if self.shared_queue:
+            item = self._claim_shared()
+            if item is None:
+                self._wake.wait(self.queue_poll_s)
+                self._wake.clear()
+            return item
+        _, _, job_id, req_json, cacheable, memory_mb = self._q.get()
+        self._q.task_done()
+        job = self._claim_local(job_id)
+        return (job_id, job, req_json, cacheable, memory_mb) if job else None
+
     def _worker(self) -> None:
-        while True:
-            _, _, job_id, req_json, cacheable, memory_mb = self._q.get()
+        while not self._stop.is_set():
+            item = self._next_job()
+            if item is None:
+                continue
+            job_id, job, req_json, cacheable, memory_mb = item
             try:
-                job = self.store.jobs.get(job_id)
-                if job is None or job["status"] != "queued":
-                    continue
                 self._running.add(job_id)
-                started = utcnow()
-                self.store.jobs.update(job_id, status="running", started_at=started.isoformat(), message="running")
+                started = _parse_ts(job["started_at"])
                 metrics.JOB_QUEUE_WAIT.observe(max(0.0, (started - _parse_ts(job["created_at"])).total_seconds()),
                                                engine=job["engine_id"])
                 with metrics.span("ucip.job", {"ucip.job_id": job_id, "ucip.engine": job["engine_id"],
@@ -415,7 +496,18 @@ class JobManager:
                 self._finish(job_id, ExecutionStatus.FAILED, None, f"internal error: {exc}")
             finally:
                 self._running.discard(job_id)
-                self._q.task_done()
+
+    def _cancel_watch_loop(self) -> None:
+        """Shared queue: a job may be cancelled through another process; pass the request on to the worker."""
+        while not self._stop.wait(self.queue_poll_s):
+            for job_id in list(self._running):
+                try:
+                    doc = self.store.jobs.get(job_id) or {}
+                except Exception:  # noqa: BLE001 - a database hiccup; check again next round
+                    log.warning("cancel check failed", exc_info=True)
+                    break
+                if doc.get("cancel_requested") and (ev := self._cancel.get(job_id)):
+                    ev.set()
 
     def _execute(self, job_id: str, job: dict[str, Any], req_json: str, cacheable: bool,
                  memory_mb: int | None) -> tuple[ExecutionStatus, str | None]:
@@ -538,18 +630,30 @@ class JobManager:
         return result
 
     def _finish(self, job_id: str, status: ExecutionStatus, result: dict[str, Any] | None, err: str | None,
-                failure_kind: str | None = None) -> None:
-        job = self.store.jobs.get(job_id) or {}
-        started = job.get("started_at")
-        runtime = None
-        if started:
-            from datetime import datetime
+                failure_kind: str | None = None, *, only_if_status: str | None = None) -> bool:
+        """Record a final status. With ``only_if_status`` the change is made only if the job is still in that
+        status, checked and written in one transaction (a queued job cancelled while a worker claims it)."""
+        seen: dict[str, Any] = {}
 
-            runtime = (utcnow() - datetime.fromisoformat(started)).total_seconds()
-        self.store.jobs.update(job_id, status=status.value, result=to_jsonable(result), error=err, ended_at=utcnow().isoformat(),
-                               progress=1.0 if status == ExecutionStatus.SUCCEEDED else job.get("progress", 0.0),
-                               message=status.value, runtime_s=runtime,
-                               failure_kind=failure_kind if status != ExecutionStatus.SUCCEEDED else None)
+        def fields(doc: dict[str, Any]) -> dict[str, Any] | None:
+            if only_if_status is not None and doc.get("status") != only_if_status:
+                return None
+            seen.update(doc)
+            started = doc.get("started_at")
+            runtime = (utcnow() - _parse_ts(started)).total_seconds() if started else None
+            seen["_runtime"] = runtime
+            return {"status": status.value, "result": to_jsonable(result), "error": err, "ended_at": utcnow().isoformat(),
+                    "progress": 1.0 if status == ExecutionStatus.SUCCEEDED else doc.get("progress", 0.0),
+                    "message": status.value, "runtime_s": runtime,
+                    "failure_kind": failure_kind if status != ExecutionStatus.SUCCEEDED else None}
+
+        try:
+            self.store.jobs.modify(job_id, fields)
+        except KeyError:
+            return False
+        if not seen:
+            return False
+        job, runtime = seen, seen["_runtime"]
         engine = job.get("engine_id", "unknown")
         metrics.JOBS_FINISHED.inc(engine=engine, status=status.value,
                                   failure_kind=(failure_kind or "") if status != ExecutionStatus.SUCCEEDED else "")
@@ -564,6 +668,7 @@ class JobManager:
         self._cancel.pop(job_id, None)
         self._emit(job_id, {"type": "status", "job_id": job_id, "status": status.value, "error": err})
         self._listeners.pop(job_id, None)
+        return True
 
 
 def _parse_ts(ts: str):
