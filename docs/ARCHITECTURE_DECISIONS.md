@@ -19,8 +19,21 @@ One pydantic model per algorithm keeps engine code short and the JSON Schema com
 `get_parameter_schema` derives the parameter subset (the fields with defaults).
 
 ## ADR-004 — SQLite + content-addressed files for local mode
-Local mode must need no infrastructure. The store exposes a narrow document-collection interface. The
-PostgreSQL, Redis and object-storage backends for research-server mode are **not implemented yet** (status file).
+Local mode must need no infrastructure. The store exposes a narrow document-collection interface, so the same
+code runs on two metadata backends and two artifact backends (added 2026-12-16):
+
+* Metadata: SQLite (WAL, `BEGIN IMMEDIATE` per write transaction) or PostgreSQL (`UCIP_DATABASE_URL`, psycopg 3
+  with a connection pool). Documents stay JSON text in a `payload` column in both, so no schema migration
+  is needed between them. Read-modify-write goes through `Collection.modify`, which locks the row
+  (`SELECT ... FOR UPDATE` on PostgreSQL) so concurrent API replicas cannot lose updates. The contract tests in
+  `tests/unit/test_store_backends.py` run against both, and CI runs the whole suite on a PostgreSQL 16 service.
+* Artifacts: a local directory or S3-compatible object storage (`UCIP_ARTIFACT_STORE`), addressed by SHA-256
+  and verified on every read.
+
+Several server processes can share one PostgreSQL store. Each records a heartbeat; recovery at startup only
+marks another host's jobs interrupted when its heartbeat is older than `UCIP_HEARTBEAT_STALE_S`. There is no
+Redis yet: rate limits and the job queue are still per process, so a job runs on the replica that accepted it.
+There is no migration tool for moving an existing SQLite store into PostgreSQL.
 
 ## ADR-005 — Safe expression language instead of code execution
 Users write models as mathematical expressions (ODE right-hand sides, objectives, constraints, conditions).

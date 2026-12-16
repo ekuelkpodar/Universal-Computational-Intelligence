@@ -68,6 +68,7 @@ and [`notebooks/`](notebooks) (generated from the scripts by `python scripts/mak
 | `knowledge`, `reasoning` | rdflib, pyshacl, owlrl, z3-solver, python-sat |
 | `scientific-discovery`, `control`, `signal`, `complexity`, `topological` | pysindy, pydmd, control, filterpy, pywavelets, nolds, antropy, ripser, persim |
 | `api`, `mcp` | fastapi, uvicorn, sse-starlette, httpx, mcp |
+| `postgres`, `s3`, `observability` | psycopg + psycopg-pool, boto3, opentelemetry-sdk + OTLP exporter |
 | `all` | everything above |
 
 Algorithms whose optional backend is missing report `available: false` with the missing package
@@ -88,7 +89,7 @@ and jobs in process isolation with resource limits.
 
 | Variable | Meaning |
 |---|---|
-| `UCIP_HOME` | data directory (default `~/.ucip`): SQLite store and content-addressed artifacts |
+| `UCIP_HOME` | data directory (default `~/.ucip`): SQLite store and content-addressed artifacts, unless the two settings below point elsewhere |
 | `UCIP_API_KEYS` | `key:role[:name],...` with roles `viewer` < `researcher` < `admin`. If unset, local-dev mode applies (bind to localhost only) |
 | `UCIP_ISOLATION` | `process` (default for the server: forkserver, rlimits, killable) or `thread` |
 | `UCIP_MAX_JOB_MEMORY_MB` | largest memory budget a caller may request per job (default 16384). The default budget is 4096 MB above the worker's baseline |
@@ -96,6 +97,12 @@ and jobs in process isolation with resource limits.
 | `UCIP_INDUSTRIAL_ENDPOINTS` | comma-separated `opc.tcp://`, `mqtt://` or `mqtts://` endpoints the read-only digital twin connectors may reach (default: none). Each run also needs the `external_connection` approval |
 | `UCIP_MAX_OUTPUT_ELEMENTS` | arrays in engine outputs larger than this are stored as `.npy` artifacts instead of inline JSON (default 1000000) |
 | `UCIP_MAX_ORCHESTRATIONS`, `UCIP_MAX_ORCHESTRATIONS_PER_OWNER` | concurrent workflow/discovery/research runs in total (8) and per user (4) |
+| `UCIP_DATABASE_URL` | `postgresql://user@host:port/db` to keep metadata in PostgreSQL instead of SQLite (needs the `postgres` extra). Put the password in `PGPASSWORD` or `~/.pgpass` rather than the URL; status pages mask it either way |
+| `UCIP_DB_POOL_SIZE`, `UCIP_DB_CONNECT_TIMEOUT_S` | PostgreSQL connection pool size per process (10) and connect timeout (15 s) |
+| `UCIP_ARTIFACT_STORE` | `file://<dir>` (default `UCIP_HOME/artifacts`) or `s3://<bucket>/<prefix>` (needs the `s3` extra; credentials come from boto3's standard chain, never from UCIP) |
+| `UCIP_S3_ENDPOINT_URL` | endpoint for MinIO, Ceph or another S3-compatible service |
+| `UCIP_HEARTBEAT_INTERVAL_S`, `UCIP_HEARTBEAT_STALE_S` | how often each server process records that it is alive in a shared store (15 s), and how old a heartbeat must be before another host's jobs are marked interrupted (90 s) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | send OpenTelemetry traces (HTTP requests and jobs) over OTLP/HTTP (needs the `observability` extra). Prometheus metrics are always at `GET /api/v1/metrics` (viewer role) |
 | `UCIP_CORS_ORIGINS` | allowed browser origins |
 | `UCIP_DOMAINS_PATH` | extra domain plugin directories |
 | `UCIP_LLM_PROVIDER` | `none` (default), `anthropic`, or `openai_compatible` (local models). Optional; see below |

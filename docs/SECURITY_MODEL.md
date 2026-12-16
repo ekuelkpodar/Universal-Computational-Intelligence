@@ -18,7 +18,10 @@ API keys and a TLS-terminating reverse proxy.
 | Resource exhaustion | Upload size limit (200 MB), request body limit (20 MB), array element caps, pydantic `Field` bounds, sweep caps, per-job timeout, `RLIMIT_AS`/`RLIMIT_CPU` in isolated workers, queue length cap, rate limiting | runtime, API |
 | Crashes in native libraries | Jobs run in forked worker processes (process isolation, the default for the API and MCP servers). Each worker leads its own process group, which is killed as a whole on timeout or cancellation. Abnormal exits are classified (`failure_kind`: memory_limit, cpu_limit, crash) and the server keeps running | `ucip/runtime/jobs.py` |
 | Runaway orchestration | Workflow runs, replays, investigations and research projects run on a bounded pool (`UCIP_MAX_ORCHESTRATIONS`, default 8) with a per-user cap (`UCIP_MAX_ORCHESTRATIONS_PER_OWNER`, default 4; excess requests get 429). Their computation runs as isolated jobs | `ucip/runtime/tasks.py` |
-| Records stuck after a crash or restart | At startup, jobs and orchestrations whose supervising process (host:pid tag) no longer exists are marked interrupted. Records driven by another live process sharing the store are left alone | `ucip/runtime/tasks.py` |
+| Records stuck after a crash or restart | At startup, jobs and orchestrations whose supervising process (host:pid tag) no longer exists are marked interrupted. Records driven by another live process sharing the store are left alone; for another host this is judged by its heartbeat in the store | `ucip/runtime/tasks.py` |
+| Lost or interleaved updates with several server processes | Read-modify-write of a record runs in one transaction with a row lock (`Collection.modify`; tested with threads and processes against SQLite and PostgreSQL) | `ucip/runtime/store.py` |
+| Tampered artifacts in shared storage | Artifacts are named by SHA-256 and the hash is checked on every read, so a changed object in a directory or bucket is refused | `ucip/runtime/store.py`, `ucip/runtime/blobs.py` |
+| Credentials for the database and object storage | Never read from inputs or written to records. The database URL is masked wherever it is shown; S3 credentials come only from boto3's standard chain. Metrics carry route templates and engine names, never identifiers, inputs or user names | `store.py`, `blobs.py`, `metrics.py` |
 | Unauthorized access | API keys (SHA-256 hashed at rest, constant-time compare), roles `viewer` < `researcher` < `admin`, owner-scoped datasets/jobs/workflows/hypotheses/models (`can_read`) | `ucip/api/security.py` |
 | Abuse | Per-principal token-bucket rate limit | API |
 | Repudiation | Audit log of uploads, executions, cancellations, approvals, key and setting changes | `audit_log` collection |
@@ -40,6 +43,9 @@ API keys and a TLS-terminating reverse proxy.
   containers per job) are planned for untrusted multi-tenant deployments.
 * OAuth/OIDC single sign-on is not implemented (API keys only).
 * Rate limiting is per process (in memory). A shared limiter (Redis) is needed for multiple replicas.
+* The PostgreSQL and S3 backends were tested against PostgreSQL 16 and moto's S3 emulation, not against a
+  managed cloud service. Encryption at rest, TLS to the database and bucket policies are the deployer's
+  responsibility.
 * No secrets manager integration (Vault, cloud KMS).
 * No independent security review or penetration test has been done. The CI checks above find known
   patterns and published advisories only.

@@ -28,7 +28,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 570 passed, 0 failed, 20 skipped (the examples, which are opt-in) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip | `pytest tests` |
+| Full test suite | 581 passed, 0 failed, 25 skipped on SQLite (the opt-in examples and 5 PostgreSQL-only tests) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 586 passed, 20 skipped | `pytest tests` |
 | External validation | statistical engine vs all 47 NIST StRD datasets (49 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
@@ -105,6 +105,8 @@ limitations.
 | Web workbench (React, 33 routes) | implemented | See `docs/WEB_WORKBENCH.md`. |
 | Domain plugins (11) | implemented | Manifests, synthetic datasets with fixed seeds and workflows. Datasets are synthetic, not real-world data. |
 | Anthropic LLM adapter | optional | Off unless configured. Every call needs the `external_llm` approval. Uses server-side refusal fallbacks (`fallbacks: "default"`). Output is recorded as `origin=llm, status=proposed` and is never evidence. |
+| Storage backends | implemented | Metadata on SQLite or PostgreSQL, artifacts on local files or S3-compatible storage, row-locked updates, heartbeats for several processes on one store (ADR-004). Tested against PostgreSQL 16 and moto's S3 emulation only. No SQLite-to-PostgreSQL migration tool. |
+| Metrics and tracing | implemented | Prometheus text at `/api/v1/metrics`; OpenTelemetry spans for requests and jobs, linked across the job queue, exported over OTLP when configured (`tests/integration/test_observability.py`). No dashboards or alert rules are shipped. |
 | Docker (`docker/Dockerfile`, `docker-compose.yml`) | implemented | Images not published. Not hardened for production. |
 
 ## Known gaps and defects (open)
@@ -188,8 +190,12 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    published reference for each of the other engines (14), recorded in `docs/EXTERNAL_VALIDATION.md` by
    `validation/run_external_validation.py`. Never use fabricated values.
 7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
-8. **Operations.** Postgres store option, object storage for artifacts, metrics/tracing, load tests. A
-   production-readiness claim needs all of these plus step 2's review.
+8. **Operations.** Partly done 2026-12-16: PostgreSQL metadata store (`UCIP_DATABASE_URL`), S3-compatible
+   artifact storage (`UCIP_ARTIFACT_STORE`), row-locked `Collection.modify`, per-process heartbeats so several
+   servers can share one store, Prometheus metrics at `/api/v1/metrics` and OpenTelemetry traces (ADR-004,
+   `docs/ARCHITECTURE.md`). CI runs the suite on a PostgreSQL 16 service. Remaining: load tests; a shared queue
+   and rate limiter (Redis) so jobs can move between replicas; a SQLite-to-PostgreSQL migration tool; Neo4j.
+   A production-readiness claim needs all of these plus step 2's review.
 
 ## How to re-verify
 

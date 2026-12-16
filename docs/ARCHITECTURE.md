@@ -37,7 +37,7 @@ flowchart TB
     SEL[Algorithm selector]
   end
   subgraph L6[6 Data & knowledge]
-    STORE[(SQLite metadata<br/>+ content-addressed artifacts)]
+    STORE[(SQLite or PostgreSQL metadata<br/>+ content-addressed artifacts: files or S3)]
     DS[Dataset registry<br/>ingestion · profiling · versions]
     KG[RDF knowledge graph<br/>SPARQL · SHACL]
   end
@@ -118,9 +118,21 @@ bounded iteration belongs to the research orchestrator, which runs explicit loop
 
 ## Persistence
 
-`ucip.runtime.store.Store` keeps metadata as JSON documents in SQLite (WAL) collections and artifacts in
-content-addressed files under `UCIP_HOME`. The `Collection` interface is small on purpose, so a PostgreSQL
-implementation can replace it for multi-user server mode (ADR-004).
+`ucip.runtime.store.Store` keeps metadata as JSON documents in collections, on SQLite (WAL, default) or
+PostgreSQL (`UCIP_DATABASE_URL`). Artifact bytes go to a `ucip.runtime.blobs.BlobStore`: content-addressed
+files under `UCIP_HOME` by default, or S3-compatible object storage (`UCIP_ARTIFACT_STORE=s3://...`). See ADR-004.
+`GET /api/v1/resources` reports which backends are in use, with any database password masked.
+
+## Observability
+
+* Metrics: `ucip.runtime.metrics` is a small dependency-free Prometheus registry, served at
+  `GET /api/v1/metrics` (viewer role). It counts HTTP requests by method, route template and status, request
+  and job durations, jobs submitted and finished (by engine, status and failure kind), cache hits, queue wait,
+  queue depth, running jobs and workers. Route labels are templates such as `/api/v1/jobs/{job_id}`, so
+  identifiers never become label values.
+* Traces: with `opentelemetry-sdk` installed and `OTEL_EXPORTER_OTLP_ENDPOINT` set, each HTTP request and each
+  job is a span. The submitting request's trace context is stored on the job record, so the job span (run
+  later, possibly in another thread) joins the request's trace. Without the SDK the span helpers do nothing.
 
 ## Interfaces
 

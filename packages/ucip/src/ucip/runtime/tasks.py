@@ -46,11 +46,17 @@ def supervisor_tag() -> str:
     return SUPERVISOR
 
 
-def supervisor_alive(tag: str | None) -> bool:
+HEARTBEAT_INTERVAL_S = float(os.environ.get("UCIP_HEARTBEAT_INTERVAL_S", "15"))
+HEARTBEAT_STALE_S = float(os.environ.get("UCIP_HEARTBEAT_STALE_S", "90"))
+
+
+def supervisor_alive(tag: str | None, store: Any = None) -> bool:
     """Whether the process named by ``tag`` may still be driving its record.
 
-    Records without a tag (written before tags existed) count as orphaned. Tags from another host
-    count as alive, because that process cannot be checked from here.
+    Records without a tag (written before tags existed) count as orphaned. A process on this host is checked
+    directly. A process on another host (another API replica sharing the database) is alive while its heartbeat
+    in ``store`` is fresher than ``UCIP_HEARTBEAT_STALE_S`` (default 90 s); with no store, or no heartbeat recorded
+    for it, it counts as alive, because it cannot be checked from here.
     """
     if not tag:
         return False
@@ -60,7 +66,10 @@ def supervisor_alive(tag: str | None) -> bool:
     except ValueError:
         return False
     if host != socket.gethostname():
-        return True
+        if store is None:
+            return True
+        age = store.heartbeat_age_s(tag)
+        return age is None or age <= HEARTBEAT_STALE_S
     if tag == supervisor_tag():
         return True
     if pid == os.getpid():
@@ -143,7 +152,7 @@ def recover(store, jobs) -> dict[str, int]:
         n = 0
         for st in statuses:
             for doc in coll.list(status=st, limit=100_000):
-                if supervisor_alive(doc.get("supervisor")):
+                if supervisor_alive(doc.get("supervisor"), store):
                     continue
                 coll.update(doc["id"], status="failed", interrupted=True, ended_at=now,
                             error="interrupted: the server stopped while this was running; start it again")

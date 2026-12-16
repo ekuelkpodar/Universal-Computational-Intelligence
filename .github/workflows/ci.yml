@@ -21,6 +21,26 @@ jobs:
         with:
           name: benchmark-report-${{ matrix.python }}
           path: benchmark-report.md
+  postgres:
+    # The same suite with metadata in PostgreSQL (UCIP_DATABASE_URL), plus the backend contract and concurrency tests.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: ucip, POSTGRES_DB: ucip, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ucip" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      UCIP_TEST_DATABASE_URL: postgresql://ucip@localhost:5432/ucip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install -e ".[all,development]"
+      - name: Store backend contract and concurrency tests
+        run: uv run pytest -q -p no:cacheprovider tests/unit/test_store_backends.py
+      - name: Full suite on PostgreSQL
+        run: UCIP_DATABASE_URL=postgresql://ucip@localhost:5432/ucip uv run pytest -q -p no:cacheprovider
   web:
     runs-on: ubuntu-latest
     steps:

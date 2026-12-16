@@ -10,12 +10,13 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -28,7 +29,7 @@ from ucip.core.errors import (
     UCIPError,
 )
 from ucip.core.schemas import EngineRequest, utcnow
-from ucip.runtime import resources, selector
+from ucip.runtime import metrics, resources, selector
 from ucip.runtime.datasets import MAX_UPLOAD_BYTES, resolve_refs
 from ucip.runtime.platform import Platform
 
@@ -116,6 +117,27 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     origins = [o for o in os.environ.get("UCIP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o]
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
+    metrics.register_job_gauges(plat.jobs)
+    metrics.configure_tracing()
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next):
+        t0 = time.perf_counter()
+        with metrics.span(f"HTTP {request.method}", {"http.request.method": request.method}) as sp:
+            status = 500
+            try:
+                resp = await call_next(request)
+                status = resp.status_code
+                return resp
+            finally:
+                route = getattr(request.scope.get("route"), "path", None) or "unmatched"
+                metrics.HTTP_REQUESTS.inc(method=request.method, route=route, status=str(status))
+                metrics.HTTP_DURATION.observe(time.perf_counter() - t0, method=request.method, route=route)
+                if sp is not None:
+                    sp.update_name(f"HTTP {request.method} {route}")
+                    sp.set_attribute("http.route", route)
+                    sp.set_attribute("http.response.status_code", status)
+
     @app.middleware("http")
     async def body_limit(request: Request, call_next):
         cl = request.headers.get("content-length")
@@ -146,6 +168,11 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         return {"status": "ok", "version": ucip.__version__, "auth_enabled": keys.auth_enabled,
                 "mode": "secured" if keys.auth_enabled else "local-development (no API keys configured)",
                 "isolation": plat.isolation, "engines": len(plat.registry.ids())}
+
+    @app.get(f"{API}/metrics", response_class=PlainTextResponse)
+    def prometheus_metrics(p: Principal = Depends(viewer)):
+        """Prometheus text exposition for this process (scrape every replica)."""
+        return PlainTextResponse(metrics.REGISTRY.render(), media_type="text/plain; version=0.0.4")
 
     @app.get(f"{API}/overview")
     def overview(p: Principal = Depends(viewer)):

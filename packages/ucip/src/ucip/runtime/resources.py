@@ -52,5 +52,5 @@ def snapshot(store=None) -> dict[str, Any]:
     if store is not None:
         du = shutil.disk_usage(store.home)
         snap["storage"] = {"ucip_home": str(store.home), "used_by_ucip_bytes": store.storage_bytes(),
-                           "disk_free_bytes": du.free, "disk_total_bytes": du.total}
+                           "disk_free_bytes": du.free, "disk_total_bytes": du.total, "backends": store.describe()}
     return snap

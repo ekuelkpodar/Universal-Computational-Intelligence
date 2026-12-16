@@ -37,10 +37,11 @@ from ucip.core.schemas import (
     utcnow,
 )
 from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, stable_hash, to_jsonable
+from ucip.runtime import metrics
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
 from ucip.runtime.mp import worker_context
 from ucip.runtime.store import Store, get_store
-from ucip.runtime.tasks import supervisor_alive, supervisor_tag
+from ucip.runtime.tasks import HEARTBEAT_INTERVAL_S, supervisor_alive, supervisor_tag
 
 log = logging.getLogger(__name__)
 LARGE_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -210,9 +211,20 @@ class JobManager:
             t.start()
             self._threads.append(t)
         self.max_workers = n
+        # Heartbeat, so replicas sharing a database can tell a live supervisor from a dead one (see recover_orphans).
+        self.store.heartbeat(supervisor_tag())
+        self._hb_stop = threading.Event()
+        threading.Thread(target=self._heartbeat_loop, name="ucip-heartbeat", daemon=True).start()
         # numeric threads per isolated worker: share the CPUs between concurrent jobs instead of oversubscribing
         env_threads = os.environ.get("UCIP_WORKER_THREADS")
         self.worker_threads = worker_threads or (int(env_threads) if env_threads else max(1, (os.cpu_count() or 1) // n))
+
+    def _heartbeat_loop(self) -> None:
+        while not self._hb_stop.wait(HEARTBEAT_INTERVAL_S):
+            try:
+                self.store.heartbeat(supervisor_tag())
+            except Exception:  # a database hiccup must not kill the job manager; the next beat retries
+                log.warning("heartbeat write failed", exc_info=True)
 
     # --------------------------------------------------------------- public
     def submit(self, request: EngineRequest, *, owner: str | None = None, priority: int = 5, project_id: str | None = None,
@@ -240,6 +252,7 @@ class JobManager:
                "priority": priority, "experiment_id": request.experiment_id, "project_id": project_id,
                "cache_key": cache_key, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
                "supervisor": supervisor_tag(), "reproduction_of": reproduction_of,
+               "trace": metrics.current_trace_carrier() or None,
                "resources": engine.estimate_resources(request.algorithm_id, {**inputs, **params}).model_dump()}
         # live external reads are never served from (or written to) the cache
         cacheable = request.use_cache and not algo_md.approval_required and (algo_md.deterministic or request.seed is not None)
@@ -254,11 +267,14 @@ class JobManager:
                 with self._lock:
                     self._stats["cache_hits"] += 1
                     self._stats["submitted"] += 1
+                metrics.JOBS_SUBMITTED.inc(engine=request.engine_id, algorithm=request.algorithm_id)
+                metrics.JOB_CACHE_HITS.inc(engine=request.engine_id)
                 return job
         self.store.jobs.put(job)
         self._cancel[job_id] = threading.Event()
         with self._lock:
             self._stats["submitted"] += 1
+        metrics.JOBS_SUBMITTED.inc(engine=request.engine_id, algorithm=request.algorithm_id)
         self._q.put((priority, next(self._seq), job_id, resolved.model_dump_json(), cacheable, memory_mb))
         return job
 
@@ -271,7 +287,7 @@ class JobManager:
         n = 0
         for st in ("queued", "running"):
             for job in self.store.jobs.list(status=st, limit=100_000):
-                if job["id"] in self._cancel or supervisor_alive(job.get("supervisor")):
+                if job["id"] in self._cancel or supervisor_alive(job.get("supervisor"), self.store):
                     continue  # still owned by this or another live process
                 self.store.jobs.update(job["id"], status=ExecutionStatus.FAILED.value, failure_kind="interrupted",
                                        error="interrupted: the server stopped before this job finished; resubmit it",
@@ -302,10 +318,8 @@ class JobManager:
         verdict = {"of": orig_id, "identical_outputs": identical, "original_hash": original_hash, "new_hash": outputs_hash,
                    "status": status.value, "checked_at": utcnow().isoformat()}
         self.store.jobs.update(job_id, reproduction=verdict)
-        with self.store.lock:
-            reps = list((self.store.jobs.get(orig_id) or {}).get("reproductions") or [])
-            reps.append({"job_id": job_id, "identical_outputs": identical, "checked_at": verdict["checked_at"]})
-            self.store.jobs.update(orig_id, reproductions=reps)
+        entry = {"job_id": job_id, "identical_outputs": identical, "checked_at": verdict["checked_at"]}
+        self.store.jobs.modify(orig_id, lambda doc: {"reproductions": [*(doc.get("reproductions") or []), entry]})
 
     def run_sync(self, request: EngineRequest, **kw: Any) -> dict[str, Any]:
         job = self.submit(request, **kw)
@@ -370,39 +384,53 @@ class JobManager:
                 if job is None or job["status"] != "queued":
                     continue
                 self._running.add(job_id)
-                self.store.jobs.update(job_id, status="running", started_at=utcnow().isoformat(), message="running")
-                self._emit(job_id, {"type": "status", "job_id": job_id, "status": "running"})
-                req = EngineRequest.model_validate_json(req_json)
-                timeout = req.timeout_s or self.default_timeout_s
-                mem = memory_mb or self.default_memory_mb
-                process = self.isolation == "process"
-                limits = {"isolation": self.isolation, "timeout_s": timeout,
-                          "timeout_enforcement": "kill" if process else "cooperative",
-                          "memory_mb": mem if process else None, "cpu_s": timeout * 2 if process else None,
-                          "threads": self.worker_threads if process else None}
-                self.store.jobs.update(job_id, limits=limits)
-                if process:
-                    status, result, err, kind = self._run_process(job_id, req_json, req, timeout, mem)
-                else:
-                    status, result, err = self._run_thread(job_id, req, timeout)
-                    kind = _result_failure_kind(status, result)
-                outputs_hash = None
-                if result is not None:
-                    # hash before large outputs move to artifacts, so reproductions compare the actual values
-                    outputs_hash = stable_hash(result.get("outputs"))
-                    self.store.jobs.update(job_id, outputs_hash=outputs_hash)
-                    result = self._externalize_large(result, job.get("owner"))
-                if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
-                    self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash)
-                self._finish(job_id, status, result, err, failure_kind=kind)
-                if status == ExecutionStatus.SUCCEEDED and cacheable:
-                    self.store.cache_put(job["cache_key"], job_id)
+                started = utcnow()
+                self.store.jobs.update(job_id, status="running", started_at=started.isoformat(), message="running")
+                metrics.JOB_QUEUE_WAIT.observe(max(0.0, (started - _parse_ts(job["created_at"])).total_seconds()),
+                                               engine=job["engine_id"])
+                with metrics.span("ucip.job", {"ucip.job_id": job_id, "ucip.engine": job["engine_id"],
+                                               "ucip.algorithm": job["algorithm_id"]}, parent=job.get("trace")) as sp:
+                    status, kind = self._execute(job_id, job, req_json, cacheable, memory_mb)
+                    if sp is not None:
+                        sp.set_attribute("ucip.status", status.value)
+                        if kind:
+                            sp.set_attribute("ucip.failure_kind", kind)
             except Exception as exc:  # pragma: no cover - defensive
                 log.exception("job %s crashed", job_id)
                 self._finish(job_id, ExecutionStatus.FAILED, None, f"internal error: {exc}")
             finally:
                 self._running.discard(job_id)
                 self._q.task_done()
+
+    def _execute(self, job_id: str, job: dict[str, Any], req_json: str, cacheable: bool,
+                 memory_mb: int | None) -> tuple[ExecutionStatus, str | None]:
+        self._emit(job_id, {"type": "status", "job_id": job_id, "status": "running"})
+        req = EngineRequest.model_validate_json(req_json)
+        timeout = req.timeout_s or self.default_timeout_s
+        mem = memory_mb or self.default_memory_mb
+        process = self.isolation == "process"
+        limits = {"isolation": self.isolation, "timeout_s": timeout,
+                  "timeout_enforcement": "kill" if process else "cooperative",
+                  "memory_mb": mem if process else None, "cpu_s": timeout * 2 if process else None,
+                  "threads": self.worker_threads if process else None}
+        self.store.jobs.update(job_id, limits=limits)
+        if process:
+            status, result, err, kind = self._run_process(job_id, req_json, req, timeout, mem)
+        else:
+            status, result, err = self._run_thread(job_id, req, timeout)
+            kind = _result_failure_kind(status, result)
+        outputs_hash = None
+        if result is not None:
+            # hash before large outputs move to artifacts, so reproductions compare the actual values
+            outputs_hash = stable_hash(result.get("outputs"))
+            self.store.jobs.update(job_id, outputs_hash=outputs_hash)
+            result = self._externalize_large(result, job.get("owner"))
+        if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
+            self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash)
+        self._finish(job_id, status, result, err, failure_kind=kind)
+        if status == ExecutionStatus.SUCCEEDED and cacheable:
+            self.store.cache_put(job["cache_key"], job_id)
+        return status, kind
 
     def _sink(self, job_id: str):
         owner = (self.store.jobs.get(job_id) or {}).get("owner")
@@ -507,6 +535,11 @@ class JobManager:
                                progress=1.0 if status == ExecutionStatus.SUCCEEDED else job.get("progress", 0.0),
                                message=status.value, runtime_s=runtime,
                                failure_kind=failure_kind if status != ExecutionStatus.SUCCEEDED else None)
+        engine = job.get("engine_id", "unknown")
+        metrics.JOBS_FINISHED.inc(engine=engine, status=status.value,
+                                  failure_kind=(failure_kind or "") if status != ExecutionStatus.SUCCEEDED else "")
+        if runtime is not None:
+            metrics.JOB_DURATION.observe(runtime, engine=engine)
         with self._lock:
             key = status.value if status.value in self._stats else None
             if key:
@@ -516,6 +549,12 @@ class JobManager:
         self._cancel.pop(job_id, None)
         self._emit(job_id, {"type": "status", "job_id": job_id, "status": status.value, "error": err})
         self._listeners.pop(job_id, None)
+
+
+def _parse_ts(ts: str):
+    from datetime import datetime
+
+    return datetime.fromisoformat(ts)
 
 
 def result_of(job: dict[str, Any]) -> EngineResult:

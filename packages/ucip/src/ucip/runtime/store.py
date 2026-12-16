@@ -1,8 +1,13 @@
-"""Local persistence: SQLite metadata (JSON documents) + content-addressed artifact storage.
+"""Persistence: metadata (JSON documents) in SQLite or PostgreSQL, artifacts in a content-addressed blob store.
 
 Local mode needs no external service. ``UCIP_HOME`` (default ``~/.ucip``) holds ``ucip.db`` and
-``artifacts/<sha[:2]>/<sha>``. The repository-style API (``Collection``) is deliberately small so
-a PostgreSQL implementation can be substituted for research-server mode (see ADR-004).
+``artifacts/<sha[:2]>/<sha>``.
+
+Server mode: set ``UCIP_DATABASE_URL=postgresql://user@host:port/db`` to keep metadata in PostgreSQL (needs the
+``postgres`` extra, psycopg 3), so several API replicas can share one database; and ``UCIP_ARTIFACT_STORE`` to keep
+artifact bytes in S3-compatible object storage (see ``blobs.py``). The repository-style API (``Collection``) is the
+same for both backends. Credentials belong in the URL's environment variable or a libpq service file, never in
+source control; they are never logged (``Store.describe()`` masks them).
 """
 
 from __future__ import annotations
@@ -12,15 +17,20 @@ import json
 import os
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from ucip.core.schemas import ComputationalArtifact, new_id, utcnow
 from ucip.core.serialization import to_jsonable
+from ucip.runtime.blobs import BlobStore, blob_store_from_env
 
 COLLECTIONS = ("datasets", "jobs", "experiments", "models", "hypotheses", "workflows", "workflow_runs",
                "research_projects", "audit_log", "twins", "settings")
+_ARTIFACT_COLS = ["id", "name", "media_type", "sha256", "size_bytes", "description", "created_at", "owner"]
 
 
 def ucip_home() -> Path:
@@ -29,52 +39,209 @@ def ucip_home() -> Path:
     return p
 
 
+def mask_url(url: str) -> str:
+    """A database URL with any password replaced, for logs and status pages."""
+    parts = urlsplit(url)
+    if parts.password is None:
+        return url
+    netloc = f"{parts.username}:***@{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+# ------------------------------------------------------------------------------------------------ SQL backends
+
+class _SQLBackend:
+    """SQL shared by the backends; subclasses supply connections and the few dialect differences."""
+
+    dialect = "?"
+    like = "LIKE"
+    for_update = ""
+
+    def connection(self):  # context manager yielding a connection inside a transaction
+        raise NotImplementedError
+
+    def json_eq(self, key: str) -> str:
+        raise NotImplementedError
+
+    def json_arg(self, value: Any) -> Any:
+        return value
+
+    def schema(self) -> list[str]:
+        stmts = []
+        for name in COLLECTIONS:
+            stmts += [f"CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, kind TEXT, status TEXT, "  # nosec B608: identifier from the COLLECTIONS whitelist
+                      "created_at TEXT, updated_at TEXT, payload TEXT NOT NULL)",
+                      f"CREATE INDEX IF NOT EXISTS idx_{name}_status ON {name}(status)",  # nosec B608: identifier from the COLLECTIONS whitelist
+                      f"CREATE INDEX IF NOT EXISTS idx_{name}_created ON {name}(created_at)"]  # nosec B608: identifier from the COLLECTIONS whitelist
+        stmts += ["CREATE TABLE IF NOT EXISTS artifacts (id TEXT PRIMARY KEY, name TEXT, media_type TEXT, sha256 TEXT, "
+                  "size BIGINT, description TEXT, created_at TEXT, owner TEXT)",
+                  "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, job_id TEXT, created_at TEXT)"]
+        return stmts
+
+    def init_schema(self) -> None:
+        with self.connection() as c:
+            for s in self.schema():
+                c.execute(s)
+
+    def close(self) -> None:
+        pass
+
+
+class SQLiteBackend(_SQLBackend):
+    dialect = "sqlite"
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.lock = threading.RLock()
+        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=30)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA foreign_keys=ON")
+        self._depth = 0
+
+    @contextmanager
+    def connection(self):
+        with self.lock:
+            outer = self._depth == 0
+            if outer:
+                self._conn.execute("BEGIN IMMEDIATE")
+            self._depth += 1
+            try:
+                yield self._conn
+            except BaseException:
+                self._depth -= 1
+                if outer:
+                    self._conn.execute("ROLLBACK")
+                raise
+            self._depth -= 1
+            if outer:
+                self._conn.execute("COMMIT")
+
+    def json_eq(self, key: str) -> str:
+        return f"json_extract(payload, '$.{key}')=?"
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+class PostgresBackend(_SQLBackend):
+    dialect = "postgresql"
+    like = "ILIKE"  # SQLite's LIKE is case-insensitive for ASCII; keep search behaviour the same
+    for_update = " FOR UPDATE"
+
+    def __init__(self, url: str, *, max_size: int | None = None) -> None:
+        try:
+            from psycopg_pool import ConnectionPool
+        except ImportError as exc:  # pragma: no cover - depends on the optional extra
+            raise RuntimeError("UCIP_DATABASE_URL points at PostgreSQL; install the 'postgres' extra "
+                               "(psycopg[binary], psycopg-pool)") from exc
+        size = max_size or int(os.environ.get("UCIP_DB_POOL_SIZE", "10"))
+        self.pool = ConnectionPool(url, min_size=1, max_size=size, open=True,
+                                   kwargs={"autocommit": True, "application_name": "ucip"})
+        self.pool.wait(timeout=float(os.environ.get("UCIP_DB_CONNECT_TIMEOUT_S", "15")))
+        self._local = threading.local()
+
+    @contextmanager
+    def connection(self):
+        held = getattr(self._local, "conn", None)
+        if held is not None:  # nested use in one thread joins the outer transaction
+            yield held
+            return
+        with self.pool.connection() as conn, conn.transaction():
+            self._local.conn = _PgConn(conn)
+            try:
+                yield self._local.conn
+            finally:
+                self._local.conn = None
+
+    def json_eq(self, key: str) -> str:
+        return f"(payload::jsonb -> '{key}') = ?::jsonb"
+
+    def json_arg(self, value: Any) -> Any:
+        return json.dumps(to_jsonable(value))
+
+    def close(self) -> None:
+        self.pool.close()
+
+
+class _PgConn:
+    """Adapts psycopg to the ``?`` placeholders of the shared SQL (none of which contains a literal ``?``)."""
+
+    def __init__(self, conn) -> None:
+        self.conn = conn
+
+    def execute(self, sql: str, args: Any = ()):
+        return self.conn.execute(sql.replace("?", "%s"), tuple(args))
+
+
+# ------------------------------------------------------------------------------------------------ collections
+
 class Collection:
     def __init__(self, store: Store, name: str) -> None:
         if name not in COLLECTIONS:
             raise ValueError(f"unknown collection {name}")
         self.store, self.name = store, name
 
+    @property
+    def _db(self) -> _SQLBackend:
+        return self.store.db
+
+    def _write(self, c, doc: dict[str, Any], doc_id: str, kind: str | None) -> None:
+        now = utcnow().isoformat()
+        row = c.execute(f"SELECT created_at FROM {self.name} WHERE id=?", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist; values are bound
+        created = row[0] if row else now
+        doc.setdefault("created_at", created)
+        c.execute(f"INSERT INTO {self.name}(id, kind, status, created_at, updated_at, payload) VALUES (?,?,?,?,?,?) "  # nosec B608: identifier from the COLLECTIONS whitelist; values are bound
+                  "ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, status=excluded.status, "
+                  "updated_at=excluded.updated_at, payload=excluded.payload",
+                  (doc_id, kind or doc.get("kind"), doc.get("status"), created, now, json.dumps(doc)))
+
     def put(self, doc: dict[str, Any], *, id: str | None = None, kind: str | None = None) -> str:
         doc = to_jsonable(doc)
         doc_id = id or doc.get("id") or new_id(self.name[:3])
         doc["id"] = doc_id
-        now = utcnow().isoformat()
-        with self.store.tx() as c:
-            row = c.execute(f"SELECT created_at FROM {self.name} WHERE id=?", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
-            created = row[0] if row else now
-            doc.setdefault("created_at", created)
-            c.execute(f"INSERT OR REPLACE INTO {self.name}(id, kind, status, created_at, updated_at, payload) VALUES (?,?,?,?,?,?)",  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
-                      (doc_id, kind or doc.get("kind"), doc.get("status"), created, now, json.dumps(doc)))
+        with self._db.connection() as c:
+            self._write(c, doc, doc_id, kind)
         return doc_id
 
     def get(self, doc_id: str) -> dict[str, Any] | None:
-        with self.store.tx() as c:
-            row = c.execute(f"SELECT payload FROM {self.name} WHERE id=?", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        with self._db.connection() as c:
+            row = c.execute(f"SELECT payload FROM {self.name} WHERE id=?", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist; values are bound
         return json.loads(row[0]) if row else None
 
-    def update(self, doc_id: str, **fields: Any) -> dict[str, Any]:
-        with self.store.lock:
-            doc = self.get(doc_id)
-            if doc is None:
+    def modify(self, doc_id: str, fn: Callable[[dict[str, Any]], dict[str, Any] | None]) -> dict[str, Any]:
+        """Atomically read, change and write one document (row lock on PostgreSQL, write lock on SQLite).
+
+        ``fn`` receives the stored document and returns fields to merge (or changes it in place and returns None).
+        Safe across threads, processes and API replicas sharing one database.
+        """
+        with self._db.connection() as c:
+            row = c.execute(f"SELECT payload FROM {self.name} WHERE id=?{self._db.for_update}", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist; values are bound
+            if row is None:
                 raise KeyError(doc_id)
-            doc.update(to_jsonable(fields))
-            self.put(doc, id=doc_id)
+            doc = json.loads(row[0])
+            changes = fn(doc)
+            if changes:
+                doc.update(to_jsonable(changes))
+            doc = to_jsonable(doc)
+            self._write(c, doc, doc_id, None)
             return doc
+
+    def update(self, doc_id: str, **fields: Any) -> dict[str, Any]:
+        return self.modify(doc_id, lambda _doc: fields)
 
     def last_updated(self) -> str | None:
         """Most recent update time in the collection (ISO string), or None when empty."""
-        with self.store.tx() as c:
-            row = c.execute(f"SELECT MAX(updated_at) FROM {self.name}").fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        with self._db.connection() as c:
+            row = c.execute(f"SELECT MAX(updated_at) FROM {self.name}").fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist
         return row[0] if row else None
 
     def delete(self, doc_id: str) -> bool:
-        with self.store.tx() as c:
-            return c.execute(f"DELETE FROM {self.name} WHERE id=?", (doc_id,)).rowcount > 0  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        with self._db.connection() as c:
+            return c.execute(f"DELETE FROM {self.name} WHERE id=?", (doc_id,)).rowcount > 0  # nosec B608: identifier from the COLLECTIONS whitelist; values are bound
 
     def list(self, *, status: str | None = None, kind: str | None = None, limit: int = 100, offset: int = 0,
              where: dict[str, Any] | None = None, search: str | None = None) -> list[dict[str, Any]]:
-        q = f"SELECT payload FROM {self.name} WHERE 1=1"  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        q = f"SELECT payload FROM {self.name} WHERE 1=1"  # nosec B608: identifier from the COLLECTIONS whitelist
         args: list[Any] = []
         if status:
             q += " AND status=?"
@@ -85,59 +252,52 @@ class Collection:
         for k, v in (where or {}).items():
             if not k.replace("_", "").isalnum():
                 raise ValueError("invalid filter key")
-            q += f" AND json_extract(payload, '$.{k}')=?"  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
-            args.append(v)
+            q += " AND " + self._db.json_eq(k)  # key validated above; value bound
+            args.append(self._db.json_arg(v))
         if search:
-            q += " AND payload LIKE ?"
+            q += f" AND payload {self._db.like} ?"
             args.append(f"%{search}%")
         q += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        args += [min(int(limit), 1000), int(offset)]
-        with self.store.tx() as c:
+        args += [min(int(limit), 100_000), int(offset)]
+        with self._db.connection() as c:
             return [json.loads(r[0]) for r in c.execute(q, args).fetchall()]
 
     def count(self, *, status: str | None = None) -> int:
-        q, args = f"SELECT COUNT(*) FROM {self.name}", []  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        q, args = f"SELECT COUNT(*) FROM {self.name}", []  # nosec B608: identifier from the COLLECTIONS whitelist
         if status:
             q += " WHERE status=?"
             args.append(status)
-        with self.store.tx() as c:
+        with self._db.connection() as c:
             return int(c.execute(q, args).fetchone()[0])
 
 
+# ------------------------------------------------------------------------------------------------ store
+
 class Store:
-    def __init__(self, home: Path | str | None = None) -> None:
+    def __init__(self, home: Path | str | None = None, *, database_url: str | None = None,
+                 blobs: BlobStore | None = None) -> None:
         self.home = Path(home) if home else ucip_home()
         self.home.mkdir(parents=True, exist_ok=True)
+        url = database_url if database_url is not None else os.environ.get("UCIP_DATABASE_URL", "")
+        if url.startswith(("postgresql://", "postgres://")):
+            self.db: _SQLBackend = PostgresBackend(url)
+            self.database = mask_url(url)
+        elif url:
+            raise ValueError("UCIP_DATABASE_URL must be a postgresql:// URL (leave it unset for local SQLite)")
+        else:
+            self.db = SQLiteBackend(self.home / "ucip.db")
+            self.database = f"sqlite:///{self.home / 'ucip.db'}"
         self.artifact_dir = self.home / "artifacts"
-        self.artifact_dir.mkdir(exist_ok=True)
-        self.lock = threading.RLock()
-        self._conn = sqlite3.connect(self.home / "ucip.db", check_same_thread=False, isolation_level=None)
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA foreign_keys=ON")
-        with self.tx() as c:
-            for name in COLLECTIONS:
-                c.execute(f"CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, kind TEXT, status TEXT, "  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
-                          "created_at TEXT, updated_at TEXT, payload TEXT NOT NULL)")
-                c.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_status ON {name}(status)")  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
-                c.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_created ON {name}(created_at)")  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
-            c.execute("CREATE TABLE IF NOT EXISTS artifacts (id TEXT PRIMARY KEY, name TEXT, media_type TEXT, sha256 TEXT, "
-                      "size INTEGER, description TEXT, created_at TEXT, owner TEXT)")
-            c.execute("CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, job_id TEXT, created_at TEXT)")
+        self.blobs = blobs or blob_store_from_env(self.artifact_dir)
+        self.lock = threading.RLock()  # process-local; cross-process safety comes from Collection.modify
+        self.db.init_schema()
         self.collections = {n: Collection(self, n) for n in COLLECTIONS}
 
-    class _Tx:
-        def __init__(self, store: Store) -> None:
-            self.s = store
+    def describe(self) -> dict[str, Any]:
+        return {"metadata": self.db.dialect, "database": self.database, "artifacts": self.blobs.describe()}
 
-        def __enter__(self) -> sqlite3.Connection:
-            self.s.lock.acquire()
-            return self.s._conn
-
-        def __exit__(self, *exc: Any) -> None:
-            self.s.lock.release()
-
-    def tx(self) -> Store._Tx:
-        return Store._Tx(self)
+    def close(self) -> None:
+        self.db.close()
 
     def __getattr__(self, item: str) -> Collection:
         cols = self.__dict__.get("collections", {})
@@ -149,28 +309,21 @@ class Store:
     def put_artifact(self, data: bytes, name: str, media_type: str = "application/octet-stream",
                      description: str = "", owner: str | None = None, artifact_id: str | None = None) -> ComputationalArtifact:
         sha = hashlib.sha256(data).hexdigest()
-        path = self.artifact_dir / sha[:2] / sha
-        if not path.exists():
-            path.parent.mkdir(exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(path)
+        self.blobs.put(sha, data)
         art = ComputationalArtifact(name=_safe_name(name), media_type=media_type, sha256=sha, size_bytes=len(data),
                                     uri=f"ucip-artifact://{sha}", description=description)
         if artifact_id is not None:  # an id minted by an isolated worker, so its result can reference it
             art.id = artifact_id
-        with self.tx() as c:
+        with self.db.connection() as c:
             c.execute("INSERT INTO artifacts VALUES (?,?,?,?,?,?,?,?)",
                       (art.id, art.name, media_type, sha, len(data), description, art.created_at.isoformat(), owner))
         return art
 
     def artifact_meta(self, artifact_id: str) -> dict[str, Any] | None:
-        with self.tx() as c:
-            r = c.execute("SELECT id, name, media_type, sha256, size, description, created_at, owner FROM artifacts WHERE id=?",
-                          (artifact_id,)).fetchone()
-        if not r:
-            return None
-        return dict(zip(["id", "name", "media_type", "sha256", "size_bytes", "description", "created_at", "owner"], r, strict=False))
+        with self.db.connection() as c:
+            r = c.execute("SELECT id, name, media_type, sha256, size, description, created_at, owner FROM artifacts "
+                          "WHERE id=?", (artifact_id,)).fetchone()
+        return dict(zip(_ARTIFACT_COLS, r, strict=False)) if r else None
 
     def get_artifact_bytes(self, artifact_id: str) -> bytes:
         meta = self.artifact_meta(artifact_id)
@@ -179,14 +332,19 @@ class Store:
         sha = meta["sha256"]
         if not (len(sha) == 64 and all(ch in "0123456789abcdef" for ch in sha)):
             raise ValueError("corrupt artifact record")
-        return (self.artifact_dir / sha[:2] / sha).read_bytes()
+        data = self.blobs.get(sha)
+        if hashlib.sha256(data).hexdigest() != sha:
+            raise ValueError(f"artifact {artifact_id}: stored bytes do not match their SHA-256")
+        return data
 
     def list_artifacts(self, limit: int = 100) -> list[dict[str, Any]]:
-        with self.tx() as c:
-            rows = c.execute("SELECT id FROM artifacts ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
-        return [self.artifact_meta(r[0]) for r in rows]  # type: ignore[misc]
+        with self.db.connection() as c:
+            rows = c.execute("SELECT id, name, media_type, sha256, size, description, created_at, owner FROM artifacts "
+                             "ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(zip(_ARTIFACT_COLS, r, strict=False)) for r in rows]
 
     def storage_bytes(self) -> int:
+        """Bytes under UCIP_HOME (local database and local artifacts; remote stores are not counted)."""
         total = 0
         for root, _, files in os.walk(self.home):
             for f in files:
@@ -198,13 +356,14 @@ class Store:
 
     # ------------------------------------------------------------------ cache
     def cache_get(self, key: str) -> str | None:
-        with self.tx() as c:
+        with self.db.connection() as c:
             r = c.execute("SELECT job_id FROM cache WHERE key=?", (key,)).fetchone()
         return r[0] if r else None
 
     def cache_put(self, key: str, job_id: str) -> None:
-        with self.tx() as c:
-            c.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, job_id, utcnow().isoformat()))
+        with self.db.connection() as c:
+            c.execute("INSERT INTO cache VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET job_id=excluded.job_id, "
+                      "created_at=excluded.created_at", (key, job_id, utcnow().isoformat()))
 
     # ------------------------------------------------------------------ audit
     def audit(self, actor: str, action: str, target: str = "", detail: Any = None) -> None:
@@ -212,10 +371,22 @@ class Store:
                             "ts": utcnow().isoformat()})
 
     def iter_all(self, collection: str) -> Iterator[dict[str, Any]]:
-        with self.tx() as c:
-            rows = c.execute(f"SELECT payload FROM {self.collections[collection].name}").fetchall()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        with self.db.connection() as c:
+            rows = c.execute(f"SELECT payload FROM {self.collections[collection].name}").fetchall()  # nosec B608: identifier from the COLLECTIONS whitelist
         for r in rows:
             yield json.loads(r[0])
+
+    # ------------------------------------------------------------- heartbeats
+    def heartbeat(self, tag: str) -> None:
+        """Record that supervisor process ``tag`` is alive (lets other replicas recover a dead one's jobs)."""
+        self.settings.put({"kind": "supervisor_heartbeat", "tag": tag, "ts": utcnow().isoformat()},
+                          id=f"heartbeat:{tag}", kind="supervisor_heartbeat")
+
+    def heartbeat_age_s(self, tag: str) -> float | None:
+        doc = self.settings.get(f"heartbeat:{tag}")
+        if not doc:
+            return None
+        return (utcnow() - datetime.fromisoformat(doc["ts"])).total_seconds()
 
 
 def _safe_name(name: str) -> str:
