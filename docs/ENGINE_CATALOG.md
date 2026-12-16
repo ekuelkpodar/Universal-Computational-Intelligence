@@ -41,11 +41,11 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 35 | [Sensitivity Analysis Engine](engines/sensitivity_analysis.md) (`sensitivity_analysis`) | implemented | 4/4 | uncertainty-and-sensitivity | Ishigami function (a=7, b=0.1) on [-pi, pi]^3: Sobol S1 ~ (0.314, 0.442, 0.000) and ST ~ (0.558, 0.442, 0.244) within 0.05 at N=1024; S13 ~ 0.244; Morris ranks x3 non-influential on its own; local elasticities of y = a b^2 are (1, 2). |
 | 36 | [Inverse Problems Engine](engines/inverse_problems.md) (`inverse_problems`) | implemented | 8/8 | modeling-and-inference | Logistic growth r=0.5, K=100 recovered from noisy data within 10%; exponential decay rate within 5%; Tikhonov error on a Gaussian-blur Fredholm problem orders of magnitude below the naive inverse. |
 | 37 | [Data Assimilation Engine](engines/data_assimilation.md) (`data_assimilation`) | implemented | 9/9 | modeling-and-inference | Constant-velocity tracking: KF position RMSE below measurement RMSE with chi-square-consistent NEES; EnKF converges to the KF for large ensembles; 3D-Var equals the KF analysis for linear models; 4D-Var initial state equals the RTS smoother with Q = 0. |
-| 38 | [Formal Verification Engine](engines/formal_verification.md) (`formal_verification`) | partial | 11/11 | knowledge-and-reasoning | x > 2 ∧ x < 1 is unsat; a satisfiable system returns a model; a 4-bit signed counter wrap-around violates x >= 0 and BMC returns the 8-step counterexample; k-induction proves a true modular-counter invariant; CTL AG/AF on a mutual-exclusion Kripke structure; DTMC gambler's-ruin reachability against the closed form. |
+| 38 | [Formal Verification Engine](engines/formal_verification.md) (`formal_verification`) | partial | 12/12 | knowledge-and-reasoning | x > 2 ∧ x < 1 is unsat; a satisfiable system returns a model; a 4-bit signed counter wrap-around violates x >= 0 and BMC returns the 8-step counterexample; k-induction proves a true modular-counter invariant; CTL AG/AF on a mutual-exclusion Kripke structure; DTMC gambler's-ruin reachability against the closed form; MDP Pmax/Pmin equal exhaustive enumeration of memoryless deterministic schedulers on random MDPs; cvc5 agrees with z3 on sat/unsat/prove instances. |
 | 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 11/12 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 413 algorithms, 412 available in this environment.
+Total: 40 engines, 414 algorithms, 413 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -704,15 +704,15 @@ Sequential and variational state estimation: Kalman filter + RTS smoother, EKF (
 
 ## 38. Formal Verification Engine (`formal_verification`)
 
-Formal and semi-formal verification: SMT solving and validity proofs with counterexamples (Z3), bounded model checking and k-induction for symbolic transition systems, LTL safety via BMC, explicit-state reachability and CTL model checking, DTMC probabilistic reachability, CNF SAT (PySAT) with cardinality encodings, linear-arithmetic consistency and explicitly empirical property-based testing.
+Formal and semi-formal verification: SMT solving and validity proofs with counterexamples (Z3), bounded model checking and k-induction for symbolic transition systems, LTL safety via BMC, explicit-state reachability and CTL model checking, DTMC and MDP (max/min) probabilistic reachability, CNF SAT (PySAT) with cardinality encodings, linear-arithmetic consistency and explicitly empirical property-based testing. SMT verdicts can be cross-checked by cvc5 when it is installed.
 
 - **Status:** partial
 - **Domains:** software-engineering, hardware, control, mathematics, safety-critical-systems, protocols
 - **Primary packages:** z3-solver, python-sat, numpy, scipy
-- **Optional packages:** stormpy, pysmt, cvc5, crosshair, hypothesis
+- **Optional packages:** cvc5, stormpy, pysmt, crosshair, hypothesis
 - **Data modalities:** logical_formulas, transition_systems, kripke_structures, markov_chains, cnf
 
-**Planned (not implemented):** stormpy adapter (MDPs, PCTL with rewards, large DTMCs); cvc5 / pysmt backends; CrossHair symbolic execution of Python contracts; bit-vector and array theories; LTL liveness via lasso-shaped BMC / Büchi automata; IC3/PDR invariant inference
+**Planned (not implemented):** stormpy adapter (PCTL with rewards, large models); pysmt backends; CrossHair symbolic execution of Python contracts; bit-vector and array theories; LTL liveness via lasso-shaped BMC / Büchi automata; IC3/PDR invariant inference
 
 **Limitations:**
 - No bit-vector, array or floating-point sorts in the formula language (Bool, Int, Real only).
@@ -721,6 +721,8 @@ Formal and semi-formal verification: SMT solving and validity proofs with counte
 - LTL support is the safety fragment G(phi) with nested X operators; liveness (F, U) is not checked by BMC here.
 - Explicit-state algorithms are limited to ~100k states; DTMC to 20k states (dense linear solve on the 'maybe' set).
 - Property-based tests are random sampling: absence of counterexamples is empirical, never a proof.
+- MDP reachability covers unbounded (max/min) reachability only, up to 5000 states and 200k transitions; no rewards, bounded-step or PCTL nesting.
+- The cvc5 cross-check re-decides the same z3-built formula (via SMT-LIB 2); it guards against a solver bug, not a modelling error.
 
 ## 39. Scientific Discovery Engine (`scientific_discovery`)
 

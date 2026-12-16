@@ -450,6 +450,7 @@ class SMTInputs(Inputs):
     sense: Literal["minimize", "maximize"] = "minimize"
     unsat_core: bool = True
     timeout_ms: int = Field(10_000, ge=1, le=120_000)
+    cross_check: bool = Field(False, description="also decide the constraints with cvc5 and compare (not with an objective)")
 
 
 class ProveInputs(Inputs):
@@ -457,6 +458,71 @@ class ProveInputs(Inputs):
     assumptions: list[Formula] = Field([], max_length=1000)
     property: Formula
     timeout_ms: int = Field(10_000, ge=1, le=120_000)
+    cross_check: bool = Field(False, description="also decide the negated property with cvc5 and compare")
+
+
+def cvc5_check(assertions: list, timeout_ms: int, env: dict | None = None) -> dict[str, Any]:
+    """Decide a conjunction of Z3 assertions with cvc5 (SMT-LIB 2 exported by Z3, parsed by cvc5's own parser).
+
+    Returns {"solver", "result": sat|unsat|unknown, "model_checked": bool | None}. For sat, cvc5's model is substituted
+    back into the Z3 assertions and evaluated, an independent check of the model."""
+    import z3
+
+    try:
+        import cvc5
+    except ImportError:
+        raise InputValidationError("cross_check needs the optional cvc5 package (pip install 'ucip[reasoning]')") from None
+    s = z3.Solver()
+    for a in assertions:
+        s.add(a)
+    tm = cvc5.TermManager()
+    slv = cvc5.Solver(tm)
+    slv.setOption("produce-models", "true")
+    slv.setOption("tlimit-per", str(int(timeout_ms)))
+    slv.setLogic("ALL")
+    sm = cvc5.SymbolManager(tm)
+    parser = cvc5.InputParser(slv, sm)
+    parser.setStringInput(cvc5.InputLanguage.SMT_LIB_2_6, s.to_smt2(), "ucip")
+    result = "unknown"
+    while True:
+        cmd = parser.nextCommand()
+        if cmd.isNull():
+            break
+        text = cmd.invoke(slv, sm).strip()
+        if text in ("sat", "unsat", "unknown"):
+            result = text
+    out: dict[str, Any] = {"solver": f"cvc5 {getattr(cvc5, '__version__', '')}".strip(), "result": result,
+                           "model_checked": None}
+    if result == "sat" and env is not None:
+        subs = []
+        for t in sm.getDeclaredTerms():
+            name, v = str(t), slv.getValue(t)
+            if name not in env:
+                continue
+            var = env[name]
+            if z3.is_bool(var) and v.isBooleanValue():
+                subs.append((var, z3.BoolVal(v.getBooleanValue())))
+            elif z3.is_int(var) and v.isIntegerValue():
+                subs.append((var, z3.IntVal(v.getIntegerValue())))
+            elif z3.is_real(var) and (v.isRealValue() or v.isIntegerValue()):
+                fr = v.getRealValue() if v.isRealValue() else None
+                subs.append((var, z3.RealVal(f"{fr.numerator}/{fr.denominator}") if fr is not None
+                             else z3.RealVal(v.getIntegerValue())))
+        out["model_checked"] = all(z3.is_true(z3.simplify(z3.substitute(a, *subs))) for a in assertions) if subs else None
+    return out
+
+
+def _cross(out: Out, o: dict[str, Any], z3_result: str, cvc: dict[str, Any]) -> None:
+    o["cross_check"] = cvc
+    definite = {z3_result, cvc["result"]} <= {"sat", "unsat"}
+    agree = z3_result == cvc["result"] if definite else None
+    cvc["agrees_with_z3"] = agree
+    out.check("solvers_agree", agree is not False, {"z3": z3_result, "cvc5": cvc["result"]})
+    if agree is False:
+        o["verdict"] = "unknown"
+        out.warnings.append(f"Z3 ({z3_result}) and cvc5 ({cvc['result']}) disagree: verdict downgraded to unknown")
+    if cvc.get("model_checked") is False:
+        out.check("cvc5_model_satisfies_constraints", False, None)
 
 
 class TransitionSystem(Inputs):
@@ -509,6 +575,37 @@ class DTMCInputs(Inputs):
     threshold: float | None = Field(None, ge=0, le=1)
     comparison: Literal[">=", ">", "<=", "<"] = ">="
     tolerance: float = Field(1e-9, gt=0, le=1e-3)
+
+
+class MDPInputs(Inputs):
+    states: list[str] = Field(..., min_length=1, max_length=5000)
+    transitions: list[tuple[str, str, str, float]] = Field(..., max_length=200_000,
+                                                          description="(state, action, next_state, probability)")
+    initial: str
+    target: list[str] = Field(..., min_length=1)
+    avoid: list[str] = Field([], description="constrained reachability: paths must avoid these states")
+    objective: Literal["max", "min"] = Field("max", description="Pmax or Pmin over all schedulers")
+    threshold: float | None = Field(None, ge=0, le=1)
+    comparison: Literal[">=", ">", "<=", "<"] = ">="
+
+
+def _dtmc_reach(P: np.ndarray, tgt: np.ndarray) -> np.ndarray:
+    """Reachability probabilities in a (dense) DTMC: graph precomputation of the zero set, then a linear solve."""
+    n = len(tgt)
+    reach = tgt.copy()
+    while True:
+        new = reach | ((P[:, reach] > 0).any(axis=1))
+        if (new == reach).all():
+            break
+        reach = new
+    x = np.where(tgt, 1.0, 0.0)
+    maybe = reach & ~tgt
+    if maybe.any():
+        idx = np.where(maybe)[0]
+        A = np.eye(len(idx)) - P[np.ix_(idx, idx)]
+        b = P[np.ix_(idx, np.where(tgt)[0])].sum(axis=1)
+        x[idx] = np.linalg.solve(A, b)
+    return np.clip(x, 0.0, 1.0) if n else x
 
 
 class SATInputs(Inputs):
@@ -571,12 +668,13 @@ class FormalVerificationEngine(Engine):
     name = "Formal Verification Engine"
     description = ("Formal and semi-formal verification: SMT solving and validity proofs with counterexamples (Z3), bounded "
                    "model checking and k-induction for symbolic transition systems, LTL safety via BMC, explicit-state "
-                   "reachability and CTL model checking, DTMC probabilistic reachability, CNF SAT (PySAT) with cardinality "
-                   "encodings, linear-arithmetic consistency and explicitly empirical property-based testing.")
+                   "reachability and CTL model checking, DTMC and MDP (max/min) probabilistic reachability, CNF SAT (PySAT) with cardinality "
+                   "encodings, linear-arithmetic consistency and explicitly empirical property-based testing. SMT verdicts can be "
+                   "cross-checked by cvc5 when it is installed.")
     subsystem = "knowledge-and-reasoning"
     domains = ["software-engineering", "hardware", "control", "mathematics", "safety-critical-systems", "protocols"]
     primary_packages = ["z3-solver", "python-sat", "numpy", "scipy"]
-    optional_packages = ["stormpy", "pysmt", "cvc5", "crosshair", "hypothesis"]
+    optional_packages = ["cvc5", "stormpy", "pysmt", "crosshair", "hypothesis"]
     data_modalities = ["logical_formulas", "transition_systems", "kripke_structures", "markov_chains", "cnf"]
     assumptions = ["Integers and reals are mathematical (unbounded / exact); machine wrap-around must be modelled explicitly.",
                    "A verdict applies only to the model as supplied, not to the real system it abstracts."]
@@ -587,18 +685,24 @@ class FormalVerificationEngine(Engine):
         "LTL support is the safety fragment G(phi) with nested X operators; liveness (F, U) is not checked by BMC here.",
         "Explicit-state algorithms are limited to ~100k states; DTMC to 20k states (dense linear solve on the 'maybe' set).",
         "Property-based tests are random sampling: absence of counterexamples is empirical, never a proof.",
+        "MDP reachability covers unbounded (max/min) reachability only, up to 5000 states and 200k transitions; no rewards, "
+        "bounded-step or PCTL nesting.",
+        "The cvc5 cross-check re-decides the same z3-built formula (via SMT-LIB 2); it guards against a solver bug, not a "
+        "modelling error.",
     ]
-    planned = ["stormpy adapter (MDPs, PCTL with rewards, large DTMCs)", "cvc5 / pysmt backends", "CrossHair symbolic "
+    planned = ["stormpy adapter (PCTL with rewards, large models)", "pysmt backends", "CrossHair symbolic "
                "execution of Python contracts", "bit-vector and array theories", "LTL liveness via lasso-shaped BMC / Büchi automata",
                "IC3/PDR invariant inference"]
     status = ImplementationStatus.PARTIAL
     benchmark = ("x > 2 ∧ x < 1 is unsat; a satisfiable system returns a model; a 4-bit signed counter wrap-around violates "
                  "x >= 0 and BMC returns the 8-step counterexample; k-induction proves a true modular-counter invariant; "
-                 "CTL AG/AF on a mutual-exclusion Kripke structure; DTMC gambler's-ruin reachability against the closed form.")
+                 "CTL AG/AF on a mutual-exclusion Kripke structure; DTMC gambler's-ruin reachability against the closed form; "
+                 "MDP Pmax/Pmin equal exhaustive enumeration of memoryless deterministic schedulers on random MDPs; cvc5 "
+                 "agrees with z3 on sat/unsat/prove instances.")
 
     # ------------------------------------------------------------------ SMT
     @algorithm("smt_solve", inputs=SMTInputs, capabilities=["smt_solving", "constraint_satisfaction", "unsat_core",
-               "optimization_modulo_theories"], backend="z3 (Solver / Optimize)", requires=["z3"],
+               "optimization_modulo_theories"], backend="z3 (Solver / Optimize); optional cvc5 cross-check", requires=["z3"],
                complexity="NP-complete (Bool/LIA), undecidable for nonlinear Int")
     def smt_solve(self, p: SMTInputs, ctx) -> Out:
         """Check satisfiability of constraints over Bool/Int/Real variables; return a model or an unsat core."""
@@ -649,10 +753,14 @@ class FormalVerificationEngine(Engine):
         out.check("model_satisfies_constraints", ok, None)
         if r == "unknown":
             out.warnings.append(f"solver returned unknown: {o['reason']}")
+        if p.cross_check:
+            if p.objective is not None:
+                raise InputValidationError("cross_check is not available with an objective")
+            _cross(out, o, r, cvc5_check(cons, p.timeout_ms, env))
         return out
 
     @algorithm("prove", inputs=ProveInputs, capabilities=["theorem_proving", "validity_checking", "counterexample_generation"],
-               backend="z3 (unsat of assumptions ∧ ¬property)", requires=["z3"])
+               backend="z3 (unsat of assumptions ∧ ¬property); optional cvc5 cross-check", requires=["z3"])
     def prove(self, p: ProveInputs, ctx) -> Out:
         """Prove a property valid under assumptions (unsat of the negation) or return a counterexample model."""
         import z3
@@ -678,6 +786,9 @@ class FormalVerificationEngine(Engine):
         if vacuous:
             out.warnings.append("The assumptions are inconsistent: the property holds vacuously.")
         out.check("assumptions_consistent", not vacuous, None, severity="warning")
+        if p.cross_check:
+            negated = [_z3_bool(_to_z3(parse_formula(a), env), f"assumption {i}") for i, a in enumerate(p.assumptions)]
+            _cross(out, o, str(res), cvc5_check([*negated, z3.Not(prop)], p.timeout_ms, env))
         return out
 
     # ------------------------------------------------------------------ BMC / k-induction / LTL
@@ -1100,6 +1211,155 @@ class FormalVerificationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ SAT
+    @algorithm("mdp_reachability", inputs=MDPInputs,
+               capabilities=["probabilistic_model_checking", "markov_decision_processes", "reachability_probability",
+                             "optimal_scheduler"],
+               backend="graph precomputation (prob0E/prob1E, prob0A) + linear programming (scipy HiGHS)",
+               complexity="polynomial: O(|S| * |transitions|) graph analysis + one LP over the undecided states",
+               references=["Baier & Katoen 2008, Principles of Model Checking, ch. 10.6"],
+               assumptions=["Memoryless deterministic schedulers are optimal for (constrained) reachability"])
+    def mdp_reachability(self, p: MDPInputs, ctx) -> Out:
+        """Maximum or minimum probability, over all schedulers, of reaching the target (avoiding 'avoid' states) in a
+        Markov decision process, with an optimal memoryless scheduler that is verified on its induced Markov chain."""
+        from scipy.optimize import linprog
+
+        idx = {s: i for i, s in enumerate(p.states)}
+        if len(idx) != len(p.states):
+            raise InputValidationError("duplicate state names")
+        n = len(idx)
+        dist: dict[tuple[int, str], dict[int, float]] = {}
+        for s_, a, t, pr in p.transitions:
+            if s_ not in idx or t not in idx:
+                raise InputValidationError(f"transition references unknown state: {(s_, a, t)}")
+            if not 0 <= pr <= 1:
+                raise InputValidationError(f"probability out of [0, 1]: {(s_, a, t, pr)}")
+            d = dist.setdefault((idx[s_], str(a)), {})
+            d[idx[t]] = d.get(idx[t], 0.0) + pr
+        bad = [(p.states[k[0]], k[1]) for k, d in dist.items() if abs(sum(d.values()) - 1) > 1e-8]
+        if bad:
+            raise InputValidationError(f"each (state, action) distribution must sum to 1; offending: {bad[:10]}")
+        for name in [*p.target, *p.avoid, p.initial]:
+            if name not in idx:
+                raise InputValidationError(f"unknown state {name}")
+        tgt = np.zeros(n, bool)
+        tgt[[idx[s_] for s_ in p.target]] = True
+        avoid = np.zeros(n, bool)
+        avoid[[idx[s_] for s_ in p.avoid]] = True
+        avoid &= ~tgt
+        actions: list[list[tuple[str, dict[int, float]]]] = [[] for _ in range(n)]
+        for (i, a), d in sorted(dist.items()):
+            actions[i].append((a, {t: q for t, q in d.items() if q > 0}))
+        for i in range(n):
+            if tgt[i] or avoid[i] or not actions[i]:  # absorbing for the property (no choice matters)
+                actions[i] = [("_absorb", {i: 1.0})]
+
+        def fix(f, start):
+            cur = start
+            while True:
+                ctx.check_cancelled()
+                nxt = f(cur)
+                if (nxt == cur).all():
+                    return cur
+                cur = nxt
+
+        def exists_action(s_set, pred):
+            return np.array([any(pred(d) for _, d in actions[i]) for i in range(n)]) & s_set
+
+        if p.objective == "max":
+            # prob0E: states from which no scheduler reaches the target
+            can = fix(lambda R: R | exists_action(~avoid, lambda d: any(R[t] for t in d)), tgt.copy())
+            zero = ~can
+            # prob1E (Baier & Katoen, Alg. 45): states where some scheduler reaches the target almost surely
+            U = can.copy()
+            while True:
+                Uc = U.copy()
+                R = fix(lambda R, Uc=Uc: R | exists_action(Uc & ~tgt, lambda d: all(Uc[t] for t in d) and any(R[t] for t in d)),
+                        tgt.copy())
+                if (R == U).all():
+                    break
+                U = R
+            one = U
+        else:
+            # prob0A complement: states from which every scheduler reaches the target with positive probability
+            pos = fix(lambda R: R | (np.array([all(any(R[t] for t in d) for _, d in actions[i]) for i in range(n)])
+                                     & ~avoid), tgt.copy())
+            zero = ~pos
+            one = tgt.copy()
+        v = np.where(one, 1.0, 0.0)
+        maybe = ~zero & ~one
+        mi = np.where(maybe)[0]
+        if mi.size:
+            col = {s_: k for k, s_ in enumerate(mi)}
+            rows, data, cols, rhs = [], [], [], []
+            r = 0
+            for s_ in mi:
+                for _, d in actions[s_]:
+                    c = sum(q for t, q in d.items() if one[t])
+                    coeffs = {col[s_]: 1.0}
+                    for t, q in d.items():
+                        if maybe[t]:
+                            coeffs[col[t]] = coeffs.get(col[t], 0.0) - q
+                    sign = -1.0 if p.objective == "max" else 1.0  # max: x - Px >= c ; min: x - Px <= c
+                    for k, val in coeffs.items():
+                        rows.append(r)
+                        cols.append(k)
+                        data.append(sign * val)
+                    rhs.append(sign * c)
+                    r += 1
+            from scipy import sparse
+
+            A = sparse.csr_matrix((data, (rows, cols)), shape=(r, mi.size))
+            cost = np.ones(mi.size) if p.objective == "max" else -np.ones(mi.size)
+            res = linprog(cost, A_ub=A, b_ub=np.array(rhs), bounds=[(0, 1)] * mi.size, method="highs")
+            if res.status != 0:
+                raise InputValidationError(f"linear program failed: {res.message}")
+            v[mi] = np.clip(res.x, 0, 1)
+        # optimal memoryless scheduler
+        best = {}
+        for i in range(n):
+            vals = [sum(q * v[t] for t, q in d.items()) for _, d in actions[i]]
+            opt = max(vals) if p.objective == "max" else min(vals)
+            best[i] = [k for k, x in enumerate(vals) if abs(x - opt) <= 1e-9 * max(1.0, abs(opt)) + 1e-12]
+        choice = {i: best[i][0] for i in range(n)}
+        if p.objective == "max":  # among value-optimal actions pick ones that make progress towards the target
+            layered = tgt.copy()
+            todo = (v > 0) & ~tgt
+            while todo.any():
+                added = False
+                for i in np.where(todo)[0]:
+                    for k in best[i]:
+                        if any(layered[t] for t in actions[i][k][1]):
+                            choice[i] = k
+                            layered[i] = True
+                            todo[i] = False
+                            added = True
+                            break
+                if not added:
+                    break
+        P = np.zeros((n, n))
+        for i in range(n):
+            for t, q in actions[i][choice[i]][1].items():
+                P[i, t] += q
+        induced = _dtmc_reach(np.where(avoid[:, None], np.eye(n), P) if avoid.any() else P, tgt) if n <= 3000 else None
+        x0 = float(v[idx[p.initial]])
+        o = _out("computed", "numerical_bound", objective=f"P{p.objective}", probability=x0,
+                 values={p.states[i]: float(v[i]) for i in range(min(n, 5000))},
+                 scheduler={p.states[i]: actions[i][choice[i]][0] for i in range(min(n, 5000))
+                            if actions[i][choice[i]][0] != "_absorb"},
+                 n_states=n, n_zero=int(zero.sum()), n_one=int(one.sum()), n_lp_variables=int(mi.size))
+        if p.threshold is not None:
+            holds = {">=": x0 >= p.threshold - 1e-9, ">": x0 > p.threshold + 1e-9, "<=": x0 <= p.threshold + 1e-9,
+                     "<": x0 < p.threshold - 1e-9}[p.comparison]
+            o["verdict"] = "proved" if holds else "refuted"
+            o["evidence_type"] = "exact_numerical_model_checking"
+            o["claim"] = f"P{p.objective}(reach target) {p.comparison} {p.threshold}"
+        out = Out(o)
+        if induced is not None:
+            gap = float(np.abs(induced - v).max())
+            o["scheduler_value_gap"] = gap
+            out.check("scheduler_attains_value", gap < 1e-7, {"max_abs_gap": gap})
+        return out
+
     @algorithm("sat_solve", inputs=SATInputs, capabilities=["sat_solving", "cnf", "cardinality_constraints", "model_enumeration"],
                backend="python-sat (CaDiCaL / Glucose / MiniSat / Lingeling / MapleSAT)", requires=["pysat"],
                complexity="NP-complete")

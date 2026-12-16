@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from ucip.core.errors import InputValidationError
 from ucip.engines.formal_verification import parse_formula
@@ -157,3 +158,79 @@ def test_invalid_inputs(run):
     assert "undeclared" in r.errors[0]
     with pytest.raises(InputValidationError):
         parse_formula("1 < x < 3")
+
+
+def _brute_force_mdp(states, transitions, target, avoid):
+    """Exact Pmax/Pmin over all memoryless deterministic schedulers (optimal for reachability), independently."""
+    import itertools
+
+    idx = {s: i for i, s in enumerate(states)}
+    acts = {}
+    for s, a, t, q in transitions:
+        acts.setdefault(s, {}).setdefault(a, []).append((t, q))
+    choices = [sorted(acts.get(s, {"_": []})) if s not in target and s not in avoid else ["_"] for s in states]
+    n = len(states)
+    tg = np.array([s in target for s in states])
+    best_max, best_min = np.zeros(n), np.ones(n)
+    for pick in itertools.product(*choices):
+        P = np.eye(n)
+        for i, s in enumerate(states):
+            if pick[i] != "_" and acts.get(s, {}).get(pick[i]):
+                P[i] = 0
+                for t, q in acts[s][pick[i]]:
+                    P[i, idx[t]] += q
+        reach = tg.copy()  # states that reach the target with positive probability
+        for _ in range(n):
+            reach = reach | ((P[:, reach] > 0).any(axis=1))
+        x = tg.astype(float)
+        m = np.where(reach & ~tg)[0]
+        if m.size:
+            x[m] = np.linalg.solve(np.eye(m.size) - P[np.ix_(m, m)], P[np.ix_(m, np.where(tg)[0])].sum(axis=1))
+        best_max, best_min = np.maximum(best_max, x), np.minimum(best_min, x)
+    return best_max, best_min
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_mdp_reachability_matches_brute_force(run, seed):
+    rng = np.random.default_rng(seed)
+    states = [f"s{i}" for i in range(6)]
+    transitions = []
+    for s in states[:5]:
+        for a in ("a", "b", "c")[: rng.integers(1, 4)]:
+            succ = rng.choice(6, size=rng.integers(1, 4), replace=False)
+            w = rng.dirichlet(np.ones(len(succ)))
+            transitions += [(s, a, states[t], float(q)) for t, q in zip(succ, w, strict=True)]
+    target, avoid = ["s5"], (["s4"] if seed % 2 else [])
+    bmax, bmin = _brute_force_mdp(states, transitions, set(target), set(avoid))
+    for obj, ref in (("max", bmax), ("min", bmin)):
+        o = run("formal_verification", "mdp_reachability", states=states, transitions=transitions, initial="s0",
+                target=target, avoid=avoid, objective=obj).outputs
+        got = np.array([o["values"][s] for s in states])
+        assert np.max(np.abs(got - ref)) < 1e-7, (obj, got, ref)
+        assert o["scheduler_value_gap"] < 1e-7
+
+
+def test_mdp_end_component_and_threshold(run):
+    T = [("s0", "safe", "goal", 0.5), ("s0", "safe", "fail", 0.5), ("s0", "risky", "goal", 0.2), ("s0", "risky", "s0", 0.8),
+         ("s0", "wait", "s1", 1.0), ("s1", "stay", "s1", 1.0), ("s1", "go", "goal", 1.0)]
+    common = dict(states=["s0", "s1", "goal", "fail"], transitions=T, initial="s0", target=["goal"])
+    mx = run("formal_verification", "mdp_reachability", objective="max", threshold=0.99, **common).outputs
+    assert mx["probability"] == pytest.approx(1.0) and mx["verdict"] == "proved"
+    mn = run("formal_verification", "mdp_reachability", objective="min", **common).outputs
+    assert mn["probability"] == pytest.approx(0.0) and mn["scheduler"]["s1"] == "stay"  # the end component avoids the goal
+    bad = run("formal_verification", "mdp_reachability", expect_success=False,
+              **{**common, "transitions": [*T, ("s1", "go", "fail", 0.5)]})
+    assert "sum to 1" in bad.errors[0]
+
+
+def test_smt_cvc5_cross_check(run):
+    pytest.importorskip("cvc5")
+    sat = run("formal_verification", "smt_solve", variables={"x": "int", "y": "real", "b": "bool"},
+              constraints=["x + y == 10.5", "x > 3", "b == (x > 5)", "y >= 0.25"], cross_check=True).outputs
+    assert sat["cross_check"]["result"] == "sat" and sat["cross_check"]["agrees_with_z3"]
+    assert sat["cross_check"]["model_checked"] is True  # cvc5's own model satisfies the constraints
+    pr = run("formal_verification", "prove", variables={"x": "real"}, property="x*x > 0", cross_check=True).outputs
+    assert pr["verdict"] == "refuted" and pr["cross_check"]["agrees_with_z3"]
+    ok = run("formal_verification", "prove", variables={"x": "int"}, assumptions=["x > 2"], property="x*x > 4",
+             cross_check=True).outputs
+    assert ok["verdict"] == "proved" and ok["cross_check"]["result"] == "unsat"

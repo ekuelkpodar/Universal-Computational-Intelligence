@@ -4,7 +4,7 @@
 Establishes properties of models, constraints and state machines with machine-checked evidence:
 satisfiability and optimisation, theorem proving over integer/real/Boolean arithmetic, bounded and
 inductive model checking of transition systems, CTL model checking of finite Kripke structures,
-probabilistic reachability in Markov chains, SAT with cardinality constraints, consistency of linear
+probabilistic reachability in Markov chains and Markov decision processes, SAT with cardinality constraints, consistency of linear
 constraint sets and property-based testing. Every output states a `verdict` (`proved`, `refuted`,
 `unknown`) and an `evidence_type` (`formal_proof`, `bounded_check`, `empirical_test`, `numerical`) so a
 bounded or sampled result is never reported as a proof.
@@ -21,6 +21,12 @@ bounded or sampled result is never reported as a proof.
   `AX`, `AF`, `AG`, `AU`, `EF`.
 - **DTMC reachability**: prob-0 precomputation by graph search, then the linear system
   `(I − P_{??}) x = b` (scipy sparse solve) or bounded iteration `x_{k+1} = P x_k`.
+- **MDP reachability**: graph precomputation (Prob0E/Prob1E for Pmax, Prob0A for Pmin; Baier & Katoen,
+  *Principles of Model Checking*, 2008, §10.6) and then the linear program over the remaining states
+  (scipy HiGHS). An optimal memoryless scheduler is extracted (for Pmax, actions that make progress toward
+  the target, so end components cannot trap it) and verified by solving the induced DTMC.
+- **Solver cross-check**: the z3 assertions are exported as SMT-LIB 2 and re-decided by cvc5; a model
+  from cvc5 is substituted back and checked; on disagreement the verdict becomes `unknown`.
 - **SAT**: CDCL solvers (CaDiCaL, Glucose, MiniSat, Lingeling, MapleSAT) via python-sat; cardinality
   constraints encoded with sequential counters; model enumeration with blocking clauses.
 - **Linear consistency**: exact rational LRA/LIA (z3), deletion-based minimal infeasible subset,
@@ -38,13 +44,14 @@ bounded or sampled result is never reported as a proof.
 | `fsm_reachability` | breadth-first search | implemented |
 | `ctl_check` | fixpoint labelling (EX, EU, EG) | implemented |
 | `dtmc_reachability` | numpy/scipy (graph precomputation + linear solve; matrix powers) | implemented |
+| `mdp_reachability` | graph precomputation + scipy linprog (HiGHS); scheduler verified on the induced DTMC | implemented |
 | `sat_solve` | python-sat | implemented (requires pysat) |
 | `property_test` | seeded random sampling + boundary values + greedy shrinking | implemented |
 | `linear_consistency` | z3 exact rational arithmetic + scipy linprog cross-check | implemented (requires z3) |
 
 ## Package integrations
-z3-solver, python-sat, numpy/scipy. Planned/optional: stormpy (probabilistic model checking), cvc5 /
-pysmt, CrossHair (symbolic execution of Python), nuXmv/Spot for full LTL.
+z3-solver, python-sat, numpy/scipy; optional cvc5 for `cross_check: true` on `smt_solve` and `prove`
+(installed with the `reasoning` extra). Planned: stormpy (PCTL with rewards, large models), pysmt, CrossHair (symbolic execution of Python), nuXmv/Spot for full LTL.
 
 ## Inputs
 Formulas are given as text in a small, hand-parsed language (`x + 2*y <= 4 and (b or not c)`,
@@ -70,7 +77,7 @@ transition relation. CTL: O(|φ| · (|S| + |T|)). DTMC: sparse linear solve. Pro
 O(samples × evaluation).
 
 ## Known limitations
-No liveness LTL, no IC3/PDR, no bit-vectors or arrays, no parametric/continuous-time Markov models,
+No liveness LTL, no IC3/PDR, no bit-vectors or arrays, no parametric/continuous-time Markov models, no MDP rewards or bounded-step MDP queries,
 no theorem-prover proof objects (z3's verdict is trusted).
 
 ## Example use cases
@@ -88,9 +95,10 @@ no theorem-prover proof objects (z3's verdict is trusted).
 ## Validation benchmark
 Known-satisfiable/unsatisfiable SMT instances, a counter whose invariant is proven by k-induction and
 violated by BMC when the bound is exceeded, CTL formulas on textbook Kripke structures, gambler's-ruin
-DTMC reachability against the closed form, pigeonhole SAT unsatisfiability, and shrinking of a known
+DTMC reachability against the closed form, MDP Pmax/Pmin against exhaustive enumeration of all
+memoryless deterministic schedulers on random MDPs, cvc5/z3 agreement, pigeonhole SAT unsatisfiability, and shrinking of a known
 property counterexample to the boundary value.
 
 ## Implementation status
-**Partial.** 11 algorithms implemented and tested (11 tests). Planned: stormpy adapter, cvc5/pysmt,
+**Partial.** 12 algorithms implemented and tested; cvc5 cross-check available. Planned: stormpy adapter, pysmt,
 CrossHair, bit-vector theories, full LTL (liveness via Büchi automata), IC3/PDR.

@@ -26,9 +26,9 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 413 (412 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
-| Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 394 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Algorithms registered | 414 (413 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Engine benchmark suites | 40/40 pass, 348 reference tests, 0 failures, 184 s total | `docs/BENCHMARK_REPORT.md` |
+| Full test suite | 424 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -76,7 +76,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 35 | sensitivity_analysis | implemented | 4 | |
 | 36 | inverse_problems | implemented | 8 | Dense linear algebra (≤ 3000 unknowns). Local identifiability only. |
 | 37 | data_assimilation | implemented | 9 | Dense covariances, no localisation. Strong-constraint 4D-Var. |
-| 38 | formal_verification | partial | 11 | No stormpy/cvc5 adapters, IC3/PDR or full LTL liveness. |
+| 38 | formal_verification | partial | 12 | No stormpy adapter (MDP reachability is unbounded max/min only, no rewards), IC3/PDR or full LTL liveness. cvc5 cross-check is optional. |
 | 39 | scientific_discovery | partial | 12 (11 available) | PySR adapter optional (needs Julia). |
 | 40 | autonomous_research | partial | 3 | POM/ABC, candidate ranking and planning only. The multi-agent loop lives in `ucip.discovery.research`. |
 
@@ -152,10 +152,12 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    parser conditionals/MIN/MAX/lookups (8), output size policy with `.npy` artifacts (9), and `GraphInput`
    edges that mix `[u, v]` and `[u, v, w]` (the web graph editor already sent these and was rejected) plus
    `node_attributes`/`edge_attributes`.
-5. **Partial engines, by value.** System dynamics (pysd import, loop dominance), numerical (FEM beyond rectangles
-   adapter), knowledge graph (Neo4j adapter), formal verification (cvc5/stormpy), digital twin (read-only
-   OPC UA/MQTT adapters behind the `external_connection` approval, never write paths), control (H∞),
-   topological (gudhi).
+5. **Partial engines, by value.** In progress. Done 2026-12-16: system dynamics loop dominance (loops-that-matter
+   scores) and a Vensim `.mdl` importer (pysd was dropped: it executes generated Python), control H∞ synthesis
+   (DGKF), numerical P1/P2 finite elements (scikit-fem), formal verification cvc5 cross-check and MDP max/min
+   reachability. Remaining: knowledge graph (Neo4j adapter), digital twin (read-only OPC UA/MQTT adapters behind
+   the `external_connection` approval, never write paths), topological (alpha/witness complexes: gudhi wheels
+   bundle GPL-licensed CGAL code, so adding it is a licensing decision for the organization, not taken here).
 6. **External validation.** For each engine, add at least one comparison against a published reference
    dataset with citation (14), recorded in `docs/SCIENTIFIC_VALIDATION.md`. Never use fabricated values.
 7. **Discovery scope.** Weak-form SINDy for noisy data, delay embeddings, PDE-FIND (15).
