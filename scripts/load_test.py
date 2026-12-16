@@ -65,7 +65,8 @@ def _summary(lat: list[float]) -> dict:
 
 
 class Server:
-    def __init__(self, home: Path, key: str, database_url: str | None, isolation: str, code_root: Path = ROOT) -> None:
+    def __init__(self, home: Path, key: str, database_url: str | None, isolation: str, code_root: Path = ROOT,
+                 shared_queue: bool = False) -> None:
         self.port = _free_port()
         self.base = f"http://127.0.0.1:{self.port}"
         env = {**os.environ, "UCIP_HOME": str(home), "UCIP_API_KEYS": f"{key}:admin:loadtest",
@@ -74,7 +75,8 @@ class Server:
         env["PYTHONPATH"] = str(code_root / "packages" / "ucip" / "src")
         if database_url:
             env["UCIP_DATABASE_URL"] = database_url
-        self.log = open(home / "server.log", "w")  # noqa: SIM115 - closed in stop()
+        env["UCIP_SHARED_QUEUE"] = "1" if shared_queue else "0"
+        self.log = open(home / f"server-{self.port}.log", "w")  # noqa: SIM115 - closed in stop()
         self.proc = subprocess.Popen(  # nosec B603 - fixed argv, no shell
             [sys.executable, "-m", "ucip.cli", "serve", "--host", "127.0.0.1", "--port", str(self.port),
              "--isolation", isolation], env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -100,7 +102,7 @@ class Server:
         self.log.close()
 
 
-def read_phase(base: str, headers: dict, clients: int, duration: float, stop: threading.Event | None = None) -> dict:
+def read_phase(bases: list[str], headers: dict, clients: int, duration: float, stop: threading.Event | None = None) -> dict:
     lat: list[float] = []
     by_path: dict[str, list[float]] = {p: [] for p in READ_PATHS}
     codes: Counter = Counter()
@@ -108,7 +110,7 @@ def read_phase(base: str, headers: dict, clients: int, duration: float, stop: th
     end = time.perf_counter() + duration
 
     def worker(i: int) -> None:
-        with httpx.Client(base_url=base, headers=headers, timeout=30) as c:
+        with httpx.Client(base_url=bases[i % len(bases)], headers=headers, timeout=30) as c:
             j = i
             while time.perf_counter() < end and not (stop and stop.is_set()):
                 path = READ_PATHS[j % len(READ_PATHS)]
@@ -135,7 +137,9 @@ def read_phase(base: str, headers: dict, clients: int, duration: float, stop: th
             "latency": _summary(lat), "by_path": {p: _summary(v) for p, v in by_path.items()}}
 
 
-def job_phase(base: str, headers: dict, clients: int, n_jobs: int, offset: int = 0) -> dict:
+def job_phase(bases: list[str], headers: dict, clients: int, n_jobs: int, offset: int = 0,
+              pids: list[int] | None = None) -> dict:
+    """Job ``i`` is submitted to server ``i % len(bases)``; with ``pids``, records which server ran each job."""
     submit_lat: list[float] = []
     e2e: list[float] = []
     statuses: Counter = Counter()
@@ -143,14 +147,23 @@ def job_phase(base: str, headers: dict, clients: int, n_jobs: int, offset: int =
     lock = threading.Lock()
     counter = iter(range(offset, offset + n_jobs))
     counter_lock = threading.Lock()
+    placement: Counter = Counter()  # (server the job was submitted to, server that ran it)
+
+    def ran_on(job: dict) -> str:
+        parts = (job.get("supervisor") or "").split(":")  # host:pid:nonce
+        pid = parts[1] if len(parts) == 3 else ""
+        return str(pids.index(int(pid))) if pids and pid.isdigit() and int(pid) in pids else "other"
 
     def worker() -> None:
-        with httpx.Client(base_url=base, headers=headers, timeout=60) as c:
+        clients_by_server = [httpx.Client(base_url=b, headers=headers, timeout=60) for b in bases]
+        try:
             while True:
                 with counter_lock:
                     i = next(counter, None)
                 if i is None:
                     return
+                k = (i - offset) % len(bases)
+                c = clients_by_server[k]
                 body = {"algorithm_id": "quad", "use_cache": False,
                         "inputs": {"expression": "sin(x)^2 + x", "lower": 0, "upper": 1 + i / 1000}}
                 t0 = time.perf_counter()
@@ -166,7 +179,7 @@ def job_phase(base: str, headers: dict, clients: int, n_jobs: int, offset: int =
                         errors[f"submit_{r.status_code}"] += 1
                     continue
                 job_id = r.json()["id"]
-                status = "timeout"
+                status, j = "timeout", {}
                 while time.perf_counter() - t0 < 120:
                     j = c.get(f"/api/v1/jobs/{job_id}").json()
                     if j["status"] not in ("queued", "running"):
@@ -178,6 +191,11 @@ def job_phase(base: str, headers: dict, clients: int, n_jobs: int, offset: int =
                     submit_lat.append(t1 - t0)
                     e2e.append(t2 - t0)
                     statuses[status] += 1
+                    if pids:
+                        placement[f"submitted to {k}, ran on {ran_on(j)}"] += 1
+        finally:
+            for cl in clients_by_server:
+                cl.close()
 
     t0 = time.perf_counter()
     threads = [threading.Thread(target=worker) for _ in range(clients)]
@@ -189,12 +207,12 @@ def job_phase(base: str, headers: dict, clients: int, n_jobs: int, offset: int =
     done = sum(statuses.values())
     return {"clients": clients, "jobs": n_jobs, "duration_s": wall, "completed_jobs_per_s": done / wall,
             "statuses": dict(statuses), "errors": dict(errors), "submit_latency": _summary(submit_lat),
-            "end_to_end_latency": _summary(e2e)}
+            "end_to_end_latency": _summary(e2e), "placement": dict(sorted(placement.items()))}
 
 
-def scrape(base: str, headers: dict) -> dict:
-    """A few server-side figures from the Prometheus endpoint (sums and counts only)."""
-    text = httpx.get(base + "/api/v1/metrics", headers=headers, timeout=10).text
+def scrape(bases: list[str], headers: dict) -> dict:
+    """A few server-side figures from the Prometheus endpoints (sums and counts, added over servers)."""
+    text = "\n".join(httpx.get(b + "/api/v1/metrics", headers=headers, timeout=10).text for b in bases)
     out: dict[str, float] = {}
     for line in text.splitlines():
         if line.startswith(("ucip_job_queue_wait_seconds_sum", "ucip_job_queue_wait_seconds_count",
@@ -213,22 +231,26 @@ def run(args: argparse.Namespace) -> dict:
     home = Path(tempfile.mkdtemp(prefix="ucip-load-"))
     key = secrets.token_hex(16)
     headers = {"X-API-Key": key}
-    server = Server(home, key, args.database_url, args.isolation, args.code_root)
+    if args.servers > 1 and not args.database_url:
+        raise SystemExit("--servers > 1 needs --database-url (servers share one PostgreSQL store)")
+    servers: list[Server] = []
     try:
-        base = server.base
-        settings = httpx.get(base + "/api/v1/admin/settings", headers=headers, timeout=10).json()
-        # warm-up: start the worker pool and import the engine once
-        job_phase(base, headers, 2, 4, offset=10_000_000)
-        reads = read_phase(base, headers, args.clients, args.duration)
-        jobs = job_phase(base, headers, args.clients, args.jobs)
-        server_side = scrape(base, headers)
+        for _ in range(args.servers):
+            servers.append(Server(home, key, args.database_url, args.isolation, args.code_root, args.shared_queue))
+        bases, pids = [s.base for s in servers], [s.proc.pid for s in servers]
+        settings = httpx.get(bases[0] + "/api/v1/admin/settings", headers=headers, timeout=10).json()
+        # warm-up: start the worker pools and import the engine once per server
+        job_phase(bases, headers, 2, 2 * len(bases), offset=10_000_000)
+        reads = read_phase(bases, headers, args.clients, args.duration)
+        jobs = job_phase(bases, headers, args.clients, args.jobs, pids=pids)
+        server_side = scrape(bases, headers)
 
         # mixed: keep the workers busy with a backlog while measuring reads
         stop = threading.Event()
-        backlog = threading.Thread(target=lambda: job_phase(base, headers, args.clients, args.jobs, offset=20_000_000))
+        backlog = threading.Thread(target=lambda: job_phase(bases, headers, args.clients, args.jobs, offset=20_000_000))
         backlog.start()
         time.sleep(1.0)
-        mixed = read_phase(base, headers, args.clients, args.duration, stop)
+        mixed = read_phase(bases, headers, args.clients, args.duration, stop)
         backlog.join()
         stop.set()
         return {
@@ -237,6 +259,7 @@ def run(args: argparse.Namespace) -> dict:
                                      text=True, check=False).stdout.strip(),
             "machine": {"cpus": os.cpu_count(), "python": platform.python_version(), "platform": platform.platform()},
             "server": {"isolation": settings.get("isolation"), "job_workers": settings.get("max_workers"),
+                       "servers": len(servers), "shared_queue": args.shared_queue,
                        "metadata": settings.get("storage", {}).get("metadata"),
                        "artifacts": settings.get("storage", {}).get("artifacts", {}).get("backend")},
             "label": args.label,
@@ -244,7 +267,8 @@ def run(args: argparse.Namespace) -> dict:
             "reads": reads, "jobs": jobs, "jobs_server_side": server_side, "reads_during_jobs": mixed,
         }
     finally:
-        server.stop()
+        for s in servers:
+            s.stop()
         if not args.keep:
             shutil.rmtree(home, ignore_errors=True)
 
@@ -278,7 +302,8 @@ def markdown(results: list[dict]) -> str:
         title = r.get("label") or f"{sv['metadata']} metadata, {sv['isolation']} isolation"
         lines += [f"## {title}", "",
                   f"Commit `{r['commit']}`, {r['timestamp']}. {r['machine']['cpus']} CPUs, Python {r['machine']['python']}, "
-                  f"{sv['job_workers']} job workers, artifacts on {sv['artifacts'] or 'local (not reported by this commit)'}. "
+                  f"{sv.get('servers', 1)} server(s) with {sv['job_workers']} job workers each"
+                  f"{', shared job queue' if sv.get('shared_queue') else ''}, artifacts on {sv['artifacts'] or 'local (not reported by this commit)'}. "
                   f"{p['clients']} client threads, {p['duration_s']:.0f} s per read phase, {p['jobs']} jobs.", "",
                   "| Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |", "|---|---|---|---|---|---|",
                   _row("Reads, idle server", r["reads"]["latency"]),
@@ -288,7 +313,8 @@ def markdown(results: list[dict]) -> str:
                   f"* Reads, idle server: {r['reads']['requests_per_s']:.0f} requests/s; status codes "
                   f"{r['reads']['status_codes']}.",
                   f"* Jobs: {r['jobs']['jobs']} `numerical.quad` jobs, {r['jobs']['completed_jobs_per_s']:.1f} completed/s; "
-                  f"final statuses {r['jobs']['statuses']}; client errors {r['jobs']['errors'] or 'none'}.",
+                  f"final statuses {r['jobs']['statuses']}; client errors {r['jobs']['errors'] or 'none'}"
+                  + (f"; where they ran: {r['jobs']['placement']}." if r["jobs"].get("placement") else "."),
                   f"* Server side (from `/api/v1/metrics`, all jobs so far including warm-up): mean queue wait "
                   f"{r['jobs_server_side'].get('mean_queue_wait_s', float('nan')):.3f} s, mean run time "
                   f"{r['jobs_server_side'].get('mean_job_run_s', float('nan')):.3f} s per job.",
@@ -323,6 +349,8 @@ def main() -> None:
     ap.add_argument("--label", help="heading for this run in the report")
     ap.add_argument("--code-root", type=Path, default=ROOT,
                     help="checkout whose packages/ucip/src the server runs (to measure another commit)")
+    ap.add_argument("--servers", type=int, default=1, help="API server processes sharing one store (needs --database-url)")
+    ap.add_argument("--shared-queue", action="store_true", help="run the servers with UCIP_SHARED_QUEUE=1")
     ap.add_argument("--render", action="store_true", help="only rewrite --report from the results in --json")
     args = ap.parse_args()
     if args.render:
