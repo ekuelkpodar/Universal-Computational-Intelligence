@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 SQ1 = {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}
 SQ2_WKT = "POLYGON ((0.5 0.5, 1.5 0.5, 1.5 1.5, 0.5 1.5, 0.5 0.5))"
@@ -22,6 +23,19 @@ def test_wgs84_utm_round_trip(run):
     # central meridian of zone 32 is 9E: point at lon 9 has easting 500000
     c = run("spatial", "coordinate_transform", points=[[9.0, 0.0]], target_crs="EPSG:32632")
     assert abs(c.outputs["points"][0][0] - 500000) < 1e-6 and abs(c.outputs["points"][0][1]) < 1e-6
+
+
+def test_transverse_mercator_far_from_central_meridian_is_flagged(run):
+    """PROJ's tmerc is wrong by mm-m beyond ~60 degrees with a clean round trip (GeographicLib TM test set)."""
+    near = run("spatial", "coordinate_transform", points=[[10.0, 50.0]], target_crs="EPSG:32632")
+    assert near.outputs["max_degrees_from_central_meridian"] == pytest.approx(1.0)
+    assert all(c["passed"] for c in near.validation.checks)
+    far = run("spatial", "coordinate_transform", points=[[70.0, 7.0]], target_crs="EPSG:32632")
+    flagged = {c["name"]: c for c in far.validation.checks}["within_transverse_mercator_accuracy_domain"]
+    assert not flagged["passed"] and flagged["severity"] == "warning" and far.warnings
+    back = run("spatial", "coordinate_transform", points=[[500000.0, 5500000.0]], source_crs="EPSG:32632",
+               target_crs="EPSG:4326")  # projected source: the check uses the source CRS's central meridian
+    assert back.outputs["max_degrees_from_central_meridian"] < 1e-9
 
 
 def test_moran_checkerboard_is_minus_one(run):

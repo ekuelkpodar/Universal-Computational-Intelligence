@@ -55,8 +55,20 @@ def _autocov(x: np.ndarray) -> np.ndarray:
     return np.fft.irfft(f * np.conj(f), axis=-1)[..., :n] / n
 
 
+def _centered(chains: np.ndarray) -> np.ndarray:
+    """A C-contiguous copy shifted by its median.
+
+    ESS and R-hat do not depend on location, but their means do lose digits on draws with many constant leading
+    digits (a location of 1e13 and a spread of 0.03, as in NIST StRD mcmc06): NumPy sums a non-contiguous axis
+    naively, and the rounding then exceeds the spread itself.
+    """
+    x = np.ascontiguousarray(chains, dtype=float)
+    return x - np.median(x)
+
+
 def ess(chains: np.ndarray) -> float:
     """Multi-chain effective sample size (Geyer initial positive sequence, Stan-style). chains: (m, n)."""
+    chains = _centered(chains)
     m, n = chains.shape
     if n < 4:
         return float("nan")
@@ -80,6 +92,7 @@ def ess(chains: np.ndarray) -> float:
 
 def split_rhat(chains: np.ndarray) -> float:
     """Split-R-hat (Gelman et al.): each chain split in halves. chains: (m, n)."""
+    chains = _centered(chains)
     m, n = chains.shape
     h = n // 2
     if h < 2:
@@ -245,7 +258,8 @@ class ProbabilityEngine(Engine):
                "approximate BN inference (variable elimination / loopy BP) for large networks"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("Beta(2,2) prior + 7/10 successes gives Beta(9,5) exactly; MCMC (emcee and Metropolis-Hastings) for a "
-                 "normal mean with known variance and normal prior matches the analytic posterior mean/sd within MC error.")
+                 "normal mean with known variance and normal prior matches the analytic posterior mean/sd within MC error. "
+                 "External: the 6 NIST StRD MCMC datasets (docs/EXTERNAL_VALIDATION.md).")
 
     # ------------------------------------------------------------ distributions
     @algorithm("distribution", inputs=DistInputs, capabilities=["probability_distributions", "random_sampling", "quantiles"],

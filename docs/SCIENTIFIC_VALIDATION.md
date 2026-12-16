@@ -22,12 +22,15 @@ enforced and tested.
 
 `validation/run_external_validation.py` scores engines against published reference data with certified
 values and writes `docs/EXTERNAL_VALIDATION.md`. So far this covers the statistical engine against the 58 NIST
-Statistical Reference Datasets (univariate summaries, one-way ANOVA, linear and nonlinear least squares), and the numerical
+Statistical Reference Datasets (univariate summaries, one-way ANOVA, linear and nonlinear least squares), the probability
+engine's MCMC samplers against the 6 NIST StRD MCMC datasets, and the numerical
 engine's `ode_solve` against six stiff problems of the Test Set for IVP Solvers, and the optimization engine's
-`linear_program` against the optimal values of 41 Netlib LP problems and 55 MIPLIB 2017 instances. The NIST files are stored
+`linear_program` against the optimal values of 41 Netlib LP problems and 55 MIPLIB 2017 instances, and the spatial
+engine's `geodesic_distance` and transverse Mercator `coordinate_transform` against GeographicLib's test sets. The NIST files are stored
 unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. The IVP test set files are
-licensed for research use only, and the Netlib readme and the MIPLIB site state no licence, so none of them is
-committed: `scripts/fetch_ivp_testset.py`, `scripts/fetch_netlib_lp.py` and `scripts/fetch_miplib.py` cache them and check them against committed hashes,
+licensed for research use only, and the Netlib readme, the MIPLIB site and the geodesic test file state no
+licence, so none of them is committed: `scripts/fetch_ivp_testset.py`, `scripts/fetch_netlib_lp.py`,
+`scripts/fetch_miplib.py` and `scripts/fetch_geodtest.py` cache them and check them against committed hashes,
 and their tests skip when the cache is absent. Agreement is the
 log relative error (correct significant digits) against the certified values. `tests/validation/` holds
 floors about one digit below the measured scores. Weak cases are listed in the report, not removed.
@@ -73,6 +76,8 @@ python benchmarks/run_benchmarks.py --output benchmark-report.md
 pytest tests/integration -q                  # cross-engine workflows, domains, discovery, research
 python scripts/fetch_ivp_testset.py          # optional: cache the IVP test set files
 python scripts/fetch_netlib_lp.py            # optional: cache the Netlib LP files
+python scripts/fetch_miplib.py               # optional: cache the MIPLIB 2017 instances
+python scripts/fetch_geodtest.py             # optional: cache GeographicLib's geodesic and TM test sets
 pytest tests/validation -q                   # NIST StRD and IVP test set comparisons
 python validation/run_external_validation.py # regenerates docs/EXTERNAL_VALIDATION.md
 ```

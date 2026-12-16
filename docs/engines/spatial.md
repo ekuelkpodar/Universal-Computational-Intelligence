@@ -86,6 +86,10 @@ Each algorithm adds its own specific assumptions to the result.
 - Raster analysis works on in-memory 2-D arrays with an affine geotransform; no file I/O (rasterio optional).
 - Kriging is ordinary kriging with an isotropic variogram fitted by weighted least squares.
 - Road-network routing (osmnx) and H3 indexing are not available.
+- Transverse Mercator (UTM and similar) through PROJ is accurate to nanometres within 45 degrees of the central
+  meridian and to 1.1e-5 m within 60, but is wrong by millimetres to metres further out while the round trip still
+  agrees (GeographicLib's TM test set, `docs/EXTERNAL_VALIDATION.md`). `coordinate_transform` warns
+  (`within_transverse_mercator_accuracy_domain`) when points lie more than 60 degrees from the central meridian.
 
 ## Example use cases
 
@@ -111,7 +115,7 @@ Example request:
 
 ## Validation benchmark
 
-Unit squares offset by 0.5 intersect with area 0.25; WGS84 -> UTM -> WGS84 round trip < 1e-6 deg; Moran's I of a checkerboard with rook weights = -1; haversine vs Vincenty (pyproj Geod) within 0.5%.
+Unit squares offset by 0.5 intersect with area 0.25; WGS84 -> UTM -> WGS84 round trip < 1e-6 deg; Moran's I of a checkerboard with rook weights = -1; haversine vs the ellipsoidal geodesic (pyproj Geod, Karney's algorithm) within 0.5%. External: GeographicLib's geodesic and transverse Mercator test sets (docs/EXTERNAL_VALIDATION.md).
 
 `tests/engines/test_spatial.py` (10 tests): unit-square intersection area 0.25; UTM round trip < 1e-6 degrees; checkerboard Moran's I = -1 with rook weights; smooth field strongly positive; kriging exact at data points and recovering a linear field; Gi* hot spot; DBSCAN clusters; geodesic distances; diffusion mass conservation; Knox test.
 

@@ -292,6 +292,36 @@
       "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs09.dat",
       "sha256": "f4688c5a0d5690fc86fa27e0c5a265eef0b24641e74af27aa72d9615084dd13f",
       "bytes": 595702
+    },
+    "mcmc/mcmc01.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc01.dat",
+      "sha256": "2cf63bdf2f4ae28c54e30d05d23bcdbc173e45b80ed11fabadb6f70c8681e43d",
+      "bytes": 1789
+    },
+    "mcmc/mcmc02.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc02.dat",
+      "sha256": "9b56e8e283e2ce257d78dcddd173c168ee214f427759d5e47eb5b7f1d6f8fac2",
+      "bytes": 1811
+    },
+    "mcmc/mcmc03.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc03.dat",
+      "sha256": "e662851860351c5eb0f0098c2e12e6605f032816795c2b5254d5d7ea6bf38f24",
+      "bytes": 1833
+    },
+    "mcmc/mcmc04.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc04.dat",
+      "sha256": "b7841c2d501798a265150e863f3c729edaf7f859560dc79fe78e1d7e155df5a7",
+      "bytes": 1855
+    },
+    "mcmc/mcmc05.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc05.dat",
+      "sha256": "de32a34a617b07e8bf777dc75469f5e9be543cc4190fc401d7102e4b33b778a6",
+      "bytes": 1877
+    },
+    "mcmc/mcmc06.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc06.dat",
+      "sha256": "e6b7bf75c3c6f75a69747c22adb02151ab393eefbe2bf16893b9e7fa696fb49d",
+      "bytes": 1899
     }
   }
 }

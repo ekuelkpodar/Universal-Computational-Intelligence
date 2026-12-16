@@ -80,6 +80,13 @@ emcee and Metropolis–Hastings reproduce the analytic posterior mean (±0.03) a
 split-R̂ < 1.05; MC/QMC integrals of `x² + y²` on the unit square equal 2/3; IS recovers √(2π); the
 sprinkler network gives P(rain | wet) = 0.3577 (`tests/engines/test_probability.py`).
 
+**External:** both samplers are scored against the six NIST StRD MCMC datasets (normal model, prior 1/σ,
+9 to 14 constant leading digits), whose posterior means, SDs and 2.5/50/97.5% quantiles are certified. With
+default proposals every certified value is recovered within about 0.1 posterior SD (`docs/EXTERNAL_VALIDATION.md`).
+The comparison found that ESS and split-R̂ were wrong for draws with many constant leading digits (summation
+rounding in the chain means); the diagnostics now centre the draws first. emcee's starting ball is relative
+(1e-3 × |initial|), so on such data centre the data or check the trace.
+
 ## Implementation status
 Implemented: all algorithms above. Planned: PyMC (HMC/NUTS) and NumPyro adapters, variational inference,
 BN structure learning, approximate inference for large networks.

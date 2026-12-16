@@ -1,6 +1,6 @@
 """Run the external validation suites and write docs/EXTERNAL_VALIDATION.md.
 
-Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP and MIPLIB); nothing is
+Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP, MIPLIB and GeographicLib test data); nothing is
 copied from elsewhere.
 
     python validation/run_external_validation.py [--output docs/EXTERNAL_VALIDATION.md] [--mip-time-limit 60]
@@ -17,10 +17,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import geodtest as GEO  # noqa: E402
 import ivp_testset as IVP  # noqa: E402
 import miplib as MIP  # noqa: E402
 import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
+from ucip.engines.spatial import TM_ACCURATE_DEG as SPATIAL_TM_DEG  # noqa: E402
 
 
 def _f(v: float | None) -> str:
@@ -177,6 +179,163 @@ def _mip_section(reg, time_limit: float) -> list[str]:
     ]
 
 
+def _mcmc_section(reg) -> list[str]:
+    import numpy as np
+
+    rows = [N.run_mcmc(reg, N.parse(p), a) for a in sorted(N.MCMC_SETTINGS) for p in N.datasets("mcmc")]
+    ok = [r for r in rows if r["status"] == "ok"]
+
+    def cell(r, p):
+        e = r[p]["error_sd"]
+        return (f"{e['mean']:+.3f} | {e['std']:+.3f} | {e['q025']:+.3f} | {e['q50']:+.3f} | {e['q975']:+.3f} | "
+                f"{r[p]['z_mean']:+.2f} | {r[p]['ess']:.0f} | {r[p]['split_rhat']:.3f}")
+
+    table = [f"| {r['name']} | {r['constant_digits']} | {r['algorithm']} | {p} | {cell(r, p)} |"
+             if r["status"] == "ok" else f"| {r['name']} | {r['constant_digits']} | {r['algorithm']} | | failed |"
+             for r in rows for p in ("mu", "sigma")]
+    worst = max(r["max_abs_error_sd"] for r in ok)
+    zmax = max(abs(r[p]["z_mean"]) for r in ok for p in ("mu", "sigma"))
+    mu06 = float(N.parse(N.ROOT / "mcmc" / "mcmc06.dat")["certified"]["mu"]["mean"])
+    sd_mu = float(N.parse(N.ROOT / "mcmc" / "mcmc06.dat")["certified"]["mu"]["std"])
+    grid = float(np.spacing(mu06)) / sd_mu
+    settings = "; ".join(f"`{a}`: " + ", ".join(f"{k} = {v}" for k, v in s.items()) for a, s in N.MCMC_SETTINGS.items())
+    return [
+        "## Markov chain Monte Carlo (`probability.metropolis_hastings`, `probability.mcmc_emcee`)",
+        "",
+        "The six NIST StRD MCMC datasets (same files and manifest as above) give 11 observations of "
+        "y_i = mu + e_i, e_i ~ N(0, sigma^2), with prior proportional to 1/sigma, and certify the posterior mean, "
+        "standard deviation and 2.5/50/97.5% quantiles of mu and sigma. The datasets differ only in the number of "
+        "constant leading digits (9 to 14). Each sampler gets that log-density in the engine's expression language, "
+        "starts at the sample mean and standard deviation, and uses the engine's default proposals, seed 1: "
+        f"{settings}.",
+        "",
+        "LRE would mostly count the constant leading digits here, so the columns give each error in units of the "
+        "certified posterior standard deviation of that parameter. `z` is the error of the posterior mean divided by "
+        "its Monte Carlo standard error (certified SD / sqrt(ESS)): sampling noise alone keeps it within about +-3.",
+        "",
+        "| dataset | constant digits | sampler | parameter | mean | SD | 2.5% | 50% | 97.5% | z | ESS | split R-hat |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        *table,
+        "",
+        "Findings, from the rows above:",
+        "",
+        f"- Every certified value is recovered within {worst:.2f} posterior standard deviations, and every |z| is at "
+        f"most {zmax:.1f}, on all six datasets with both samplers.",
+        f"- On mcmc06 the float64 spacing at mu = {mu06:.1f} is {grid:.3f} posterior SDs, so mu can only take "
+        "values on that grid; quantile errors of that size are a representation limit, not sampler error.",
+        "- This comparison found a bug: in the first run (3000 steps), the ESS reported by `mcmc_emcee` for mu was "
+        "204 on mcmc05 and 33 on mcmc06 although the draws were fine. The diagnostics took chain "
+        "means of draws like 10000000000000.2 along a non-contiguous axis, where NumPy's summation rounding was "
+        "larger than the posterior spread. They now centre the draws first; "
+        "`test_ess_and_rhat_do_not_depend_on_location` keeps it fixed.",
+        "- `mcmc_emcee` starts its walkers in a ball of relative size 1e-3 around the initial point, which for "
+        "mu near 1e13 is far wider than the posterior; the burn-in contracts it here, but on stiff problems a "
+        "user should centre the data or check the trace.",
+        "",
+    ]
+
+
+def _geod_section(reg) -> list[str]:
+    import numpy as np
+
+    head = ["## Geodesics and transverse Mercator on the WGS84 ellipsoid (`spatial`)", ""]
+    bad = GEO.missing_or_changed()
+    if bad:
+        return [*head, "Not run: the GeographicLib test file is not cached or differs from the manifest. Run "
+                "`python scripts/fetch_geodtest.py` first.", ""]
+    r = GEO.run(reg)
+    if r["status"] != "ok":
+        return [*head, f"Run failed: {r['error']}", ""]
+    w, wa = r["s12_worst"], r["azimuth_worst"]
+    return [
+        *head,
+        "Reference: GeographicLib's short geodesic test set, `GeodTest-short.dat.gz` (C. F. F. Karney, *Test set for "
+        f"geodesics*, 2010, DOI 10.5281/zenodo.32156): {r['n']} WGS84 geodesics, 1/50 of the full set (which the "
+        "manual describes as random, nearly antipodal, short, near-pole, nearly meridional and nearly equatorial "
+        "cases). Each line was "
+        "computed by a direct geodesic calculation in 100-digit arithmetic; the manual gives end-point accuracy of "
+        "about 1e-18 degrees. The file states no licence, so it is not committed: `scripts/fetch_geodtest.py` "
+        "caches it and the run checks the hash in `validation/reference_data/geodtest/MANIFEST.json`.",
+        "",
+        "The engine solves the inverse problem (both end points given, as float64). Azimuth errors are expressed as "
+        "the sideways displacement they cause at the far end, error (radians) x |m12| (the reduced length in the "
+        "file), because for nearly antipodal geodesics the end points barely determine the azimuth.",
+        "",
+        "| quantity | max | 99th percentile | median |",
+        "|---|---|---|---|",
+        f"| distance error (m) | {r['s12_max_err_m']:.1e} | {r['s12_p99_err_m']:.1e} | {r['s12_median_err_m']:.1e} |",
+        f"| azimuth error as displacement (m) | {r['azimuth_max_displacement_m']:.1e} | "
+        f"{r['azimuth_p99_displacement_m']:.1e} | |",
+        f"| haversine (sphere, R = 6371.0088 km) relative error | {r['haversine_max_rel_err']:.2%} | | "
+        f"{r['haversine_median_rel_err']:.2%} |",
+        "",
+        "Findings:",
+        "",
+        f"- Ellipsoidal distances agree to {r['s12_max_err_m'] * 1e9:.1f} nm at worst (lat1 = {w['lat1']:.4f}, "
+        f"s12 = {w['s12']:.0f} m), which is {r['s12_max_err_m'] / float(np.spacing(w['s12'])):.0f} unit(s) in the last "
+        "place of a float64 distance of that length (the engine returns kilometres, so the value is divided by 1000 "
+        "and multiplied back here, which can cost an ulp or two).",
+        f"- The largest azimuth error is {wa['err_deg']:.1e} degrees, on a nearly antipodal geodesic "
+        f"(arc {wa['a12']:.10f} degrees, m12 = {wa['m12']:.1e} m); as a displacement every azimuth is within "
+        f"{r['azimuth_max_displacement_m'] * 1e9:.1f} nm.",
+        f"- The spherical haversine distance the engine also returns is off by up to {r['haversine_max_rel_err']:.2%} "
+        f"(median {r['haversine_median_rel_err']:.2%}). Its documentation said about 0.5%; it now states the "
+        "measured maximum. The engine's own warning threshold (0.6%) holds on every geodesic here.",
+        "",
+        *_tm_lines(reg),
+    ]
+
+
+def _tm_lines(reg) -> list[str]:
+    import pyproj
+
+    rows = GEO.run_tm(reg)
+
+    def row(r):
+        lo, hi = r["band"]
+        if r["status"] != "ok":
+            return f"| {lo}-{hi} | {r['n']} | rejected: {r['error']} | | | | | |"
+        return (f"| {lo}-{hi} | {r['n']} | {r['max_err_m']:.1e} | {r['p99_err_m']:.1e} | {r['median_err_m']:.1e} | "
+                f"{r['n_over_1mm']} | {'yes' if r['round_trip_passed'] else 'no'} | "
+                f"{'yes' if r['domain_warning'] else 'no'} |")
+
+    ok = [r for r in rows if r["status"] == "ok"]
+    clean = [r for r in ok if r["round_trip_passed"] and not r["domain_warning"]]
+    silent = [r for r in ok if r["round_trip_passed"] and not r["domain_warning"] and r["n_over_1mm"]]
+    within = max((r["band"][1] for r in clean), default=0)
+    worst_clean = max((r["max_err_m"] for r in clean), default=float("nan"))
+    return [
+        "### Transverse Mercator (`spatial.coordinate_transform`)",
+        "",
+        "Reference: GeographicLib's transverse Mercator test set, `TMcoords.dat.gz` (C. F. F. Karney, *Test data for "
+        "the transverse Mercator projection*, 2009, DOI 10.5281/zenodo.32470; same cache and manifest), computed "
+        "with Lee's series in 80-digit arithmetic, eastings and northings accurate to 0.1 pm. Its first "
+        f"{GEO.TM_RANDOM} points are random in latitude 0-90 and longitude 0-90 degrees. They are projected with the "
+        f"test set's own CRS (`{GEO.TM_CRS}`, i.e. WGS84, scale 0.9996, central meridian 0), one request per band of "
+        "longitude, so the longitude is the distance from the central meridian. Projection by pyproj "
+        f"{pyproj.__version__} with PROJ {pyproj.proj_version_str}.",
+        "",
+        "| degrees from central meridian | points | max error (m) | 99th percentile (m) | median (m) | points off by "
+        "> 1 mm | round-trip check passed | domain warning |",
+        "|---|---|---|---|---|---|---|---|",
+        *[row(r) for r in rows],
+        "",
+        "Findings:",
+        "",
+        f"- Within {within} degrees of the central meridian every point is within {worst_clean:.1e} m and no check "
+        "fires; UTM zones use a few degrees of this range.",
+        "- Further out, PROJ's transverse Mercator loses accuracy while its forward and inverse stay consistent, so "
+        "the engine's round-trip check passes on points that are off by millimetres. The engine now also warns "
+        f"when points lie more than {SPATIAL_TM_DEG:g} degrees from a transverse Mercator central meridian "
+        "(`within_transverse_mercator_accuracy_domain`), the threshold taken from this table. "
+        + ("No band has points off by more than 1 mm without a warning or a failed check." if not silent else
+           "Bands with points off by more than 1 mm that pass silently: "
+           + ", ".join(f"{r['band'][0]}-{r['band'][1]}" for r in silent) + "."),
+        "- Near 90 degrees PROJ returns non-finite values and the engine rejects the request.",
+        "",
+    ]
+
+
 def _ivp_section(reg) -> list[str]:
     head = ["## Stiff initial-value problems (`numerical.ode_solve`)", ""]
     bad = IVP.missing_or_changed()
@@ -269,6 +428,8 @@ def main() -> int:
     ivp_lines = _ivp_section(reg)
     lp_lines = _lp_section(reg)
     mip_lines = _mip_section(reg, args.mip_time_limit)
+    mcmc_lines = _mcmc_section(reg)
+    geod_lines = _geod_section(reg)
 
     lines = [
         "# External validation",
@@ -309,6 +470,7 @@ def main() -> int:
           f"{_f(r.get('lre_min'))} | {_f(b['min'])} | {_f(r['lre']['F']) if 'lre' in r else '—'} | "
           f"{'match' if r.get('df_match') else 'MISMATCH'} |" for r, b in anova],
         "",
+        *mcmc_lines,
         "## Linear least squares (`statistical.regression`, OLS)",
         "",
         "| dataset | difficulty | estimates | standard errors | residual SD | R² |",
@@ -331,6 +493,7 @@ def main() -> int:
         *ivp_lines,
         *lp_lines,
         *mip_lines,
+        *geod_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -341,14 +504,16 @@ def main() -> int:
         f"certified residual sum of squares is {_rss('Lanczos1')}, so its standard errors sit at the limit of double "
         "precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.",
         "- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and "
-        "nonlinear least squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems "
-        "validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path. Other engines are "
+        "nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems "
+        "validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the "
+        "GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator). "
+        "Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",
         "",
     ]
     Path(args.output).write_text("\n".join(lines))
-    print(f"wrote {args.output}: {len(univ)} univariate, {len(anova)} ANOVA, {len(lls)} linear, {len(nls)} nonlinear runs")
+    print(f"wrote {args.output}: {len(univ)} univariate, {len(anova)} ANOVA, 12 MCMC, {len(lls)} linear, {len(nls)} nonlinear runs")
     return 0
 
 

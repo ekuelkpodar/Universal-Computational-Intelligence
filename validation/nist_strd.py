@@ -59,7 +59,7 @@ def _difficulty(text: str) -> str:
     return m.group(1).lower() if m else "unknown"
 
 
-CAP = {"lls": 15.0, "univ": 15.0, "nls": 11.0, "anova": 15.0}
+CAP = {"lls": 15.0, "univ": 15.0, "nls": 11.0, "anova": 15.0, "mcmc": 15.0}
 
 
 def parse(path: Path) -> dict[str, Any]:
@@ -109,6 +109,20 @@ def parse(path: Path) -> dict[str, Any]:
                             "ms_within": w.group(3),
                             "r_squared": re.search(rf"Certified R-Squared\s+({NUM})", text).group(1),
                             "residual_sd": re.search(rf"Standard Deviation\s+({NUM})", text).group(1)}
+        out["constant_digits"] = int(m.group(1)) if (m := re.search(r"(\d+) Constant Leading Digits", text)) else 0
+    elif kind == "mcmc":
+        cert: dict[str, dict[str, str]] = {"mu": {}, "sigma": {}}
+        labels = {"Posterior mean": "mean", "Posterior standard deviation": "std", "2.5% posterior quantile": "q025",
+                  "50.0% posterior quantile": "q50", "97.5% posterior quantile": "q975"}
+        for ln in lines:
+            m = re.fullmatch(rf"\s*(.+?) of (mu|sigma)\s+({NUM})\s*", ln)
+            if m and m.group(1) in labels:
+                cert[m.group(2)][labels[m.group(1)]] = m.group(3)
+        if any(len(v) != 5 for v in cert.values()):
+            raise ValueError(f"{path.name}: expected 5 certified values for mu and for sigma")
+        if "(mu, sigma) ~ 1/sigma" not in text or "epsilon_{i} ~ N(0, sigma^2)" not in text:
+            raise ValueError(f"{path.name}: model or prior differs from the one run_mcmc implements")
+        out["certified"] = cert
         out["constant_digits"] = int(m.group(1)) if (m := re.search(r"(\d+) Constant Leading Digits", text)) else 0
     else:  # univariate
         out["certified"] = {"mean": re.search(rf"ybar:\s+({NUM})", text).group(1),
@@ -242,6 +256,44 @@ def anova_float64_bound(ds: dict[str, Any]) -> dict[str, float]:
     out["residual_sd"] = lre(math.sqrt(float(ms_w)), cert["residual_sd"])
     out["min"] = min(out.values())
     return out
+
+
+MCMC_SETTINGS = {"metropolis_hastings": {"n_steps": 20000, "burn_in": 4000, "n_chains": 4},
+                 "mcmc_emcee": {"n_steps": 5000, "burn_in": 1000, "n_walkers": 32}}
+
+
+def run_mcmc(registry, ds: dict[str, Any], algorithm: str, seed: int = 1) -> dict[str, Any]:
+    """Sample the NIST model with one of the probability engine's samplers and compare with the certified posterior.
+
+    The model and prior are the ones the file states (``parse`` checks the text): y_i ~ N(mu, sigma^2), prior
+    proportional to 1/sigma. The sampler starts at the sample mean and standard deviation, as a user would, with
+    the engine's default proposal settings. Errors are given in units of the certified posterior standard
+    deviation of the same parameter; ``z_mean`` divides the error of the posterior mean by its Monte Carlo
+    standard error (certified SD / sqrt(ESS)), so values within about +-3 are what sampling noise alone gives.
+    """
+    from ucip.core.schemas import EngineRequest
+
+    y = ds["data"][:, 0]
+    inputs = {"parameters": ["mu", "sigma"], "log_likelihood": "-log(sigma) - (y - mu)^2 / (2*sigma^2)",
+              "log_prior": "-log(sigma)", "data": {"y": y.tolist()}, "bounds": {"sigma": [0.0, 1e300]},
+              "initial": {"mu": float(np.mean(y)), "sigma": float(np.std(y, ddof=1))}, **MCMC_SETTINGS[algorithm]}
+    res = registry.get("probability").execute(EngineRequest(engine_id="probability", algorithm_id=algorithm,
+                                                            inputs=inputs, seed=seed))
+    row: dict[str, Any] = {"name": ds["name"], "algorithm": algorithm, "constant_digits": ds["constant_digits"],
+                           "difficulty": ds["difficulty"]}
+    if res.status.value != "succeeded":
+        return {**row, "status": "failed", "error": res.errors[:1]}
+    est_all = res.outputs["parameters"]
+    for p in ("mu", "sigma"):
+        c = {k: float(v) for k, v in ds["certified"][p].items()}
+        e = est_all[p]
+        est = {"mean": e["mean"], "std": e["std"], "q025": e["ci"][0], "q50": e["median"], "q975": e["ci"][1]}
+        err = {k: (est[k] - c[k]) / c["std"] for k in est}
+        row[p] = {"error_sd": err, "max_abs_error_sd": max(abs(v) for v in err.values()), "ess": e["ess"],
+                  "split_rhat": e["split_rhat"], "z_mean": err["mean"] * math.sqrt(e["ess"]) if e["ess"] > 0 else None}
+    row["status"] = "ok"
+    row["max_abs_error_sd"] = max(row["mu"]["max_abs_error_sd"], row["sigma"]["max_abs_error_sd"])
+    return row
 
 
 def run_univ(registry, ds: dict[str, Any]) -> dict[str, Any]:

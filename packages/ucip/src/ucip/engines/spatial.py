@@ -20,6 +20,7 @@ from ucip.engines._shared import as_array
 
 EARTH_RADIUS_KM = 6371.0088  # IUGG mean radius
 MAX_COORDS = 1_000_000
+TM_ACCURATE_DEG = 60.0  # see coordinate_transform: PROJ transverse Mercator validated to < 1 mm within 67.8 degrees
 
 Geometry = dict[str, Any] | str
 
@@ -264,7 +265,9 @@ class SpatialEngine(Engine):
                "geographically weighted regression"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("Unit squares offset by 0.5 intersect with area 0.25; WGS84 -> UTM -> WGS84 round trip < 1e-6 deg; "
-                 "Moran's I of a checkerboard with rook weights = -1; haversine vs Vincenty (pyproj Geod) within 0.5%.")
+                 "Moran's I of a checkerboard with rook weights = -1; haversine vs the ellipsoidal geodesic (pyproj Geod, "
+                 "Karney's algorithm) within 0.5%. External: GeographicLib's geodesic and transverse Mercator test "
+                 "sets (docs/EXTERNAL_VALIDATION.md).")
 
     # ------------------------------------------------------------------ geometry
     @algorithm("geometry_operations", inputs=GeometryInputs, capabilities=["geometry_operations", "overlay", "predicates"],
@@ -357,12 +360,32 @@ class SpatialEngine(Engine):
             out.outputs["round_trip_error_units"] = meta(src)["axis_units"]
             tol = 1e-6 if src.is_geographic else 1e-3
             out.check("round_trip", err < tol, err)
+        # PROJ's transverse Mercator loses accuracy far from the central meridian while forward and inverse stay
+        # consistent, so the round trip does not show it. Measured on GeographicLib's TM test set (UTM scale, WGS84;
+        # docs/EXTERNAL_VALIDATION.md): errors stay below 1 mm within 67.8 degrees of the central meridian and
+        # reach 0.68 m beyond, with the round trip passing.
+        for crs, pts in ((src, P[:, :2]), (dst, res)):
+            op = crs.coordinate_operation if crs.is_projected else None
+            if op is None or op.method_name != "Transverse Mercator":
+                continue
+            lon0 = next((q.value for q in op.params if q.name == "Longitude of natural origin"), None)
+            if lon0 is None:
+                continue
+            lon = np.asarray(Transformer.from_crs(crs, crs.geodetic_crs, always_xy=True).transform(pts[:, 0], pts[:, 1])[0])
+            off = float(np.max(np.abs((lon - lon0 + 180.0) % 360.0 - 180.0)))
+            out.outputs["max_degrees_from_central_meridian"] = off
+            out.check("within_transverse_mercator_accuracy_domain", off <= TM_ACCURATE_DEG, off, severity="warning")
+            if off > TM_ACCURATE_DEG:
+                out.warnings.append(f"Points lie up to {off:.1f} degrees from the transverse Mercator central meridian; "
+                                    f"beyond {TM_ACCURATE_DEG:g} degrees PROJ's results can be wrong by centimetres to "
+                                    "metres even though the round trip agrees.")
         return out
 
     # ------------------------------------------------------------------ geodesics
     @algorithm("geodesic_distance", inputs=GeodesicInputs, capabilities=["great_circle_distance", "geodesics"],
                backend="haversine (sphere) + pyproj.Geod (Karney, ellipsoidal)", requires=["pyproj"], complexity="O(n)",
-               assumptions=["Haversine uses a spherical Earth of radius 6371.0088 km (error up to ~0.5%)"])
+               assumptions=["Haversine uses a spherical Earth of radius 6371.0088 km (relative error up to 0.56% on the "
+                            "GeographicLib geodesic test set, docs/EXTERNAL_VALIDATION.md)"])
     def geodesic_distance(self, p: GeodesicInputs, ctx) -> Out:
         """Pairwise (origin_i, destination_i) distances: haversine and ellipsoidal geodesic with azimuths."""
         from pyproj import Geod
