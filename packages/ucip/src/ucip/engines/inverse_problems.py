@@ -846,10 +846,10 @@ class InverseProblemsEngine(Engine):
             series["true"] = xt
         out.visualizations.append(viz.line("Reconstruction", list(range(n)), series, xlabel="index", ylabel="x"))
         lc = viz.line("L-curve", rho, {"solution seminorm": eta}, xlabel="||Ax-b||", ylabel="||Lx||")
-        lc["layout"].update({"xaxis": {"type": "log", "title": "||Ax-b||"}, "yaxis": {"type": "log", "title": "||Lx||"}})
+        lc["figure"]["layout"]["xaxis"]["type"] = lc["figure"]["layout"]["yaxis"]["type"] = "log"
         out.visualizations.append(lc)
         gv = viz.line("GCV function", lambdas, {"GCV": gcv}, xlabel="lambda", ylabel="GCV")
-        gv["layout"].update({"xaxis": {"type": "log", "title": "lambda"}, "yaxis": {"type": "log", "title": "GCV"}})
+        gv["figure"]["layout"]["xaxis"]["type"] = gv["figure"]["layout"]["yaxis"]["type"] = "log"
         out.visualizations.append(gv)
         return out
 
@@ -867,7 +867,8 @@ class InverseProblemsEngine(Engine):
         r = diag["rank"]
         b_perp = max(float(b @ b - beta @ beta), 0.0)
         res2 = np.array([float(np.sum(beta[k:] ** 2) + b_perp) for k in range(1, r + 1)])
-        gcv = res2 / np.maximum(m - np.arange(1, r + 1), 1e-12) ** 2
+        kmax_gcv = max(1, min(r, m - 1))  # GCV is undefined when k = m (zero residual and zero denominator)
+        gcv = res2[:kmax_gcv] / (m - np.arange(1, kmax_gcv + 1)) ** 2
         w = []
         if p.k is not None:
             k, rule = min(p.k, r), "user"
@@ -911,7 +912,7 @@ class InverseProblemsEngine(Engine):
         pic = viz.line("Picard plot", list(range(1, len(s) + 1)),
                        {"sigma_i": s, "|u_i^T b|": np.abs(beta), "|u_i^T b|/sigma_i": np.abs(beta) / np.where(s > 0, s, np.nan)},
                        xlabel="i", ylabel="magnitude", mode="lines+markers")
-        pic["layout"]["yaxis"] = {"type": "log", "title": "magnitude"}
+        pic["figure"]["layout"]["yaxis"]["type"] = "log"
         out.visualizations.append(pic)
         series = {"tsvd": x}
         if xt is not None:

@@ -307,6 +307,11 @@ export function RunAlgorithm({
         {validate.data && !validate.data.valid && validate.data.error && (
           <pre className="mt-2 max-h-48 overflow-auto rounded border border-danger/40 bg-danger/8 p-2 font-mono text-xs whitespace-pre-wrap text-danger">{validate.data.error}</pre>
         )}
+        {validate.data && !validate.data.valid && JSON.stringify(payload()).includes('"$ref"') && (
+          <div className="mt-1 text-xs text-warn">
+            Note: the validate endpoint does not resolve dataset/node <code>$ref</code> references (execution does), so a type error on a referenced field may be spurious — try Run.
+          </div>
+        )}
         <ErrorBox error={validate.error} className="mt-2" />
         <ErrorBox error={run.error} className="mt-2" title="Submission failed" />
       </Card>

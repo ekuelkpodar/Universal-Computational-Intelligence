@@ -11,7 +11,7 @@ API keys and a TLS-terminating reverse proxy.
 | Arbitrary code execution via expressions | AST whitelist parser. No `eval`/`exec`/`sympify` on user text. Size, node and exponent limits | `ucip/core/expressions.py` |
 | Arbitrary code via workflows/conditions | Conditions use the same safe comparator. Workflows reference registered algorithms only | `ucip/workflows/dag.py` |
 | Unsafe deserialization | `pkl`, `pickle`, `joblib`, `npy`, `npz`, `dill` and `sav` uploads rejected. No pickle anywhere in the platform | `ucip/runtime/datasets.py` |
-| XML attacks (GraphML/GEXF/RDF-XML) | Parsed with ElementTree-based readers that do not resolve external entities | datasets |
+| XML attacks (GraphML/GEXF/RDF-XML) | Parsed by NetworkX/rdflib on Python's expat, which does not fetch external entities by default and, in current expat releases, limits entity-expansion amplification. Hardening with `defusedxml` is planned (see gaps) | datasets |
 | Path traversal | Artifact names sanitized. Artifacts addressed by SHA-256 checked as hex. Domain dataset paths and MCP data dir confined with `resolve()` + parent checks | store, domains, MCP |
 | Resource exhaustion | Upload size limit (200 MB), request body limit (20 MB), array element caps, pydantic `Field` bounds, sweep caps, per-job timeout, `RLIMIT_AS`/`RLIMIT_CPU` in isolated workers, queue length cap, rate limiting | runtime, API |
 | Crashes in native libraries | Jobs run in forked worker processes (process isolation mode, the API default) | `ucip/runtime/jobs.py` |
@@ -36,5 +36,7 @@ API keys and a TLS-terminating reverse proxy.
 * OAuth/OIDC single sign-on is not implemented (API keys only).
 * Rate limiting is per process (in memory). A shared limiter (Redis) is needed for multiple replicas.
 * No secrets manager integration (Vault, cloud KMS).
-* Some fields of the knowledge graph aggregate all users' records for admins only; non-admin knowledge-graph
-  views are not yet filtered per owner. Treat the knowledge graph as shared metadata.
+* The platform knowledge graph is built from all users' records (names, statements, links) and is not filtered
+  per owner. Treat it as shared metadata, and do not put confidential text in titles or hypothesis statements.
+* XML-based uploads are not yet routed through `defusedxml`.
+* Process isolation applies to engine jobs. Discovery and research orchestration logic runs in the API process.

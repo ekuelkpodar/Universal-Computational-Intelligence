@@ -55,8 +55,16 @@ interface Investigation {
 const RUNNING = new Set(['queued', 'running'])
 
 /** Best-effort conversion of an engine expression (Python syntax) into LaTeX for display. */
+const GREEK = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Sigma|Phi|Psi|Omega'
+const GREEK_RE = new RegExp(`\\b(${GREEK})\\b`, 'g')
+
+/** Variable name → TeX (Greek names become symbols). */
+export function varTex(v: string): string {
+  return v.replace(GREEK_RE, '\\$1')
+}
+
 export function exprToTex(e: string): string {
-  return e
+  return varTex(e)
     .replace(/\*\*\(([^()]*)\)/g, '^{$1}')
     .replace(/\*\*([A-Za-z0-9_.]+)/g, '^{$1}')
     .replace(/\*/g, ' \\cdot ')
@@ -66,9 +74,9 @@ export function exprToTex(e: string): string {
 function candidateTex(c: Candidate): string[] {
   if (typeof c.latex === 'string' && c.latex) return [c.latex]
   if (Array.isArray(c.latex)) return c.latex.map(String)
-  if (isRecord(c.latex)) return Object.entries(c.latex).map(([k, v]) => `\\dot{${k}} = ${String(v)}`)
+  if (isRecord(c.latex)) return Object.entries(c.latex).map(([k, v]) => (String(v).includes('=') ? String(v) : `\\dot{${varTex(k)}} = ${String(v)}`))
   const eqs = c.calibrated_equations ?? c.equations
-  if (eqs) return Object.entries(eqs).map(([k, v]) => `\\dot{${k}} = ${exprToTex(v)}`)
+  if (eqs) return Object.entries(eqs).map(([k, v]) => `\\dot{${varTex(k)}} = ${exprToTex(v)}`)
   if (c.expression) return [`\\hat{y} = ${exprToTex(c.expression)}`]
   return []
 }
@@ -273,7 +281,9 @@ function InvestigationView({ id }: { id: string }) {
                       </Td>
                       <Td className="max-w-xl">
                         {candidateTex(c).map((t, i) => (
-                          <Latex key={i} expr={t} className="text-[12px]" />
+                          <div key={i} className="py-0.5">
+                            <Latex expr={t} display={false} className="text-[13px]" />
+                          </div>
                         ))}
                         {c.calibrated_equations && <Badge tone="info">calibrated</Badge>}
                       </Td>

@@ -1,1 +1,158 @@
-# Universal-Computational-Intelligence
+# Universal Computational Intelligence Platform (UCIP)
+
+**Applied Insight**: a composable scientific computing platform. It provides 40 computational
+engines behind one standard interface, a workflow engine, a governed discovery pipeline, bounded
+research orchestration, a knowledge graph, a REST API, a Python SDK, an MCP server and a web workbench.
+
+UCIP runs established scientific libraries (SciPy, statsmodels, scikit-learn, NetworkX, CVXPY,
+OR-Tools, Z3, rdflib, PySINDy, SALib and others) behind validated schemas. Every result carries
+validation checks, uncertainty, assumptions and W3C-PROV provenance, and it can be reproduced
+exactly from its record.
+
+> **Status: research software (v0.1).** It is not production-certified. See
+> [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what is implemented, partial,
+> optional or planned, and [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for known gaps.
+
+```mermaid
+flowchart LR
+  subgraph Interfaces
+    W[Web workbench] --- API[REST API /api/v1] --- SDK[Python SDK] --- MCP[MCP server] --- CLI
+  end
+  Interfaces --> RT[Runtime: jobs · cache · isolation · provenance]
+  RT --> REG[Engine registry]
+  REG --> E[40 engines]
+  RT --> WF[Workflow DAGs]
+  RT --> DS[Datasets]
+  RT --> HR[Hypotheses · models · experiments]
+  RT --> KG[Knowledge graph]
+  DISC[Discovery pipeline · research orchestrator] --> RT
+  DOM[Domain plugins] --> REG
+```
+
+## Quick start
+
+```bash
+# Python 3.11–3.13
+pip install -e ".[all]"            # or: uv pip install -e ".[all]"
+ucip engines                       # list engines and backend availability
+ucip run numerical quad '{"expression": "exp(-x^2)", "lower": -3, "upper": 3}'
+ucip serve                         # API + workbench on http://127.0.0.1:8000 (local-dev mode: no keys set)
+```
+
+Python SDK:
+
+```python
+from ucip.sdk import UCIP
+
+u = UCIP.local()                                   # or UCIP.connect("http://host:8000", api_key="...")
+r = u.run("numerical", "ode_solve", equations={"x": "v", "v": "-x"},
+          initial_conditions={"x": 1, "v": 0}, t_span=[0, 10])
+print(r.outputs["y"]["x"][-1], r.job["result"]["validation"]["state"])
+u.reproduce(r.job["id"])                           # re-executes without cache, compares hashes
+
+ds = u.upload("data.csv")
+inv = u.investigate("What governs these dynamics?", dataset_id=ds["id"])
+print(inv["report_markdown"])
+```
+
+Twenty runnable demonstrations are in [`examples/`](examples) (scripts that assert their scientific claims)
+and [`notebooks/`](notebooks) (generated from the scripts by `python scripts/make_notebooks.py`).
+
+## Install options
+
+| Extra | Adds |
+|---|---|
+| *(core)* | numpy, scipy, sympy, mpmath, pandas, pydantic, networkx |
+| `statistical`, `machine-learning`, `causal`, `probability` | statsmodels, scikit-learn, causal-learn, emcee |
+| `graph`, `simulation`, `optimization` | igraph, simpy, mesa, cvxpy, ortools, highspy |
+| `knowledge`, `reasoning` | rdflib, pyshacl, owlrl, z3-solver, python-sat |
+| `scientific-discovery`, `control`, `signal`, `complexity`, `topological` | pysindy, pydmd, control, filterpy, pywavelets, nolds, antropy, ripser, persim |
+| `api`, `mcp` | fastapi, uvicorn, sse-starlette, httpx, mcp |
+| `all` | everything above |
+
+Algorithms whose optional backend is missing report `available: false` with the missing package
+names. They are never silently replaced.
+
+## Docker
+
+```bash
+export UCIP_API_KEYS="$(openssl rand -hex 24):admin:me"   # required by docker-compose
+docker compose up --build                                 # API + workbench on :8000
+docker compose --profile mcp up ucip-mcp                  # optional MCP over HTTP (needs UCIP_MCP_TOKEN)
+```
+
+The container runs as a non-root user on a read-only root filesystem, with all capabilities dropped
+and jobs in process isolation with resource limits.
+
+## Configuration
+
+| Variable | Meaning |
+|---|---|
+| `UCIP_HOME` | data directory (default `~/.ucip`): SQLite store and content-addressed artifacts |
+| `UCIP_API_KEYS` | `key:role[:name],...` with roles `viewer` < `researcher` < `admin`. If unset, local-dev mode applies (bind to localhost only) |
+| `UCIP_ISOLATION` | `process` (default for the server: forkserver, rlimits, killable) or `thread` |
+| `UCIP_CORS_ORIGINS` | allowed browser origins |
+| `UCIP_DOMAINS_PATH` | extra domain plugin directories |
+| `UCIP_LLM_PROVIDER` | `none` (default), `anthropic`, or `openai_compatible` (local models). Optional; see below |
+| `UCIP_MCP_ALLOWED_ENGINES`, `UCIP_MCP_MAX_TIMEOUT_S`, `UCIP_MCP_TOKEN`, `UCIP_MCP_DATA_DIR` | MCP server guards |
+
+## What's inside
+
+* **40 engines**: mathematical, numerical, statistical, probability, graph, network dynamics,
+  propagation, simulation, agent-based, system dynamics, optimization, decision, causal, forecasting,
+  temporal, spatial, machine learning, knowledge graph, reasoning, game theory, complexity, uncertainty,
+  digital twin, resilience, anomaly detection, symbolic, information theory, signal processing,
+  inverse problems, data assimilation, topological, visualization, experimentation, control systems,
+  sensitivity analysis, multiscale, formal verification, stochastic processes, scientific discovery and
+  autonomous research. See [docs/ENGINE_CATALOG.md](docs/ENGINE_CATALOG.md) and
+  [docs/ALGORITHM_CATALOG.md](docs/ALGORITHM_CATALOG.md).
+* **Workflows**: DAGs with node references, sweeps, conditions, retries, approval gates,
+  sub-workflows, checkpoint and resume, exact replay, and versioning.
+* **Discovery pipeline**: ten stages, every step an engine job, held-out validation against
+  baselines, robustness checks and hypothesis registration with typed evidence. Nothing is ever marked "proven".
+* **Research orchestrator**: 18 roles, budgets, approval checkpoints, a skeptic review, a
+  reproducibility audit and reports written from recorded outputs only.
+* **Domains**: physics, biology, systems biology, healthcare, drug discovery, finance, critical
+  infrastructure, cybersecurity, supply chains, social systems and energy. Synthetic data only, with field-appropriate disclaimers.
+* **Interfaces**: REST API (OpenAPI at `/api/v1/docs`), SSE job events, Python SDK, CLI, MCP server, and a
+  React workbench with 20 pages ([docs/WEB_WORKBENCH.md](docs/WEB_WORKBENCH.md)).
+
+### Optional LLM assistance
+
+By default UCIP uses no LLM, and every component works deterministically. If
+`UCIP_LLM_PROVIDER=anthropic` is set, the research orchestrator may ask Claude to *propose*
+hypotheses. They are stored with status `proposed` and origin `llm`, and the LLM never sets results
+or statuses. Sending text to an external provider needs an explicit `external_llm` approval on each
+project. The adapter uses the official `anthropic` SDK with server-side refusal fallbacks enabled
+(`fallbacks="default"`) and treats `stop_reason == "refusal"` as a declined proposal.
+
+## Documentation
+
+| Topic | File |
+|---|---|
+| Architecture and decisions | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) |
+| Status, plan and roadmap | [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md), [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md), [ROADMAP.md](docs/ROADMAP.md) |
+| Engines | [ENGINE_CATALOG.md](docs/ENGINE_CATALOG.md), [ALGORITHM_CATALOG.md](docs/ALGORITHM_CATALOG.md), [docs/engines/](docs/engines), [ENGINE_DEVELOPMENT.md](docs/ENGINE_DEVELOPMENT.md) |
+| Dependencies | [PACKAGE_ECOSYSTEM.md](docs/PACKAGE_ECOSYSTEM.md), [DEPENDENCY_MATRIX.md](docs/DEPENDENCY_MATRIX.md) |
+| Science and security | [SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md), [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) |
+| Guides | [USER_GUIDE.md](docs/USER_GUIDE.md) (SDK, API, workflows, MCP, troubleshooting), [DOMAIN_INTEGRATION.md](docs/DOMAIN_INTEGRATION.md), [WEB_WORKBENCH.md](docs/WEB_WORKBENCH.md) |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+## Development
+
+```bash
+uv venv --python 3.12 && uv pip install -e ".[all,development]"
+pytest -q                                          # unit, engine, integration tests
+UCIP_RUN_EXAMPLES=1 pytest tests/integration/test_examples.py
+python benchmarks/run_benchmarks.py --output benchmark-report.md
+ruff check packages tests
+cd apps/web && npm ci && npm run build             # the API serves apps/web/dist
+ucip catalog                                       # regenerate the catalogs and dependency matrix
+```
+
+## Responsible use
+
+UCIP is decision support for research. It is not a medical device, investment adviser or controller
+for real infrastructure. Control engines are simulation-only. Cybersecurity and infrastructure
+content is for authorised defensive analysis on synthetic or appropriately aggregated data.
+Hypotheses are never marked proven, and citations are never generated.

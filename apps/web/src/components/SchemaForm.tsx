@@ -466,7 +466,9 @@ export function SchemaForm({ schema, value, onChange, onErrors, datasetRefs = tr
               hint={hint}
               error={err}
             >
-              {control}
+              <div data-field={k} role="group" aria-label={k}>
+                {control}
+              </div>
             </Field>
           )
         })}

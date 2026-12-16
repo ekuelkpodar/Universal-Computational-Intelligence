@@ -94,7 +94,7 @@ function defToFlow(def: WorkflowDef): { nodes: WfNode[]; edges: Edge[] } {
     id: n.id,
     type: 'ucip',
     position: n.position ?? { x: 60 + (i % 4) * 260, y: 60 + Math.floor(i / 4) * 140 },
-    data: { def: { ...n, inputs: n.inputs ?? {}, depends_on: n.depends_on ?? [] } },
+    data: { def: { ...n, type: n.type ?? 'engine', inputs: n.inputs ?? {}, depends_on: n.depends_on ?? [] } },
   }))
   const edges: Edge[] = def.nodes.flatMap((n) => (n.depends_on ?? []).map((d) => ({ id: `${d}->${n.id}`, source: d, target: n.id, animated: false })))
   return { nodes, edges }
