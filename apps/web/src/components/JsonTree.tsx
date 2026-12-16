@@ -30,7 +30,7 @@ function Leaf({ v }: { v: unknown }) {
   if (v === null || v === undefined) return <span className="text-muted">null</span>
   if (typeof v === 'string')
     return <span className="break-all text-emerald-700 dark:text-emerald-300">"{v.length > 2000 ? v.slice(0, 2000) + '…' : v}"</span>
-  if (typeof v === 'number') return <span className="text-sky-700 dark:text-sky-300">{fmt(v)}</span>
+  if (typeof v === 'number') return <span className="text-sky-700 dark:text-sky-300">{String(v)}</span>
   if (typeof v === 'boolean') return <span className="text-violet-700 dark:text-violet-300">{String(v)}</span>
   return <span>{String(v)}</span>
 }

@@ -38,6 +38,7 @@ from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.core.systems import ExperimentDefinition
 
 MAX_RUNS = 500
+SELF_TARGETS = {"response_surface"}  # leaf algorithms of this engine that experiments may target
 DESIGNS = ("single", "full_factorial", "fractional_factorial", "sweep", "latin_hypercube", "sobol", "random")
 _DEF_DESIGN_MAP = {"single": "single", "factorial": "full_factorial", "sweep": "sweep", "randomized": "random",
                    "repeated": "single", "benchmark": "full_factorial"}
@@ -360,8 +361,8 @@ class AnalyzeInputs(Inputs):
 
 
 class ReproInputs(Inputs):
-    engine_id: str
-    algorithm_id: str
+    target_engine_id: str
+    target_algorithm_id: str
     inputs: dict[str, Any] = {}
     seed: int = 0
     n_reruns: int = Field(3, ge=2, le=20)
@@ -370,8 +371,8 @@ class ReproInputs(Inputs):
 
 
 class HPOInputs(Inputs):
-    engine_id: str
-    algorithm_id: str
+    target_engine_id: str
+    target_algorithm_id: str
     fixed_inputs: dict[str, Any] = {}
     search_space: dict[str, dict[str, Any]] = Field(..., min_length=1, description="name -> {low, high, log?, "
                                                     "integer?} or {choices: [...]} (dot-paths into the request inputs)")
@@ -426,8 +427,9 @@ class ExperimentationEngine(Engine):
     def _child(self, engine_id: str, algorithm_id: str, inputs: dict[str, Any], seed: int | None, ctx):
         from ucip.core.registry import get_registry
 
-        if engine_id == self.id:
-            raise InputValidationError("experiments cannot target the experimentation engine itself (no recursion)")
+        if engine_id == self.id and algorithm_id not in SELF_TARGETS:
+            raise InputValidationError(f"experiments may target this engine only for leaf algorithms {sorted(SELF_TARGETS)} "
+                                       "(no recursive experiments)")
         eng = get_registry().get(engine_id)
         child_ctx = ExecutionContext(seed=seed, cancel_flag=ctx.cancel_flag, artifact_sink=ctx.artifact_sink)
         return eng.execute(EngineRequest(engine_id=engine_id, algorithm_id=algorithm_id, inputs=inputs, seed=seed),
@@ -472,10 +474,10 @@ class ExperimentationEngine(Engine):
             raise InputValidationError(f"repetitions must be in [1, {MAX_RUNS}]")
         from ucip.core.registry import get_registry
 
-        eng = get_registry().get(ex.engine_id) if ex.engine_id != self.id else None
-        if eng is None:
-            raise InputValidationError("experiments cannot target the experimentation engine itself")
-        eng._algo(ex.algorithm_id)  # raises for unknown algorithm
+        if ex.engine_id == self.id and ex.algorithm_id not in SELF_TARGETS:
+            raise InputValidationError(f"experiments may target this engine only for leaf algorithms {sorted(SELF_TARGETS)} "
+                                       "(no recursive experiments)")
+        get_registry().get(ex.engine_id)._algo(ex.algorithm_id)  # raises for unknown engine / algorithm
         design = _DEF_DESIGN_MAP[ex.design] if p.design == "auto" else p.design
         factors = dict(ex.factors) or {}
         base_seed = ex.seed if ex.seed is not None else (ctx.seed or 0)
@@ -736,19 +738,19 @@ class ExperimentationEngine(Engine):
         hashes, errs = [], []
         for _ in range(p.n_reruns):
             ctx.check_cancelled()
-            r = self._child(p.engine_id, p.algorithm_id, p.inputs, p.seed, ctx)
+            r = self._child(p.target_engine_id, p.target_algorithm_id, p.inputs, p.seed, ctx)
             hashes.append(h(r))
             if r.errors:
                 errs.append(r.errors[:2])
         identical = len(set(hashes)) == 1 and hashes[0] is not None
         res: dict[str, Any] = {"hashes": hashes, "identical": identical, "errors": errs}
         if p.check_seed_sensitivity:
-            r2 = self._child(p.engine_id, p.algorithm_id, p.inputs, p.seed + 1, ctx)
+            r2 = self._child(p.target_engine_id, p.target_algorithm_id, p.inputs, p.seed + 1, ctx)
             res["different_seed_hash"] = h(r2)
             res["seed_sensitive"] = h(r2) != hashes[0]
             from ucip.core.registry import get_registry
 
-            res["target_declared_deterministic"] = bool(get_registry().get(p.engine_id)._algo(p.algorithm_id).deterministic)
+            res["target_declared_deterministic"] = bool(get_registry().get(p.target_engine_id)._algo(p.target_algorithm_id).deterministic)
         out = Out(res)
         out.check("same_seed_identical_outputs", identical, hashes)
         if errs:
@@ -802,7 +804,7 @@ class ExperimentationEngine(Engine):
         def evaluate(cfg: dict[str, Any]) -> tuple[float | None, list[str]]:
             vals, errs = [], []
             for sd in seeds:
-                res = self._child(p.engine_id, p.algorithm_id, self._inputs_for(p.fixed_inputs, cfg), sd, ctx)
+                res = self._child(p.target_engine_id, p.target_algorithm_id, self._inputs_for(p.fixed_inputs, cfg), sd, ctx)
                 if res.status != ExecutionStatus.SUCCEEDED:
                     errs += res.errors[:1]
                     continue
@@ -836,7 +838,13 @@ class ExperimentationEngine(Engine):
                 gp = GaussianProcessRegressor(ConstantKernel(1.0) * Matern(length_scale=np.full(len(names), 0.3), nu=2.5)
                                               + WhiteKernel(1e-4, (1e-8, 1e-1)), normalize_y=False, n_restarts_optimizer=2,
                                               random_state=int(rng.integers(0, 2**31 - 1)))
-                gp.fit(np.array(U_hist), (Y - mu_y) / sd_y)
+                import warnings
+
+                from sklearn.exceptions import ConvergenceWarning
+
+                with warnings.catch_warnings():  # hyperparameter bounds hits are routine on small, noise-free data
+                    warnings.simplefilter("ignore", ConvergenceWarning)
+                    gp.fit(np.array(U_hist), (Y - mu_y) / sd_y)
                 cand = rng.random((2048, len(names)))
                 best_u = np.array(U_hist)[int(np.argmin(Y))]
                 local = np.clip(best_u + 0.05 * rng.standard_normal((512, len(names))), 0, 1)

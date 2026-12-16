@@ -12,7 +12,7 @@ def _cv_sim(T=200, q=0.01, r=1.0, seed=0):
     rng = np.random.default_rng(seed)
     F = np.array(F_CV, float)
     Q = q * np.array([[DT ** 3 / 3, DT ** 2 / 2], [DT ** 2 / 2, DT]])
-    x = np.array([0.0, 1.0])
+    x = np.array([0.0, 1.0]) + rng.normal(0, 1.0, 2)  # truth drawn from the prior N(x0, P0)
     xs, ys = [], []
     for _ in range(T):
         xs.append(x.copy())
@@ -42,7 +42,7 @@ def test_kalman_missing_observations_and_misspecified_R(run):
     inp = _cv_inputs()
     obs = [row if k % 3 else [None] for k, row in enumerate(inp["observations"])]
     r = run("data_assimilation", "kalman_filter", **{**inp, "observations": obs})
-    assert r.outputs["filterpy_max_abs_difference"] is None or "filterpy_max_abs_difference" not in r.outputs
+    assert r.outputs.get("filterpy_max_abs_difference") is None
     assert r.outputs["filter_error"]["total_rmse"] < 2
     bad = run("data_assimilation", "kalman_filter", **{**inp, "R": 0.01})
     assert not bad.outputs["consistency"]["nis_consistent"] and bad.warnings
@@ -101,7 +101,7 @@ def test_particle_filter_growth_model(run):
     T = 50
     x = 0.1
     xs, ys = [], []
-    for k in range(T):
+    for _k in range(T):
         xs.append([x])
         ys.append([x ** 2 / 20 + rng.normal(0, 1)])
         x = x / 2 + 25 * x / (1 + x ** 2) + rng.normal(0, math.sqrt(10))

@@ -108,7 +108,7 @@ def test_diffusion_heat_kernel(run):
 def test_knox_detects_interaction(run):
     rng = np.random.default_rng(2)
     C, T = [], []
-    for k in range(10):  # clusters close in space and time
+    for _k in range(10):  # clusters close in space and time
         c, t0 = rng.uniform(0, 100, 2), rng.uniform(0, 100)
         for _ in range(5):
             C.append((c + rng.normal(0, 1, 2)).tolist())

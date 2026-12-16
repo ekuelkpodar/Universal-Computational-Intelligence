@@ -273,13 +273,13 @@ function InvestigationView({ id }: { id: string }) {
                 <tbody>
                   {cands.map((c) => (
                     <tr key={c.name}>
-                      <Td>
+                      <Td className="min-w-40">
                         <div className="font-medium">{c.name}</div>
                         <div className="text-[11px] text-muted">
                           {c.family} · {c.kind}
                         </div>
                       </Td>
-                      <Td className="max-w-xl">
+                      <Td className="max-w-xl whitespace-nowrap">
                         {candidateTex(c).map((t, i) => (
                           <div key={i} className="py-0.5">
                             <Latex expr={t} display={false} className="text-[13px]" />
@@ -402,7 +402,7 @@ export default function DiscoveryLab() {
       />
       <Tabs tabs={[{ id: 'inv', label: 'Investigations' }, { id: 'engines', label: 'Discovery engines' }]}>
         <TabPanel id="inv" keep>
-          <div className="grid gap-3 xl:grid-cols-[420px_minmax(0,1fr)]">
+          <div className="grid gap-3 xl:grid-cols-[340px_minmax(0,1fr)]">
             <div className="space-y-3">
               <Card title="New investigation">
                 <div className="space-y-2">

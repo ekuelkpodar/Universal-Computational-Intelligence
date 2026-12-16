@@ -39,7 +39,8 @@ def ode_rhs(equations: dict[str, str], state_vars: list[str], params: dict[str, 
 
     def f(t: float, y: np.ndarray) -> np.ndarray:
         args = [t, *y, *pvals]
-        return np.array([np.broadcast_to(fn(*args), np.shape(t)) for fn in funcs], dtype=float)
+        shape = np.broadcast(t, *y).shape if len(y) else np.shape(t)
+        return np.array([np.broadcast_to(np.asarray(fn(*args), dtype=float), shape) for fn in funcs], dtype=float)
 
     return f
 

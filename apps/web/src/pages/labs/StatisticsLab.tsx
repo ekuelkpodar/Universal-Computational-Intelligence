@@ -13,6 +13,9 @@ const TARGETS: LauncherTarget[] = [
   { engine: 'probability' },
   { engine: 'information_theory', algorithms: ['entropy', 'mutual_information', 'information_measures', 'divergence'] },
   { engine: 'uncertainty', algorithms: ['bootstrap', 'monte_carlo', 'propagation'] },
+  { engine: 'sensitivity_analysis' },
+  { engine: 'machine_learning' },
+  { engine: 'spatial' },
 ]
 
 export default function StatisticsLab() {

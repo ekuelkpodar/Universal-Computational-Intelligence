@@ -10,6 +10,7 @@ const TARGETS: LauncherTarget[] = [
   { engine: 'simulation' },
   { engine: ['agent_based', 'agent_based_modeling'] },
   { engine: 'system_dynamics' },
+  { engine: 'multiscale' },
   { engine: ['stochastic_processes', 'stochastic'] },
   { engine: 'propagation', algorithms: ['compartmental_ode', 'network_epidemic', 'rumor_model', 'hawkes_process', 'behavioral_contagion', 'intervention_comparison'] },
   { engine: 'network_dynamics', algorithms: ['kuramoto', 'stuart_landau', 'adaptive_voter', 'growth_model'] },

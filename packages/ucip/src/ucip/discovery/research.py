@@ -359,11 +359,13 @@ class ResearchOrchestrator:
                 sugg.append({"investigation_id": inv["id"], "design": f"Test '{rk[0]['name']}' on an independent dataset."})
         job = None
         if req.dataset_ids:
-            job = self._job(doc, "experiment_designer", "experimentation", "latin_hypercube",
-                            {"bounds": {"initial_condition_scale": [0.5, 2.0], "noise_level": [0.0, 0.05]}, "n_samples": 8},
-                            seed=req.seed)
+            job = self._job(doc, "experiment_designer", "experimentation", "design_experiment",
+                            {"factors": {"initial_condition_scale": [0.5, 2.0], "noise_level": [0.0, 0.05]},
+                             "design": "latin_hypercube", "n_samples": 8}, seed=req.seed)
         doc["findings"]["experiments"] = {"suggestions": sugg,
-                                          "design_job": job["id"] if job and job["status"] == "succeeded" else None}
+                                          "design_job": job["id"] if job and job["status"] == "succeeded" else None,
+                                          "candidate_conditions": ((job or {}).get("result") or {}).get("outputs", {}).get("configurations")
+                                          if job and job["status"] == "succeeded" else None}
 
     def _reproduce(self, doc, req, t0) -> None:
         checked = []

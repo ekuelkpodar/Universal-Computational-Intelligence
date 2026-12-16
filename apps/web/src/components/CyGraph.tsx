@@ -146,7 +146,7 @@ export function CyGraph({
             idx: i,
             source: e.source,
             target: e.target,
-            label: e.label ?? '',
+            label: nodes.length > 120 ? '' : (e.label ?? ''),
             w: 0.8 + (ws[i] / wmax) * 2.5,
             color: e.color ?? (dark ? '#56606c' : '#a5adb8'),
           },
@@ -159,7 +159,7 @@ export function CyGraph({
     let alive = true
     void loadCy().then((cytoscape) => {
       if (!alive || !el.current) return
-      const inst = cytoscape({ container: el.current, elements: [], style: style(theme === 'dark'), wheelSensitivity: 0.3, minZoom: 0.05, maxZoom: 5 })
+      const inst = cytoscape({ container: el.current, elements: [], style: style(theme === 'dark'), minZoom: 0.05, maxZoom: 5 })
       inst.on('tap', 'node', (ev: EventObject) => handlers.current.onNodeTap?.(ev.target.id()))
       inst.on('tap', 'edge', (ev: EventObject) => handlers.current.onEdgeTap?.(ev.target.data('idx') as number))
       inst.on('tap', (ev: EventObject) => {
@@ -235,7 +235,7 @@ export function CyGraph({
           <Spinner className="mr-2 h-3 w-3" /> loading graph…
         </div>
       )}
-      <div ref={el} className="absolute inset-0" />
+      <div ref={el} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} />
       {ready && (
         <div className="absolute right-1.5 bottom-1.5 flex gap-1">
           <button type="button" className="cursor-pointer rounded border border-line bg-panel px-1.5 text-[11px] text-muted hover:text-fg" onClick={() => cy.current?.fit(undefined, 20)}>

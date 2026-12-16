@@ -7,7 +7,7 @@ import { LabLauncher } from '../../components/LabLauncher'
 import { Plot } from '../../components/Plot'
 import { Card, PageHeader, Select } from '../../components/ui'
 
-const TARGETS: LauncherTarget[] = [{ engine: 'optimization' }, { engine: 'decision' }, { engine: 'control_systems', algorithms: ['lqr', 'mpc', 'pid_tuning'] }]
+const TARGETS: LauncherTarget[] = [{ engine: 'optimization' }, { engine: 'decision' }, { engine: 'control_systems', algorithms: ['lqr', 'mpc', 'pid_tuning'] }, { engine: 'game_theory' }, { engine: 'inverse_problems' }]
 
 interface Front {
   points: number[][]

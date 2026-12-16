@@ -9,6 +9,7 @@ const TARGETS: LauncherTarget[] = [
   { engine: 'temporal', algorithms: ['change_point', 'periodicity', 'motif'] },
   { engine: 'signal_processing', algorithms: ['spectrum', 'power_spectral', 'wavelet'] },
   { engine: 'network_dynamics', algorithms: ['kuramoto', 'stuart_landau'] },
+  { engine: 'topological' },
 ]
 
 export default function ComplexityLab() {

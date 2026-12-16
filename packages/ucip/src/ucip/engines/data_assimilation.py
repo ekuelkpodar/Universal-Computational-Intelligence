@@ -222,12 +222,25 @@ def _consistency(out: Out, nis, dofs, nees, n):
                                 + ("R or Q too small / model error" if tot > hi else "R or Q too large"))
     if nees is not None and len(nees):
         nees = np.asarray(nees)
-        df = n * len(nees)
-        lo, hi = stats.chi2.ppf([0.025, 0.975], df)
+        T = len(nees)
+        # estimation errors are autocorrelated in time (unlike innovations): use an effective sample size
+        c = nees - nees.mean()
+        var = float(c @ c) / T
+        tau = 1.0
+        if var > 0:
+            for lag in range(1, min(T // 4, 200)):
+                rho = float(c[:-lag] @ c[lag:]) / (T * var)
+                if rho < 0.05:
+                    break
+                tau += 2 * rho
+        t_eff = max(T / tau, 1.0)
+        lo, hi = stats.chi2.ppf([0.025, 0.975], n * t_eff) / t_eff
         res["nees_mean"] = float(nees.mean())
         res["nees_expected"] = n
-        res["nees_consistent"] = bool(lo <= nees.sum() <= hi)
-        out.check("nees_chi2_consistent", res["nees_consistent"], {"sum": float(nees.sum()), "interval": [lo, hi]},
+        res["nees_95_interval_for_mean"] = [float(lo), float(hi)]
+        res["nees_effective_samples"] = float(t_eff)
+        res["nees_consistent"] = bool(lo <= nees.mean() <= hi)
+        out.check("nees_chi2_consistent", res["nees_consistent"], {"mean": float(nees.mean()), "interval": [lo, hi]},
                   severity="warning")
     return res
 
@@ -899,6 +912,17 @@ class DataAssimilationEngine(Engine):
 
         res = optimize.minimize(J, xb, jac=True, method="L-BFGS-B", options={"maxiter": 10_000, "gtol": 1e-10})
         xa = res.x
+        if n <= 2000:  # Gauss-Newton polishing (exact in one step for linear h)
+            Jc, g = J(xa)
+            for _ in range(20):
+                Hx = hj(xa)
+                step = np.linalg.solve(Bi + Hx.T @ Ri @ Hx, g)
+                Jn, gn = J(xa - step)
+                if Jn > Jc + 1e-12 * abs(Jc):
+                    break
+                xa, Jc, g = xa - step, Jn, gn
+                if np.linalg.norm(step) < 1e-12 * max(1.0, np.linalg.norm(xa)):
+                    break
         Ha = hj(xa)
         A = np.linalg.inv(Bi + Ha.T @ Ri @ Ha)
         d = y - h(xb)

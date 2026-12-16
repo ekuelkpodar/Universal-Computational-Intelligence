@@ -185,11 +185,10 @@ class DiscoveryPipeline:
             series = df[v].dropna().astype(float).tolist()
             if len(series) < 20:
                 continue
-            res = self._call(doc, "patterns", "anomaly_detection", "robust_zscore", {"x": series}) or \
-                self._call(doc, "patterns", "anomaly_detection", "statistical", {"X": [[s] for s in series]})
+            res = self._call(doc, "patterns", "anomaly_detection", "statistical_outliers",
+                             {"data": series, "method": "modified_zscore"})
             if res:
-                o = res["outputs"]
-                out.setdefault("anomalies", {})[v] = o.get("n_anomalies", int(np.sum(o.get("labels", [])) if o.get("labels") else 0))
+                out.setdefault("anomalies", {})[v] = res["outputs"].get("n_anomalies")
             if t:
                 fs = 1.0 / float(np.median(np.diff(df[t].astype(float)))) if len(df) > 2 else 1.0
                 spec = self._call(doc, "patterns", "signal_processing", "spectrum", {"signal": series, "sampling_rate": fs})
@@ -314,18 +313,24 @@ class DiscoveryPipeline:
             peqs, p0 = parametrize_equations(c["equations"], states)
             if not p0 or len(p0) > 30:
                 continue
-            res = self._call(doc, "calibration", "inverse_problems", "ode_parameter_fit",
-                             {"equations": peqs, "state_variables": states, "times": tr[t].tolist(),
-                              "observations": {s: tr[s].tolist() for s in states},
-                              "initial_guess": p0, "initial_conditions": {s: float(tr[s].iloc[0]) for s in states}})
-            if res and res["outputs"].get("parameters"):
+            res = self._call(doc, "calibration", "inverse_problems", "ode_parameter_estimation",
+                             {"equations": peqs, "state_vars": states, "t": tr[t].astype(float).tolist(),
+                              "observations": {s: tr[s].astype(float).tolist() for s in states},
+                              "parameters": {k: {"initial": v} for k, v in p0.items()},
+                              "initial_state": {s: float(tr[s].iloc[0]) for s in states},
+                              "n_starts": 2, "profile_likelihood": False}, timeout_s=600)
+            if res and res["outputs"].get("estimates"):
                 from ucip.discovery.parametrize import substitute
 
-                c["calibrated_equations"] = substitute(peqs, res["outputs"]["parameters"])
-                c["calibration"] = {k: res["outputs"].get(k) for k in ("cost", "parameter_std", "condition_number", "identifiable")}
+                est = res["outputs"]["estimates"]
+                est = {k: (v.get("estimate") if isinstance(v, dict) else v) for k, v in est.items()}
+                c["calibrated_equations"] = substitute(peqs, est)
+                c["calibration"] = {"standard_errors": res["outputs"].get("standard_errors"),
+                                    "identifiability": res["outputs"].get("identifiability"),
+                                    "ssr": res["outputs"].get("ssr"), "source_job": doc["jobs"][-1]}
                 refined += 1
         return {"calibrated_candidates": refined,
-                "method": "trajectory least squares (inverse_problems.ode_parameter_fit) initialised at SINDy coefficients"}
+                "method": "trajectory least squares (inverse_problems.ode_parameter_estimation) initialised at SINDy coefficients"}
 
     def _stage_simulation(self, doc, req, ctx) -> dict[str, Any]:
         if ctx["objective"] != "dynamics":

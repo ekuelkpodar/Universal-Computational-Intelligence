@@ -182,17 +182,20 @@ export function StatusBadge({ status, className }: { status: string | null | und
 const fieldCls =
   'w-full rounded border border-line bg-panel px-2 py-1 text-[13px] text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/40 disabled:opacity-60'
 
+/** base field classes; an explicit width in className replaces the default w-full */
+const fieldBase = (className?: string) => (/(^|\s)w-/.test(className ?? '') ? fieldCls.replace(/^w-full /, '') : fieldCls)
+
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...rest} className={cx(fieldCls, 'h-8', className)} />
+  return <input {...rest} className={cx(fieldBase(className), 'h-8', className)} />
 }
 
 export function Textarea({ className, mono, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { mono?: boolean }) {
-  return <textarea {...rest} className={cx(fieldCls, mono && 'font-mono text-xs', className)} />
+  return <textarea {...rest} className={cx(fieldBase(className), mono && 'font-mono text-xs', className)} />
 }
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select {...rest} className={cx(fieldCls, 'h-8 pr-6', className)}>
+    <select {...rest} className={cx(fieldBase(className), 'h-8 pr-6', className)}>
       {children}
     </select>
   )

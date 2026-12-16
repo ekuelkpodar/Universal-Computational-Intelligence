@@ -89,11 +89,34 @@ const UcipNode = memo(function UcipNode({ data, selected }: NodeProps<WfNode>) {
 
 const nodeTypes = { ucip: UcipNode }
 
+/** Layered auto-layout (column = dependency depth) for nodes without stored positions. */
+function autoPositions(def: WorkflowDef): Record<string, { x: number; y: number }> {
+  const byId = Object.fromEntries(def.nodes.map((n) => [n.id, n]))
+  const depth: Record<string, number> = {}
+  const level = (id: string, seen: Set<string>): number => {
+    if (depth[id] !== undefined) return depth[id]
+    if (seen.has(id) || !byId[id]) return 0
+    seen.add(id)
+    const deps = byId[id].depends_on ?? []
+    depth[id] = deps.length ? 1 + Math.max(...deps.map((d) => level(d, seen))) : 0
+    return depth[id]
+  }
+  const rows: Record<number, number> = {}
+  const out: Record<string, { x: number; y: number }> = {}
+  for (const n of def.nodes) {
+    const l = level(n.id, new Set())
+    const r = (rows[l] = (rows[l] ?? -1) + 1)
+    out[n.id] = { x: 40 + l * 250, y: 40 + r * 110 }
+  }
+  return out
+}
+
 function defToFlow(def: WorkflowDef): { nodes: WfNode[]; edges: Edge[] } {
-  const nodes: WfNode[] = def.nodes.map((n, i) => ({
+  const auto = autoPositions(def)
+  const nodes: WfNode[] = def.nodes.map((n) => ({
     id: n.id,
     type: 'ucip',
-    position: n.position ?? { x: 60 + (i % 4) * 260, y: 60 + Math.floor(i / 4) * 140 },
+    position: n.position ?? auto[n.id],
     data: { def: { ...n, type: n.type ?? 'engine', inputs: n.inputs ?? {}, depends_on: n.depends_on ?? [] } },
   }))
   const edges: Edge[] = def.nodes.flatMap((n) => (n.depends_on ?? []).map((d) => ({ id: `${d}->${n.id}`, source: d, target: n.id, animated: false })))
@@ -436,7 +459,7 @@ function Builder() {
       setMeta({ id: def.id, name: def.name, description: def.description ?? '', seed: def.seed ?? 0, tags: def.tags ?? [], version: def.version })
       setValidation(null)
       setSelected(null)
-      setTimeout(() => rf.fitView({ padding: 0.2 }), 50)
+      setTimeout(() => rf.fitView({ padding: 0.2, maxZoom: 1 }), 50)
     },
     [rf, setEdges, setNodes],
   )
@@ -632,6 +655,7 @@ function Builder() {
             onPaneClick={() => setSelected(null)}
             colorMode={theme}
             fitView
+            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
             deleteKeyCode={['Delete']}
             proOptions={{ hideAttribution: true }}
           >

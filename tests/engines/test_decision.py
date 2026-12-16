@@ -95,9 +95,9 @@ def test_mdp_vi_equals_pi(run):
 
 def test_pomdp_tiger(run):
     T = [[[1, 0], [0, 1]], [[0.5, 0.5], [0.5, 0.5]], [[0.5, 0.5], [0.5, 0.5]]]  # listen, open-left, open-right
-    O = [[[0.85, 0.15], [0.15, 0.85]], [[0.5, 0.5], [0.5, 0.5]], [[0.5, 0.5], [0.5, 0.5]]]
+    Obs = [[[0.85, 0.15], [0.15, 0.85]], [[0.5, 0.5], [0.5, 0.5]], [[0.5, 0.5], [0.5, 0.5]]]
     R = [[-1, -1], [-100, 10], [10, -100]]  # state 0 = tiger-left
-    r = run("decision", "pomdp", transitions=T, observations=O, rewards=R, gamma=0.95, belief_resolution=20,
+    r = run("decision", "pomdp", transitions=T, observations=Obs, rewards=R, gamma=0.95, belief_resolution=20,
             query_beliefs=[[0.5, 0.5], [0.99, 0.01], [0.01, 0.99]], action_observation_sequence=[[0, 0], [0, 0]],
             actions=["listen", "open-left", "open-right"])
     acts = [q["action"] for q in r.outputs["policy_at_queries"]]

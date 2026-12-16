@@ -63,6 +63,7 @@ def test_research_orchestrator_with_approvals_and_budget(plat):
     assert r2["hypothesis_ids"] and r2["findings"]["skeptic"]
     assert all(c["identical_outputs"] for c in r2["findings"]["reproducibility"])
     assert "Research report" in r2["report_markdown"]
+    assert r2["findings"]["experiments"]["design_job"] and len(r2["findings"]["experiments"]["candidate_conditions"]) == 8
     roles = {s["role"] for s in r2["steps"]}
     assert {"research_planner", "skeptic", "report_writer"} <= roles
 

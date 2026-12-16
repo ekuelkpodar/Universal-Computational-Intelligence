@@ -31,8 +31,8 @@ export default function Domains() {
         subtitle="Domain plugins package an ontology, units, constraints, example datasets and ready-made workflows on top of the shared engines. Plugins never ship their own engines."
       />
       <div className="mb-3 flex gap-2">
-        <Input className="w-72" placeholder="Search domains, disciplines…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <span className="self-center text-xs text-muted">{list.length} domains</span>
+        <Input className="max-w-md" placeholder="Search domains, disciplines…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <span className="self-center whitespace-nowrap text-xs text-muted">{list.length} domains</span>
       </div>
       {q.isLoading && <Loading />}
       <ErrorBox error={q.error} />

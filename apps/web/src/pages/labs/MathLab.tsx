@@ -24,10 +24,10 @@ const ACTIONS: Action[] = [
   { label: 'Simplify', engine: 'symbolic_computing', alg: 'transform', build: (e) => ({ expression: e, operation: 'simplify' }) },
   { label: 'Expand', engine: 'symbolic_computing', alg: 'transform', build: (e) => ({ expression: e, operation: 'expand' }) },
   { label: 'Factor', engine: 'symbolic_computing', alg: 'transform', build: (e) => ({ expression: e, operation: 'factor' }) },
-  { label: 'd/dv', engine: 'symbolic_computing', alg: 'differentiate', build: (e, v) => ({ expression: e, variables: [v] }) },
-  { label: '∫ dv', engine: 'symbolic_computing', alg: 'integrate', build: (e, v) => ({ expression: e, variable: v }) },
+  { label: 'd/d{v}', engine: 'symbolic_computing', alg: 'differentiate', build: (e, v) => ({ expression: e, variables: [v] }) },
+  { label: '∫ d{v}', engine: 'symbolic_computing', alg: 'integrate', build: (e, v) => ({ expression: e, variable: v }) },
   { label: 'Series @0', engine: 'symbolic_computing', alg: 'series', build: (e, v) => ({ expression: e, variable: v, point: '0', order: 6 }) },
-  { label: 'Limit v→0', engine: 'symbolic_computing', alg: 'limit', build: (e, v) => ({ expression: e, variable: v, point: '0' }) },
+  { label: 'Limit {v}→0', engine: 'symbolic_computing', alg: 'limit', build: (e, v) => ({ expression: e, variable: v, point: '0' }) },
   { label: 'Solve = 0', engine: 'symbolic_computing', alg: 'solve', build: (e, v) => ({ equations: [e], variables: [v] }) },
   { label: 'Roots (numeric)', engine: 'numerical', alg: 'root_find', build: (e, v) => ({ equations: [e], variables: [v], initial_guess: [1] }) },
 ]
@@ -74,7 +74,7 @@ function ExpressionWorkbench() {
     setBusy(a.label)
     try {
       const job = await runJob(a.engine, a.alg, a.build(expr, v), { wait: 20, throwOnFail: false })
-      setResults((r) => [{ label: a.label.replace('v', v), job }, ...r].slice(0, 12))
+      setResults((r) => [{ label: a.label.replace('{v}', v), job }, ...r].slice(0, 12))
     } catch (e) {
       setResults((r) => [{ label: a.label, job: null, error: errorText(e) }, ...r].slice(0, 12))
     } finally {
@@ -107,7 +107,7 @@ function ExpressionWorkbench() {
           <div className="flex flex-wrap gap-1.5">
             {ACTIONS.map((a) => (
               <Button key={a.label} size="sm" variant="outline" disabled={!has(a.engine, a.alg) || !!busy} loading={busy === a.label} onClick={() => void act(a)} title={`${a.engine}.${a.alg}`}>
-                {a.label.replace('v', v)}
+                {a.label.replace('{v}', v)}
               </Button>
             ))}
           </div>

@@ -145,7 +145,7 @@ export default function Knowledge() {
                     </Select>
                   </Field>
                   <Field label="Entity types" hint="From the ontology. None checked = all types.">
-                    <div className="max-h-48 space-y-0.5 overflow-y-auto">
+                    <div className="grid max-h-48 grid-cols-2 gap-x-2 gap-y-0.5 overflow-y-auto">
                       {ontology.data?.classes.map((c) => (
                         <Checkbox
                           key={c}
