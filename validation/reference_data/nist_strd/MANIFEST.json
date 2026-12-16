@@ -237,6 +237,61 @@
       "url": "https://www.itl.nist.gov/div898/strd/univ/data/NumAcc4.dat",
       "sha256": "ca310dc767f5130f980f8280bbe69e26ba414a4d85a89fc11b6c767b828e5fe4",
       "bytes": 15765
+    },
+    "anova/SiRstv.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SiRstv.dat",
+      "sha256": "5a4f02d7f256e18c30dcad1b81e0260bb810b5ac113f6107e06dee168d07663e",
+      "bytes": 2032
+    },
+    "anova/SmLs01.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs01.dat",
+      "sha256": "ad28cac0d4fb79ffea2522b55349083bdea10f12a6f8c46cfbabcccdb4d6b896",
+      "bytes": 6304
+    },
+    "anova/SmLs02.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs02.dat",
+      "sha256": "708e32eaf36769abe7533e7dcd1b6dc67091b60df938dd37c4f0e65660ef7b0b",
+      "bytes": 48430
+    },
+    "anova/SmLs03.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs03.dat",
+      "sha256": "e18404d0628b78670580b230a3a3b6cd997d959d00f92a2883a4da942b19377a",
+      "bytes": 469635
+    },
+    "anova/AtmWtAg.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/AtmWtAg.dat",
+      "sha256": "5a1083c9062d3966f244bffa376fc9b033244abf86a0d0dd016af39cd71fb8a7",
+      "bytes": 3171
+    },
+    "anova/SmLs04.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs04.dat",
+      "sha256": "1308eb1581f28ce6c9de4ca9520fcc729f916c34f1f9dee10fb6e6581e5b4ce7",
+      "bytes": 7064
+    },
+    "anova/SmLs05.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs05.dat",
+      "sha256": "7b1333e6e56ced74145096df774cfb1f6305213cb28f9a8222c418ca85d0c296",
+      "bytes": 55668
+    },
+    "anova/SmLs06.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs06.dat",
+      "sha256": "0c0f09a2df05f2e9db5324a6aaeed85647651e874e9f5c3892b8f29fc4a200f7",
+      "bytes": 541674
+    },
+    "anova/SmLs07.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs07.dat",
+      "sha256": "fd95c510aa8b3ce7f67ddd32846ccead7d9abae441790336c6fb0fcb0ae3558f",
+      "bytes": 7630
+    },
+    "anova/SmLs08.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs08.dat",
+      "sha256": "87dd38dfffeb65d39dbe3e8ba73bd16644fc396c1aad03fc0295225f3ba6aef9",
+      "bytes": 61097
+    },
+    "anova/SmLs09.dat": {
+      "url": "https://www.itl.nist.gov/div898/strd/anova/SmLs09.dat",
+      "sha256": "f4688c5a0d5690fc86fa27e0c5a265eef0b24641e74af27aa72d9615084dd13f",
+      "bytes": 595702
     }
   }
 }

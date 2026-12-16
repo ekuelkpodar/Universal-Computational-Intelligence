@@ -26,6 +26,7 @@ def _quiet():
 def test_reference_files_match_manifest():
     assert N.verify_manifest() == {}
     assert len(N.datasets("lls")) == 11 and len(N.datasets("nls")) == 27 and len(N.datasets("univ")) == 9
+    assert len(N.datasets("anova")) == 11
 
 
 @pytest.mark.parametrize("path", N.datasets("univ"), ids=lambda p: p.stem)
@@ -63,6 +64,20 @@ def test_nonlinear_least_squares(registry, path):
         assert r["lre_estimates"] >= 5.4, r
         assert r["lre_rss"] >= (1.6 if path.stem == "Lanczos1" else 9), r
         assert r["lre_std_errors"] >= (1.9 if path.stem == "Lanczos1" else 6.3), r
+
+
+ANOVA_FLOOR = {"SmLs07": 3, "SmLs08": 2.9, "SmLs09": 2.9, "SiRstv": 12, "AtmWtAg": 9.2}
+
+
+@pytest.mark.parametrize("path", N.datasets("anova"), ids=lambda p: p.stem)
+def test_one_way_anova(registry, path):
+    ds = N.parse(path)
+    r = N.run_anova(registry, ds)
+    assert r["status"] == "ok" and r["df_match"], r
+    floor = ANOVA_FLOOR.get(path.stem, 14 if path.stem in {"SmLs01", "SmLs02", "SmLs03"} else 8.9)
+    assert r["lre_min"] >= floor, r
+    # The float64 rounding of the inputs bounds every double-precision result; stay within half a digit of it.
+    assert r["lre_min"] >= N.anova_float64_bound(ds)["min"] - 0.5, r
 
 
 def test_nonlinear_model_text_is_parsed_not_evaluated():

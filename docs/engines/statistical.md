@@ -19,6 +19,9 @@ the sample size, an effect size, a confidence interval and the assumption checks
   Wilcoxon signed-rank, χ² test of independence, two-sample and normality KS, Shapiro–Wilk,
   one-way ANOVA and Kruskal–Wallis. Effect sizes: Cohen's d / Hedges' g with approximate CI, d_z,
   rank-biserial, common-language effect size, Cramér's V, η², ω², ε².
+  One-way ANOVA also returns the ANOVA table (df, sums of squares, mean squares, F), R² and residual SD;
+  its sums of squares are taken after shifting the data by one observation, so constant leading digits do
+  not cost accuracy.
 - **Regression** (statsmodels): OLS, logistic (Logit) and GLM (Gaussian, binomial, Poisson,
   Gamma-log) with optional HC3 robust errors; diagnostics: Breusch–Pagan, Durbin–Watson,
   Jarque–Bera, VIF, condition number.
@@ -90,8 +93,8 @@ within 0.1; logistic and Poisson GLM recover slopes; Welch p-value equals scipy;
 equals the empirical survival function; BH/Holm adjustments match hand-computed values; power for
 d = 0.5, 80% → 64 per group (`tests/engines/test_statistical.py`).
 
-**External:** descriptive statistics, OLS and nonlinear least squares are scored against all 47 NIST StRD
-univariate, linear and nonlinear datasets (certified values, both starting points for nonlinear problems).
+**External:** descriptive statistics, one-way ANOVA, OLS and nonlinear least squares are scored against all 58
+NIST StRD univariate, ANOVA, linear and nonlinear datasets (certified values, both starting points for nonlinear problems).
 The results, including the weak cases, are in `docs/EXTERNAL_VALIDATION.md`; `tests/validation/` keeps
 them from regressing.
 

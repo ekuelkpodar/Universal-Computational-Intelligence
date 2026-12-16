@@ -217,7 +217,7 @@ class StatisticalEngine(Engine):
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("OLS on synthetic data y = 1 + 2 x1 - 3 x2 + N(0, 0.5^2) (n=500, seed 0) recovers coefficients within "
                  "their 95% CIs; Kaplan-Meier on a censoring-free sample equals the empirical survival function. External: "
-                 "all 47 NIST StRD univariate, linear and nonlinear datasets against certified values "
+                 "all 58 NIST StRD univariate, ANOVA, linear and nonlinear datasets against certified values "
                  "(docs/EXTERNAL_VALIDATION.md).")
 
     # -------------------------------------------------------------- descriptive
@@ -436,17 +436,30 @@ class StatisticalEngine(Engine):
             if not p.groups or len(p.groups) < 2:
                 raise InputValidationError(f"{t} requires 'groups' with >= 2 samples")
             gs = [_clean(g, f"groups[{i}]") for i, g in enumerate(p.groups)]
-            allv = np.concatenate(gs)
-            gm = allv.mean()
-            ss_b = sum(g.size * (g.mean() - gm) ** 2 for g in gs)
-            ss_t = float(np.sum((allv - gm) ** 2))
-            k, N = len(gs), allv.size
+            # Shift by one observation first: for data with many constant leading digits (1e12 + 0.1, NIST StRD
+            # SmLs07-09) the subtraction is exact, and the means and sums of squares are then taken on small
+            # numbers. Means of the raw values lose digits there.
+            shift = float(gs[0][0])
+            ds = [g - shift for g in gs]
+            alld = np.concatenate(ds)
+            gm = alld.mean()
+            ss_b = float(sum(d.size * (d.mean() - gm) ** 2 for d in ds))
+            ss_t = float(np.sum((alld - gm) ** 2))
+            k, N = len(gs), alld.size
             if t == "anova_oneway":
-                r = stats.f_oneway(*gs)
-                ms_w = (ss_t - ss_b) / (N - k)
+                if N <= k:
+                    raise InputValidationError("anova_oneway needs more observations than groups")
+                # within-group sum of squares from deviations, not as total minus between
+                ss_w = float(sum(np.sum((d - d.mean()) ** 2) for d in ds))
+                ms_b, ms_w = ss_b / (k - 1), ss_w / (N - k)
+                F = ms_b / ms_w if ms_w > 0 else float("inf")
                 omega = (ss_b - (k - 1) * ms_w) / (ss_t + ms_w)
                 lev = stats.levene(*gs)
-                res.update(statistic=r.statistic, df=[k - 1, N - k], p_value=r.pvalue, n=[g.size for g in gs],
+                res.update(statistic=F, df=[k - 1, N - k], p_value=float(stats.f.sf(F, k - 1, N - k)), n=[g.size for g in gs],
+                           anova_table={"between": {"df": k - 1, "sum_sq": float(ss_b), "mean_sq": float(ms_b), "F": F},
+                                        "within": {"df": N - k, "sum_sq": ss_w, "mean_sq": float(ms_w)},
+                                        "total": {"df": N - 1, "sum_sq": ss_t}},
+                           r_squared=float(ss_b / (ss_b + ss_w)), residual_sd=float(np.sqrt(ms_w)),
                            effect_size={"eta_squared": ss_b / ss_t, "omega_squared": omega},
                            assumptions_check={"levene_p": float(lev.pvalue),
                                               "normality_groups": [_normality(g) for g in gs]})
@@ -881,12 +894,13 @@ class StatisticalEngine(Engine):
             gs = [as_array(g, f"groups[{i}]", 1) for i, g in enumerate(p.groups)]
             if len(gs) < 2 or any(g.size < 2 for g in gs):
                 raise InputValidationError("need >= 2 groups with >= 2 values")
-            allv = np.concatenate(gs)
-            gm = allv.mean()
-            ss_b = sum(g.size * (g.mean() - gm) ** 2 for g in gs)
-            ss_t = float(np.sum((allv - gm) ** 2))
-            k, N = len(gs), allv.size
-            ms_w = (ss_t - ss_b) / (N - k)
+            ds = [g - float(gs[0][0]) for g in gs]  # shifted, as in hypothesis_test's anova_oneway
+            alld = np.concatenate(ds)
+            gm = alld.mean()
+            ss_b = float(sum(d.size * (d.mean() - gm) ** 2 for d in ds))
+            ss_t = float(np.sum((alld - gm) ** 2))
+            k, N = len(gs), alld.size
+            ms_w = float(sum(np.sum((d - d.mean()) ** 2) for d in ds)) / (N - k)
             eta = ss_b / ss_t
             return Out({"eta_squared": eta, "omega_squared": (ss_b - (k - 1) * ms_w) / (ss_t + ms_w),
                         "cohen_f": float(np.sqrt(eta / (1 - eta))) if eta < 1 else float("inf"), "k": k, "N": N})

@@ -183,6 +183,7 @@ def main() -> int:
     lls = [N.run_lls(reg, N.parse(p)) for p in N.datasets("lls")]
     nls = [N.run_nls(reg, ds, s) for p in N.datasets("nls") for ds in [N.parse(p)] for s in (0, 1)]
     univ = [N.run_univ(reg, N.parse(p)) for p in N.datasets("univ")]
+    anova = [(N.run_anova(reg, ds), N.anova_float64_bound(ds)) for p in N.datasets("anova") for ds in [N.parse(p)]]
     ivp_lines = _ivp_section(reg)
     lp_lines = _lp_section(reg)
 
@@ -200,7 +201,7 @@ def main() -> int:
         "",
         "Scores are log relative errors (LRE, McCullough 1998, *The American Statistician* 52:358): the number of "
         "correct significant digits, `-log10(|estimate - certified| / |certified|)`, capped at the precision NIST "
-        "certifies (15 digits for linear and univariate, 11 for nonlinear). Each cell is the minimum over the "
+        "certifies (15 digits for linear, univariate and ANOVA, 11 for nonlinear). Each cell is the minimum over the "
         "parameters of that dataset. Roughly: 4 or more digits is usable, 6 or more is good for double precision.",
         "",
         "## Univariate summary statistics (`statistical.descriptive`)",
@@ -210,6 +211,20 @@ def main() -> int:
         *[f"| {r['name']} | {r.get('difficulty', '?')} | {_f(r.get('lre_mean'))} | {_f(r.get('lre_std'))} |" for r in univ],
         "",
         "The certified lag-1 autocorrelation is not scored: `descriptive` does not report it.",
+        "",
+        "## One-way analysis of variance (`statistical.hypothesis_test`, `anova_oneway`)",
+        "",
+        "Scored against the certified ANOVA table (between- and within-group sums of squares and mean squares, F, "
+        "R² and residual SD); each score is the minimum over those. The responses reach the engine as float64 values, "
+        "as from any client. `float64 bound` is the score of the exact ANOVA of those rounded values, computed here in "
+        "rational arithmetic: no double-precision result can do better. On SmLs07-09 the responses carry 13 constant "
+        "leading digits (1000000000000.4 and so on), so input rounding alone leaves about 4 correct digits.",
+        "",
+        "| dataset | difficulty | observations | groups | engine | float64 bound | F | degrees of freedom |",
+        "|---|---|---|---|---|---|---|---|",
+        *[f"| {r['name']} | {r.get('difficulty', '?')} | {r.get('n', '?')} | {r.get('groups', '?')} | "
+          f"{_f(r.get('lre_min'))} | {_f(b['min'])} | {_f(r['lre']['F']) if 'lre' in r else '—'} | "
+          f"{'match' if r.get('df_match') else 'MISMATCH'} |" for r, b in anova],
         "",
         "## Linear least squares (`statistical.regression`, OLS)",
         "",
@@ -241,15 +256,15 @@ def main() -> int:
         "; for Wampler3-5, where it is nonzero, the estimate scores fall as it grows. Lanczos1's "
         f"certified residual sum of squares is {_rss('Lanczos1')}, so its standard errors sit at the limit of double "
         "precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.",
-        "- Scope: these datasets validate the statistical engine's descriptive statistics, OLS and nonlinear least "
-        "squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, and the Netlib LP problems "
+        "- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and "
+        "nonlinear least squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, and the Netlib LP problems "
         "validate `optimization.linear_program`. Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",
         "",
     ]
     Path(args.output).write_text("\n".join(lines))
-    print(f"wrote {args.output}: {len(univ)} univariate, {len(lls)} linear, {len(nls)} nonlinear runs")
+    print(f"wrote {args.output}: {len(univ)} univariate, {len(anova)} ANOVA, {len(lls)} linear, {len(nls)} nonlinear runs")
     return 0
 
 

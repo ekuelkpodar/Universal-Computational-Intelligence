@@ -21,8 +21,8 @@ enforced and tested.
 ## External validation
 
 `validation/run_external_validation.py` scores engines against published reference data with certified
-values and writes `docs/EXTERNAL_VALIDATION.md`. So far this covers the statistical engine against the 47 NIST
-Statistical Reference Datasets (univariate summaries, linear and nonlinear least squares), and the numerical
+values and writes `docs/EXTERNAL_VALIDATION.md`. So far this covers the statistical engine against the 58 NIST
+Statistical Reference Datasets (univariate summaries, one-way ANOVA, linear and nonlinear least squares), and the numerical
 engine's `ode_solve` against six stiff problems of the Test Set for IVP Solvers, and the optimization engine's
 `linear_program` against the optimal values of 41 Netlib LP problems. The NIST files are stored
 unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. The IVP test set files are

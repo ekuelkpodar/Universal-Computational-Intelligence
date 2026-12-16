@@ -27,6 +27,8 @@ SETS = {
                                              "Thurber", "BoxBOD", "Rat42", "MGH10", "Eckerle4", "Rat43", "Bennett5"]),
     "univ": (f"{BASE}/univ/data", ["PiDigits", "Lottery", "Lew", "Mavro", "Michelso", "NumAcc1", "NumAcc2",
                                     "NumAcc3", "NumAcc4"]),
+    "anova": (f"{BASE}/anova", ["SiRstv", "SmLs01", "SmLs02", "SmLs03", "AtmWtAg", "SmLs04", "SmLs05", "SmLs06",
+                                 "SmLs07", "SmLs08", "SmLs09"]),
 }
 OUT = Path(__file__).resolve().parents[1] / "validation" / "reference_data" / "nist_strd"
 

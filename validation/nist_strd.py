@@ -59,7 +59,7 @@ def _difficulty(text: str) -> str:
     return m.group(1).lower() if m else "unknown"
 
 
-CAP = {"lls": 15.0, "univ": 15.0, "nls": 11.0}
+CAP = {"lls": 15.0, "univ": 15.0, "nls": 11.0, "anova": 15.0}
 
 
 def parse(path: Path) -> dict[str, Any]:
@@ -101,6 +101,15 @@ def parse(path: Path) -> dict[str, Any]:
             if re.search(r"\+\s*e\s*$", ln):
                 break
         out["model_text"] = " ".join(model)
+    elif kind == "anova":
+        b = re.search(rf"^Between \w+\s+(\d+)\s+({NUM})\s+({NUM})\s+({NUM})\s*$", text, re.M)
+        w = re.search(rf"^Within \w+\s+(\d+)\s+({NUM})\s+({NUM})\s*$", text, re.M)
+        out["certified"] = {"df_between": int(b.group(1)), "ss_between": b.group(2), "ms_between": b.group(3),
+                            "F": b.group(4), "df_within": int(w.group(1)), "ss_within": w.group(2),
+                            "ms_within": w.group(3),
+                            "r_squared": re.search(rf"Certified R-Squared\s+({NUM})", text).group(1),
+                            "residual_sd": re.search(rf"Standard Deviation\s+({NUM})", text).group(1)}
+        out["constant_digits"] = int(m.group(1)) if (m := re.search(r"(\d+) Constant Leading Digits", text)) else 0
     else:  # univariate
         out["certified"] = {"mean": re.search(rf"ybar:\s+({NUM})", text).group(1),
                             "std": re.search(rf"\bs:\s+({NUM})", text).group(1),
@@ -183,6 +192,56 @@ def run_nls(registry, ds: dict[str, Any], start: int) -> dict[str, Any]:
             "lre_std_errors": min(lre(e, c, 11) for e, c in zip(se, cert["std_errors"], strict=True)),
             "lre_rss": lre(o["residual_sum_of_squares"], cert["residual_sum_of_squares"], 11),
             "lre_residual_std": lre(o["residual_std"], cert["residual_std"], 11)}
+
+
+ANOVA_KEYS = {"ss_between": ("between", "sum_sq"), "ms_between": ("between", "mean_sq"), "F": ("between", "F"),
+              "ss_within": ("within", "sum_sq"), "ms_within": ("within", "mean_sq")}
+
+
+def run_anova(registry, ds: dict[str, Any]) -> dict[str, Any]:
+    """One-way ANOVA (``statistical.hypothesis_test``, ``anova_oneway``) against the certified ANOVA table.
+
+    The responses go to the engine as the float64 values a client would send; on SmLs07-09 (13 constant leading
+    digits) that rounding alone bounds the attainable accuracy.
+    """
+    labels, y = ds["data"][:, 0], ds["data"][:, 1]
+    groups = [y[labels == g].tolist() for g in sorted(set(labels.tolist()))]
+    res = _execute(registry, "statistical", "hypothesis_test", {"test": "anova_oneway", "groups": groups})
+    if res.status.value != "succeeded":
+        return {"name": ds["name"], "status": "failed", "error": res.errors[:1]}
+    o, cert = res.outputs, ds["certified"]
+    table = o["anova_table"]
+    lres = {k: lre(table[row][col], cert[k]) for k, (row, col) in ANOVA_KEYS.items()}
+    lres["r_squared"] = lre(o["r_squared"], cert["r_squared"])
+    lres["residual_sd"] = lre(o["residual_sd"], cert["residual_sd"])
+    df_ok = table["between"]["df"] == cert["df_between"] and table["within"]["df"] == cert["df_within"]
+    return {"name": ds["name"], "status": "ok", "difficulty": ds["difficulty"], "constant_digits": ds["constant_digits"],
+            "n": int(y.size), "groups": len(groups), "df_match": df_ok, "lre": lres, "lre_min": min(lres.values())}
+
+
+def anova_float64_bound(ds: dict[str, Any]) -> dict[str, float]:
+    """LRE of the exact ANOVA table of the float64-rounded responses, computed in rational arithmetic.
+
+    This is the best any double-precision client can score: the error left is the rounding of the inputs
+    themselves, before the engine sees them.
+    """
+    from fractions import Fraction
+
+    labels, y = ds["data"][:, 0], ds["data"][:, 1]
+    groups = [[Fraction(float(v)) for v in y[labels == g]] for g in sorted(set(labels.tolist()))]
+    k, n = len(groups), sum(len(g) for g in groups)
+    means = [sum(g) / len(g) for g in groups]
+    gm = sum(sum(g) for g in groups) / n
+    ss_b = sum(len(g) * (m - gm) ** 2 for g, m in zip(groups, means, strict=True))
+    ss_w = sum(sum((v - m) ** 2 for v in g) for g, m in zip(groups, means, strict=True))
+    ms_b, ms_w = ss_b / (k - 1), ss_w / (n - k)
+    exact = {"ss_between": ss_b, "ms_between": ms_b, "F": ms_b / ms_w, "ss_within": ss_w, "ms_within": ms_w,
+             "r_squared": ss_b / (ss_b + ss_w)}
+    cert = ds["certified"]
+    out = {k_: lre(float(v), cert[k_]) for k_, v in exact.items()}
+    out["residual_sd"] = lre(math.sqrt(float(ms_w)), cert["residual_sd"])
+    out["min"] = min(out.values())
+    return out
 
 
 def run_univ(registry, ds: dict[str, Any]) -> dict[str, Any]:
