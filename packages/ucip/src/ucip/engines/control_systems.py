@@ -266,6 +266,21 @@ class FOPDTInputs(Inputs):
     y0: float | None = Field(None, description="initial steady state (default: mean of samples before the step)")
 
 
+class HinfSynInputs(Inputs):
+    """Standard H-infinity problem in DGKF normalised form (D11 = 0, D22 = 0)."""
+
+    A: Matrix
+    B1: Matrix = Field(..., description="disturbance input matrix")
+    B2: Matrix = Field(..., description="control input matrix")
+    C1: Matrix = Field(..., description="performance output matrix")
+    C2: Matrix = Field(..., description="measurement matrix")
+    D12: Matrix = Field(..., description="control feedthrough to z; must satisfy D12'[C1 D12] = [0 I]")
+    D21: Matrix = Field(..., description="disturbance feedthrough to y; must satisfy [B1; D21] D21' = [0; I]")
+    gamma_max: float = Field(1e4, gt=0, description="upper end of the gamma search")
+    gamma_tol: float = Field(1e-6, gt=0, lt=0.1, description="relative tolerance of the gamma bisection")
+    margin: float = Field(1.01, ge=1.0, le=2.0, description="controller is built at margin * gamma_min (central controller degenerates at gamma_min)")
+
+
 class NormInputs(Inputs):
     system: SystemSpec
     tol: float = Field(1e-8, gt=0, lt=1e-2)
@@ -291,16 +306,18 @@ class ControlSystemsEngine(Engine):
         "Transfer-function algorithms are SISO; state-space algorithms support MIMO where noted.",
         "Time delays are not represented in LTI models (FOPDT dead time is identified but simulated only via Padé if needed).",
         "MPC is linear with quadratic cost; nonlinear MPC (do-mpc/CasADi) is not available.",
-        "H-infinity synthesis (hinfsyn/mixsyn) and mu-analysis need slycot and are not implemented; only norm computation is.",
+        "H-infinity synthesis covers the DGKF-normalised output-feedback problem (D11 = D22 = 0); loop shifting / "
+        "scaling of general plants, mixed-sensitivity weighting helpers and mu-analysis are not implemented.",
         "Adaptive control (MRAC, gain scheduling) is not implemented.",
     ]
-    planned = ["H-infinity controller synthesis (slycot hinfsyn/mixsyn)", "mu-analysis / structured singular value",
+    planned = ["H-infinity synthesis for general plants (loop shifting) and mixed-sensitivity helpers", "mu-analysis / structured singular value",
                "adaptive control (MRAC, self-tuning regulators)", "nonlinear MPC (do-mpc/CasADi)", "gain scheduling",
                "subspace identification (N4SID)", "time-delay systems beyond Padé approximation"]
     status = ImplementationStatus.PARTIAL
     benchmark = ("PID on G(s) = 1/(s^2+2s+1): closed-loop poles in the LHP and steady-state error ≈ 0 with integral action; "
                  "LQR on the double integrator matches the analytic gain K = [1, √3] and scipy's CARE solution; "
-                 "Routh-Hurwitz sign changes equal the number of RHP roots; ARX recovers known coefficients.")
+                 "Routh-Hurwitz sign changes equal the number of RHP roots; ARX recovers known coefficients; H-infinity "
+                 "synthesis reaches the analytic optimum gamma = a + sqrt(a^2 + 2) of a scalar plant.")
 
     # ------------------------------------------------------------------ modelling
     @algorithm("lti_model", inputs=ModelInputs, capabilities=["transfer_functions", "state_space", "model_conversion",
@@ -891,6 +908,117 @@ class ControlSystemsEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ norms
+    @algorithm("hinf_synthesis", inputs=HinfSynInputs,
+               capabilities=["h_infinity_synthesis", "robust_control", "riccati_equation", "output_feedback"],
+               backend="two H-infinity Riccati equations via ordered Schur (scipy) + gamma bisection; DGKF central controller",
+               complexity="O(bisection steps * n^3)",
+               references=["Doyle, Glover, Khargonekar & Francis 1989, IEEE Trans. Automatic Control 34(8)",
+                           "Zhou, Doyle & Glover 1996, Robust and Optimal Control"],
+               assumptions=["D11 = 0, D22 = 0 and the DGKF normalisation D12'[C1 D12] = [0 I], [B1; D21] D21' = [0; I]",
+                            "(A, B2) stabilisable and (C2, A) detectable; the regularity rank conditions hold", SAFETY_NOTE])
+    def hinf_synthesis(self, p: HinfSynInputs, ctx) -> Out:
+        """Sub-optimal H-infinity output-feedback controller: bisect for the smallest achievable gamma, then build the
+        central controller at margin * gamma and verify closed-loop stability and the closed-loop H-infinity norm."""
+        A = as_array(p.A, "A", 2)
+        n = A.shape[0]
+        if A.shape != (n, n):
+            raise InputValidationError("A must be square")
+        B1, B2, C1, C2 = as_array(p.B1, "B1", 2), as_array(p.B2, "B2", 2), as_array(p.C1, "C1", 2), as_array(p.C2, "C2", 2)
+        D12, D21 = as_array(p.D12, "D12", 2), as_array(p.D21, "D21", 2)
+        nw, nu, nz, ny = B1.shape[1], B2.shape[1], C1.shape[0], C2.shape[0]
+        shapes = {"B1": (B1.shape, (n, nw)), "B2": (B2.shape, (n, nu)), "C1": (C1.shape, (nz, n)), "C2": (C2.shape, (ny, n)),
+                  "D12": (D12.shape, (nz, nu)), "D21": (D21.shape, (ny, nw))}
+        bad = {k: v[0] for k, v in shapes.items() if v[0] != v[1]}
+        if bad or n > 200:
+            raise InputValidationError(f"inconsistent or too large dimensions: {bad or n}")
+        tol_n = 1e-9 * max(1.0, float(np.abs(np.hstack([C1, D12])).max()), float(np.abs(np.vstack([B1, D21])).max()))
+        if not (np.allclose(D12.T @ C1, 0, atol=tol_n) and np.allclose(D12.T @ D12, np.eye(nu), atol=tol_n)):
+            raise InputValidationError("D12'[C1 D12] must equal [0 I] (normalise the problem first)")
+        if not (np.allclose(B1 @ D21.T, 0, atol=tol_n) and np.allclose(D21 @ D21.T, np.eye(ny), atol=tol_n)):
+            raise InputValidationError("[B1; D21] D21' must equal [0; I] (normalise the problem first)")
+
+        def riccati(Am, R, Q):
+            """Stabilising solution of Am'X + X Am + X R X + Q = 0, or None."""
+            H = np.block([[Am, R], [-Q, -Am.T]])
+            ev = np.linalg.eigvals(H)
+            if np.any(np.abs(ev.real) < 1e-9 * max(1.0, float(np.abs(ev).max()))):
+                return None
+            T, Z, k = linalg.schur(H, sort="lhp")
+            if k != n:
+                return None
+            X1, X2 = Z[:n, :n], Z[n:, :n]
+            if np.linalg.cond(X1) > 1e12:
+                return None
+            X = np.real(X2 @ np.linalg.inv(X1))
+            X = (X + X.T) / 2
+            res = Am.T @ X + X @ Am + X @ R @ X + Q
+            if np.abs(res).max() > 1e-6 * max(1.0, np.abs(X).max()):
+                return None
+            return X
+
+        def solve(g):
+            X = riccati(A, B1 @ B1.T / g**2 - B2 @ B2.T, C1.T @ C1)
+            Y = riccati(A.T, C1.T @ C1 / g**2 - C2.T @ C2, B1 @ B1.T)
+            if X is None or Y is None:
+                return None
+            ex, ey = np.linalg.eigvalsh(X), np.linalg.eigvalsh(Y)
+            scale = max(1.0, float(np.abs(ex).max()), float(np.abs(ey).max()))
+            if ex.min() < -1e-8 * scale or ey.min() < -1e-8 * scale:
+                return None
+            rho = float(np.max(np.abs(np.linalg.eigvals(X @ Y))))
+            if rho >= g**2 * (1 - 1e-9):
+                return None
+            return X, Y, rho
+
+        hi = p.gamma_max
+        if solve(hi) is None:
+            raise InputValidationError(f"no stabilising H-infinity controller found with gamma <= {p.gamma_max}; check "
+                                       "stabilisability/detectability or raise gamma_max")
+        lo = 0.0
+        it = 0
+        while hi - lo > p.gamma_tol * hi and it < 200:
+            ctx.check_cancelled()
+            mid = (lo + hi) / 2
+            if mid > 0 and solve(mid) is not None:
+                hi = mid
+            else:
+                lo = mid
+            it += 1
+        gamma_min = hi
+        g = gamma_min * p.margin
+        sol = solve(g)
+        if sol is None:  # the feasible set is upward closed in theory; numerically step up a little
+            for k in range(1, 20):
+                g = gamma_min * (p.margin + 0.01 * k)
+                sol = solve(g)
+                if sol is not None:
+                    break
+        if sol is None:
+            raise InputValidationError("could not build the controller near gamma_min (numerical difficulty)")
+        X, Y, rho = sol
+        F = -B2.T @ X
+        L = -Y @ C2.T
+        Z = np.linalg.inv(np.eye(n) - Y @ X / g**2)
+        Ak = A + B1 @ B1.T @ X / g**2 + B2 @ F + Z @ L @ C2
+        Bk = -Z @ L
+        Ck = F
+        Acl = np.block([[A, B2 @ Ck], [Bk @ C2, Ak]])
+        Bcl = np.vstack([B1, Bk @ D21])
+        Ccl = np.hstack([C1, D12 @ Ck])
+        Dcl = np.zeros((nz, nw))
+        poles = np.linalg.eigvals(Acl)
+        stable = bool(np.all(poles.real < -1e-9))
+        cl_norm = hinf_norm(Acl, Bcl, Ccl, Dcl)[0] if stable else float("inf")
+        out = Out({"gamma_min": gamma_min, "gamma": g, "bisection_iterations": it,
+                   "controller": {"A": Ak, "B": Bk, "C": Ck, "D": np.zeros((nu, ny))},
+                   "X_inf": X, "Y_inf": Y, "spectral_radius_XY": rho,
+                   "closed_loop": {"stable": stable, "poles": _cplx(poles), "hinf_norm": cl_norm}})
+        out.check("closed_loop_stable", stable)
+        out.check("closed_loop_norm_below_gamma", cl_norm <= g * (1 + 1e-6), {"norm": cl_norm, "gamma": g})
+        out.warnings.append(f"gamma_min is the smallest gamma for which the Riccati conditions hold, to relative "
+                            f"tolerance {p.gamma_tol}; the controller is built at gamma = {g:.6g}.")
+        return out
+
     @algorithm("system_norms", inputs=NormInputs, capabilities=["h_infinity_norm", "h2_norm", "robustness_analysis"],
                backend="Hamiltonian bisection (Boyd-Balakrishnan) + frequency sweep; H2 via Lyapunov Gramian",
                assumptions=["Continuous-time, asymptotically stable system for finite norms"])
@@ -908,41 +1036,7 @@ class ControlSystemsEngine(Engine):
             out = Out({"stable": False, "hinf_norm": float("inf"), "h2_norm": float("inf")})
             out.warnings.append("unstable system: norms are infinite")
             return out
-        w = np.r_[0.0, np.logspace(-4, 4, 2000)]
-
-        def sigma_max(wi: float) -> float:
-            if A.size == 0:
-                return float(np.linalg.norm(D, 2))
-            G = C @ np.linalg.solve(1j * wi * np.eye(A.shape[0]) - A, B) + D
-            return float(np.linalg.norm(G, 2))
-
-        sw = np.array([sigma_max(wi) for wi in w])
-        sweep = float(sw.max())
-        w_peak = float(w[int(np.argmax(sw))])
-        lo, hi = max(sweep, float(np.linalg.norm(D, 2))), max(2 * sweep, 1e-12)
-
-        def has_imag_eig(g: float) -> bool:
-            Rm = g**2 * np.eye(D.shape[1]) - D.T @ D
-            Ri = np.linalg.inv(Rm)
-            A11 = A + B @ Ri @ D.T @ C
-            H = np.block([[A11, B @ Ri @ B.T], [-C.T @ (np.eye(D.shape[0]) + D @ Ri @ D.T) @ C, -A11.T]])
-            ev = np.linalg.eigvals(H)
-            return bool(np.any(np.abs(ev.real) < 1e-8 * max(1.0, float(np.abs(ev).max()))))
-
-        if A.size:
-            while has_imag_eig(hi):
-                hi *= 2
-            it = 0
-            while (hi - lo) > p.tol * max(1.0, lo) and it < 200:
-                mid = 0.5 * (lo + hi)
-                if has_imag_eig(mid):
-                    lo = mid
-                else:
-                    hi = mid
-                it += 1
-            hinf = 0.5 * (lo + hi)
-        else:
-            hinf = sweep
+        hinf, sweep, w_peak, w, sw = hinf_norm(A, B, C, D, p.tol)
         h2 = None
         if np.allclose(D, 0):
             Wc = linalg.solve_continuous_lyapunov(A, -B @ B.T)
@@ -952,6 +1046,47 @@ class ControlSystemsEngine(Engine):
         out.check("bisection_consistent_with_sweep", hinf >= sweep * (1 - 1e-6), {"bisection": hinf, "sweep": sweep})
         out.visualizations.append(viz.line("Maximum singular value", np.log10(np.maximum(w, 1e-4)), {"σmax": sw}, "log10 ω", "gain"))
         return out
+
+
+def hinf_norm(A: np.ndarray, B: np.ndarray, C: np.ndarray, D: np.ndarray, tol: float = 1e-8):
+    """H-infinity norm of a stable continuous-time system by Hamiltonian bisection (Boyd-Balakrishnan), bracketed by a
+    frequency sweep. Returns (norm, sweep maximum, sweep peak frequency, frequencies, sweep values)."""
+    w = np.r_[0.0, np.logspace(-4, 4, 2000)]
+
+    def sigma_max(wi: float) -> float:
+        if A.size == 0:
+            return float(np.linalg.norm(D, 2))
+        G = C @ np.linalg.solve(1j * wi * np.eye(A.shape[0]) - A, B) + D
+        return float(np.linalg.norm(G, 2))
+
+    sw = np.array([sigma_max(wi) for wi in w])
+    sweep = float(sw.max())
+    w_peak = float(w[int(np.argmax(sw))])
+    lo, hi = max(sweep, float(np.linalg.norm(D, 2))), max(2 * sweep, 1e-12)
+
+    def has_imag_eig(g: float) -> bool:
+        Rm = g**2 * np.eye(D.shape[1]) - D.T @ D
+        Ri = np.linalg.inv(Rm)
+        A11 = A + B @ Ri @ D.T @ C
+        H = np.block([[A11, B @ Ri @ B.T], [-C.T @ (np.eye(D.shape[0]) + D @ Ri @ D.T) @ C, -A11.T]])
+        ev = np.linalg.eigvals(H)
+        return bool(np.any(np.abs(ev.real) < 1e-8 * max(1.0, float(np.abs(ev).max()))))
+
+    if A.size:
+        while has_imag_eig(hi):
+            hi *= 2
+        it = 0
+        while (hi - lo) > tol * max(1.0, lo) and it < 200:
+            mid = 0.5 * (lo + hi)
+            if has_imag_eig(mid):
+                lo = mid
+            else:
+                hi = mid
+            it += 1
+        hinf = 0.5 * (lo + hi)
+    else:
+        hinf = sweep
+    return hinf, sweep, w_peak, w, sw
 
 
 def _fit_fopdt(t: np.ndarray, y: np.ndarray, du: float, t_step: float, y0: float):

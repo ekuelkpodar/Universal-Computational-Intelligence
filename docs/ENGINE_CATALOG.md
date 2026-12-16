@@ -32,7 +32,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 26 | [Symbolic Computing Engine](engines/symbolic_computing.md) (`symbolic_computing`) | implemented | 10/10 | mathematical-foundations | d/dx sin(x^2) = 2x cos(x^2); simplify(sin^2 x + cos^2 x) = 1; integral of exp(-x^2) over R = sqrt(pi); x^2 - 5x + 6 = 0 has roots {2, 3}; E = m c^2 is dimensionally consistent while E = m c is not. |
 | 27 | [Information Theory Engine](engines/information_theory.md) (`information_theory`) | implemented | 8/8 | complexity-and-information | Fair coin entropy = 1 bit; MI of independent uniform variables ~ 0 (plug-in < 0.01 bits at n=20000); KSG MI of a bivariate Gaussian (rho=0.8) within 0.05 nats of -0.5 ln(1-rho^2); TE detects y_t = x_{t-1} coupling (p < 0.01) and not the reverse; PID of XOR is 1 bit synergy. |
 | 28 | [Signal Processing Engine](engines/signal_processing.md) (`signal_processing`) | implemented | 11/11 | signals-and-dynamics | Sum of 50 Hz and 120 Hz sinusoids (fs = 1 kHz, 2 s, Gaussian noise sd 0.5): FFT and Welch PSD recover both frequencies within one frequency bin; a 4th-order Butterworth low-pass at 80 Hz removes the 120 Hz component (> 20 dB attenuation); cross-correlation recovers a known 25-sample delay. |
-| 29 | [Control Systems Engine](engines/control_systems.md) (`control_systems`) | partial | 13/13 | dynamical-systems | PID on G(s) = 1/(s^2+2s+1): closed-loop poles in the LHP and steady-state error ≈ 0 with integral action; LQR on the double integrator matches the analytic gain K = [1, √3] and scipy's CARE solution; Routh-Hurwitz sign changes equal the number of RHP roots; ARX recovers known coefficients. |
+| 29 | [Control Systems Engine](engines/control_systems.md) (`control_systems`) | partial | 14/14 | dynamical-systems | PID on G(s) = 1/(s^2+2s+1): closed-loop poles in the LHP and steady-state error ≈ 0 with integral action; LQR on the double integrator matches the analytic gain K = [1, √3] and scipy's CARE solution; Routh-Hurwitz sign changes equal the number of RHP roots; ARX recovers known coefficients; H-infinity synthesis reaches the analytic optimum gamma = a + sqrt(a^2 + 2) of a scalar plant. |
 | 30 | [Game Theory Engine](engines/game_theory.md) (`game_theory`) | partial | 11/11 | decision-and-optimization | Matching pennies (1/2, 1/2) with value 0; prisoner's dilemma unique NE (D, D); battle of the sexes three equilibria; rock-paper-scissors uniform; Rubinstein split (1-d2)/(1-d1 d2). |
 | 31 | [Topological Data Analysis Engine](engines/topological.md) (`topological`) | partial | 8/8 | complexity-and-information | Noisy circle (n=200, radius 1, noise 0.05): exactly one dominant H1 feature with lifetime > 1 and > 5x the second; VR complex of a square at r=1.1 has Euler characteristic 0 and Betti (1, 1); cubical H0 of an image with two basins gives one finite pair with the correct birth/death. |
 | 32 | [Multiscale Engine](engines/multiscale.md) (`multiscale`) | partial | 11/11 | complex-systems | Aggregations conserve a known invariant: total particle mass after CIC/NGP coarse-graining, total edge weight after network renormalization, wavelet energy (Parseval) and hierarchical sums all to machine precision; the random-walk diffusion coefficient estimated from the MSD is within tolerance of σ²/(2Δt) and the walker density matches the heat kernel. |
@@ -45,7 +45,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 11/12 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 411 algorithms, 410 available in this environment.
+Total: 40 engines, 412 algorithms, 411 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -552,14 +552,14 @@ Linear control analysis and design in simulation: transfer functions and state s
 - **Optional packages:** slycot, do-mpc, casadi, GEKKO, harold
 - **Data modalities:** transfer_functions, state_space, time_series
 
-**Planned (not implemented):** H-infinity controller synthesis (slycot hinfsyn/mixsyn); mu-analysis / structured singular value; adaptive control (MRAC, self-tuning regulators); nonlinear MPC (do-mpc/CasADi); gain scheduling; subspace identification (N4SID); time-delay systems beyond Padé approximation
+**Planned (not implemented):** H-infinity synthesis for general plants (loop shifting) and mixed-sensitivity helpers; mu-analysis / structured singular value; adaptive control (MRAC, self-tuning regulators); nonlinear MPC (do-mpc/CasADi); gain scheduling; subspace identification (N4SID); time-delay systems beyond Padé approximation
 
 **Limitations:**
 - Simulation only; no hardware or real-time interfaces.
 - Transfer-function algorithms are SISO; state-space algorithms support MIMO where noted.
 - Time delays are not represented in LTI models (FOPDT dead time is identified but simulated only via Padé if needed).
 - MPC is linear with quadratic cost; nonlinear MPC (do-mpc/CasADi) is not available.
-- H-infinity synthesis (hinfsyn/mixsyn) and mu-analysis need slycot and are not implemented; only norm computation is.
+- H-infinity synthesis covers the DGKF-normalised output-feedback problem (D11 = D22 = 0); loop shifting / scaling of general plants, mixed-sensitivity weighting helpers and mu-analysis are not implemented.
 - Adaptive control (MRAC, gain scheduling) is not implemented.
 
 ## 30. Game Theory Engine (`game_theory`)

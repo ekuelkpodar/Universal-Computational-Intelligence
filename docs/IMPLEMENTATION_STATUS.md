@@ -26,7 +26,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 411 (410 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Algorithms registered | 412 (411 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
 | Full test suite | 394 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
@@ -67,7 +67,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 26 | symbolic_computing | implemented | 10 | |
 | 27 | information_theory | implemented | 8 | |
 | 28 | signal_processing | implemented | 11 | |
-| 29 | control_systems | partial | 13 | No H∞ synthesis (slycot) or nonlinear MPC. Simulation only; never connected to plant hardware. |
+| 29 | control_systems | partial | 14 | H∞ synthesis only for the DGKF-normalised problem; no μ-synthesis, adaptive control or nonlinear MPC. Simulation only; never connected to plant hardware. |
 | 30 | game_theory | partial | 11 | Small games for support/vertex enumeration. Perfect-information extensive form only. No nucleolus. |
 | 31 | topological | partial | 8 | Cubical persistence is H0 only. No alpha/witness complexes (gudhi planned) or persistence landscapes. |
 | 32 | multiscale | partial | 11 | No OpenMM/ASE/MDAnalysis adapters. |

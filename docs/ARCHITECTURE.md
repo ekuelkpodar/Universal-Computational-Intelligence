@@ -29,7 +29,7 @@ flowchart TB
     HYP[Hypothesis registry]
   end
   subgraph L4[4 Engine layer]
-    ENG[40 engines · 411 algorithms<br/>ucip.engines.*]
+    ENG[40 engines · 412 algorithms<br/>ucip.engines.*]
   end
   subgraph L5[5 Shared runtime]
     REG[Engine registry<br/>entry points] --- JOBS[JobManager<br/>priorities · cache · isolation · timeouts]

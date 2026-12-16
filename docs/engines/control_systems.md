@@ -4,7 +4,7 @@
 Analysis, design and simulation of linear time-invariant (LTI) control systems: modelling (transfer
 function / state space, continuous or discrete), stability, time and frequency responses, structural
 properties, PID tuning, optimal control (LQR/LQG), constrained model predictive control, system
-identification and system norms. **Safety note:** results are simulation-only and must not be deployed
+identification, system norms and H∞ output-feedback synthesis. **Safety note:** results are simulation-only and must not be deployed
 to physical systems without independent engineering review.
 
 ## Scientific & mathematical foundations
@@ -24,6 +24,13 @@ to physical systems without independent engineering review.
   nonlinear least squares.
 - **Norms**: H∞ by Hamiltonian-matrix bisection (Boyd–Balakrishnan) confirmed by a frequency sweep;
   H2 by the controllability Gramian `‖G‖₂² = tr(C W_c Cᵀ)`.
+- **H∞ synthesis** (Doyle–Glover–Khargonekar–Francis 1989): for the normalised standard problem
+  (`D11 = D22 = 0`, `D12ᵀ[C1 D12] = [0 I]`, `[B1; D21] D21ᵀ = [0; I]`) a controller with `‖T_zw‖∞ < γ` exists iff
+  the two H∞ Riccati equations have stabilising solutions `X∞, Y∞ ⪰ 0` with `ρ(X∞Y∞) < γ²`. Each equation is
+  solved from the stable invariant subspace of its Hamiltonian (ordered Schur); γ is bisected; the central
+  controller `A_K = A + γ⁻²B1B1ᵀX∞ + B2F + Z L C2`, `B_K = −Z L`, `C_K = F` (with `F = −B2ᵀX∞`, `L = −Y∞C2ᵀ`,
+  `Z = (I − γ⁻²Y∞X∞)⁻¹`) is built at `margin·γ_min`, and the closed loop is checked for stability and for its
+  H∞ norm being below γ.
 
 ## Algorithms
 | id | backend | status |
@@ -41,10 +48,11 @@ to physical systems without independent engineering review.
 | `arx_identification` | numpy least squares | implemented |
 | `fopdt_identification` | two-point (Smith) method + scipy least_squares | implemented |
 | `system_norms` | Hamiltonian bisection + frequency sweep; H2 via Gramian | implemented |
+| `hinf_synthesis` | two H∞ Riccati equations (ordered Schur) + γ bisection; DGKF central controller | implemented |
 
 ## Package integrations
 python-control 0.10, scipy (Riccati, Lyapunov, optimisation), cvxpy (CLARABEL/OSQP), numpy.
-Planned/optional: slycot (minimal realisations, H∞ synthesis), harold, do-mpc / CasADi (nonlinear MPC),
+Planned/optional: slycot (minimal realisations; not needed for the normalised H∞ problem), harold, do-mpc / CasADi (nonlinear MPC),
 SIPPY (subspace identification).
 
 ## Inputs
@@ -65,8 +73,15 @@ actuation within bounds; MPC on a simulated linear plant with full state measure
 Riccati/Lyapunov solvers O(n³); MPC O(steps × QP(horizon·(n+m))); H∞ bisection O(iterations × n³).
 
 ## Known limitations
-No H∞/μ synthesis, gain scheduling, adaptive or nonlinear MPC; no subspace (N4SID) identification;
+H∞ synthesis needs the DGKF normalisation (no loop shifting for general `D11`/`D12`/`D21`, no
+mixed-sensitivity weighting helpers); no μ synthesis, gain scheduling, adaptive or nonlinear MPC; no subspace (N4SID) identification;
 minimal-realisation order estimated by Hankel rank (slycot `minreal` not used).
+
+## Validation of H∞ synthesis
+For `ẋ = a x + w1 + u`, `z = (x, u)`, `y = x + w2` the coupling condition at the optimum (`X∞ = γ`) gives
+`γ² − 2aγ − 2 = 0`, so `γ_opt = a + √(a² + 2)`. The tests check the computed `γ_min` against this for
+a ∈ {−2, 0, 1, 3}, check that the Riccati residual of `X∞` is below 1e-8 on a two-state oscillator, and check that
+every closed loop is stable with measured H∞ norm ≤ γ.
 
 ## Example use cases
 - Check a candidate PID loop for overshoot and settling time before hardware tests.

@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from ucip.engines.control_systems import routh_table
 
 E = "control_systems"
@@ -115,3 +116,29 @@ def test_invalid_inputs(run):
     assert "positive definite" in r.errors[0]
     r = run(E, "time_response", expect_success=False, system=PLANT, kind="forced", input_expression="open('x')")
     assert r.status.value == "failed"
+
+
+@pytest.mark.parametrize("a", [-2.0, 0.0, 1.0, 3.0])
+def test_hinf_synthesis_scalar_optimum(run, a):
+    # x' = a x + w1 + u, z = (x, u), y = x + w2. The coupling condition X_inf = gamma at the optimum gives
+    # gamma^2 - 2 a gamma - 2 = 0, i.e. gamma_opt = a + sqrt(a^2 + 2) (sqrt 2 for an integrator).
+    o = run("control_systems", "hinf_synthesis", A=[[a]], B1=[[1, 0]], B2=[[1]], C1=[[1], [0]], C2=[[1]],
+            D12=[[0], [1]], D21=[[0, 1]]).outputs
+    assert o["gamma_min"] == pytest.approx(a + np.sqrt(a * a + 2), rel=2e-6)
+    cl = o["closed_loop"]
+    assert cl["stable"] and cl["hinf_norm"] <= o["gamma"] * (1 + 1e-6)
+
+
+def test_hinf_synthesis_two_state_and_validation(run):
+    A = [[0, 1], [-1, -0.2]]  # lightly damped oscillator
+    ok = run("control_systems", "hinf_synthesis", A=A, B1=[[0, 0], [1, 0]], B2=[[0], [1]], C1=[[1, 0], [0, 0]],
+             C2=[[1, 0]], D12=[[0], [1]], D21=[[0, 1]]).outputs
+    assert ok["closed_loop"]["stable"] and ok["closed_loop"]["hinf_norm"] <= ok["gamma"] * (1 + 1e-6)
+    # an independent check of the Riccati solution: X_inf satisfies its equation at the reported gamma
+    X, g = np.array(ok["X_inf"]), ok["gamma"]
+    An, B1, B2, C1 = np.array(A), np.array([[0, 0], [1, 0]]), np.array([[0], [1]]), np.array([[1, 0], [0, 0]])
+    res = An.T @ X + X @ An + X @ (B1 @ B1.T / g**2 - B2 @ B2.T) @ X + C1.T @ C1
+    assert np.abs(res).max() < 1e-8
+    bad = run("control_systems", "hinf_synthesis", expect_success=False, A=[[0]], B1=[[1, 0]], B2=[[1]],
+              C1=[[1], [1]], C2=[[1]], D12=[[0], [1]], D21=[[0, 1]])
+    assert "normalise" in bad.errors[0]
