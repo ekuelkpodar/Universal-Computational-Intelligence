@@ -81,6 +81,15 @@ def test_dataset_upload_preview_and_pickle_rejected(client):
     bad = client.post("/api/v1/datasets", files={"file": ("x.pkl", io.BytesIO(b"\x80\x04K\x01."), "application/octet-stream")},
                       headers=R)
     assert bad.status_code in (400, 422)
+    # validate resolves dataset references exactly as execute does
+    ref = {"algorithm_id": "descriptive", "inputs": {"data": {"b": {"$ref": f"dataset:{ds['id']}#b"}}}}
+    v = client.post("/api/v1/engines/statistical/validate", json=ref, headers=R).json()
+    assert v["valid"], v
+
+
+def test_recommend_rejects_unknown_objective(client):
+    assert client.post("/api/v1/recommend", json={"objective": "astrology"}, headers=R).status_code == 422
+    assert client.post("/api/v1/recommend", json={"objective": "regress"}, headers=R).status_code == 200
 
 
 def test_workflow_save_execute(client):

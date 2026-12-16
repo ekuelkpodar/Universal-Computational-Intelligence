@@ -16,7 +16,7 @@ from typing import Any
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -30,7 +30,7 @@ from ucip.core.errors import (
 )
 from ucip.core.schemas import EngineRequest
 from ucip.runtime import resources, selector
-from ucip.runtime.datasets import MAX_UPLOAD_BYTES
+from ucip.runtime.datasets import MAX_UPLOAD_BYTES, resolve_refs
 from ucip.runtime.platform import Platform
 
 API = "/api/v1"
@@ -201,9 +201,11 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
     def validate_input(engine_id: str, body: ExecuteBody, p: Principal = Depends(viewer)):
         eng = plat.registry.get(engine_id)
         try:
-            eng.validate_input(body.algorithm_id, {**body.inputs, **body.parameters})
-            return {"valid": True, "resources": eng.estimate_resources(body.algorithm_id, {**body.inputs, **body.parameters}).model_dump()}
-        except InputValidationError as exc:
+            # resolve dataset references the same way execute does (node refs only exist inside workflows)
+            merged = resolve_refs({**body.inputs, **body.parameters}, datasets=plat.datasets)
+            eng.validate_input(body.algorithm_id, merged)
+            return {"valid": True, "resources": eng.estimate_resources(body.algorithm_id, merged).model_dump()}
+        except (InputValidationError, KeyError, ValueError) as exc:
             return {"valid": False, "error": str(exc)}
 
     @app.post(f"{API}/engines/{{engine_id}}/execute", status_code=202)
@@ -241,6 +243,8 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
         profile = body.profile
         if body.dataset_id:
             profile = owned(plat.store.datasets.get(body.dataset_id), p, "dataset")["profile"]
+        if body.objective and body.objective not in selector.OBJECTIVES:
+            raise HTTPException(422, f"unknown objective {body.objective!r}; choose from {selector.OBJECTIVES}")
         return selector.recommend(profile, body.objective, body.budget_s, plat.registry)
 
     # ---------------------------------------------------------------- datasets
@@ -661,6 +665,10 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True) -> F
         def spa(path: str):
             if path.startswith("api/"):
                 raise HTTPException(404)
+            # top-level static files (favicon, robots.txt); resolved strictly inside dist
+            candidate = (web_dist / path).resolve()
+            if path and candidate.is_file() and candidate.is_relative_to(web_dist.resolve()):
+                return FileResponse(candidate)
             return Response((web_dist / "index.html").read_text(), media_type="text/html")
 
     return app
