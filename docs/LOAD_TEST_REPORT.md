@@ -19,6 +19,7 @@ forkserver (about 1.5 s once per server).
 | Before the fixes (commit 59a2f2d): SQLite, process isolation | 65 | 30 | 5.9 | 2594 | 0.656 |
 | After the fixes: SQLite, process isolation | 260 | 188 | 27.5 | 512 | 0.135 |
 | After the fixes: PostgreSQL 16 (same machine), process isolation | 240 | 108 | 21.9 | 621 | 0.159 |
+| After catalog caching and ASGI middleware: SQLite, process isolation | 602 | 324 | 29.6 | 440 | 0.119 |
 
 ## Before the fixes (commit 59a2f2d): SQLite, process isolation
 
@@ -97,6 +98,32 @@ Reads on an idle server, by endpoint:
 | `/api/v1/jobs?limit=20` | 721 | 40.8 | 76.4 | 160.1 | 201.0 |
 | `/api/v1/health` | 721 | 15.5 | 37.6 | 56.0 | 166.9 |
 | `/api/v1/engines/statistical/algorithms` | 721 | 96.7 | 196.9 | 262.1 | 315.2 |
+
+## After catalog caching and ASGI middleware: SQLite, process isolation
+
+Commit `7f896e3`, 2026-12-16T21:06:30+00:00. 4 CPUs, Python 3.12.3, 4 job workers, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
+
+| Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
+|---|---|---|---|---|---|
+| Reads, idle server | 9042 | 25.2 | 38.0 | 55.5 | 156.1 |
+| Job submit (POST execute) | 200 | 37.5 | 76.3 | 98.8 | 153.9 |
+| Job end to end (submit to finished, polled every 20 ms) | 200 | 440.1 | 553.4 | 602.2 | 604.1 |
+| Reads while all workers are busy | 4863 | 33.4 | 121.6 | 171.5 | 268.5 |
+
+* Reads, idle server: 602 requests/s; status codes {'200': 9042}.
+* Jobs: 200 `numerical.quad` jobs, 29.6 completed/s; final statuses {'succeeded': 200}; client errors none.
+* Server side (from `/api/v1/metrics`, all jobs so far including warm-up): mean queue wait 0.265 s, mean run time 0.119 s per job.
+* Reads while all workers are busy: 324 requests/s; status codes {'200': 4863}.
+
+Reads on an idle server, by endpoint:
+
+| Endpoint | Requests | p50 ms | p95 ms | p99 ms | max ms |
+|---|---|---|---|---|---|
+| `/api/v1/engines` | 1810 | 25.6 | 35.8 | 41.3 | 144.9 |
+| `/api/v1/engines/numerical` | 1810 | 25.6 | 35.8 | 45.1 | 155.3 |
+| `/api/v1/jobs?limit=20` | 1808 | 30.7 | 44.4 | 109.0 | 156.1 |
+| `/api/v1/health` | 1806 | 11.1 | 18.0 | 22.3 | 136.4 |
+| `/api/v1/engines/statistical/algorithms` | 1808 | 26.0 | 36.3 | 110.6 | 155.3 |
 
 ## Reproduce
 
