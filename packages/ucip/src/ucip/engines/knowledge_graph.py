@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
+from ucip.core.safexml import check_xml
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 
 UCIP_NS = "https://applied-insight.org/ucip#"
@@ -341,8 +342,8 @@ def _build(p: GraphSource) -> tuple[Any, dict[str, str]]:
     if p.rdf_text:
         if p.rdf_format == "json-ld":
             _check_jsonld(p.rdf_text)
-        if p.rdf_format == "xml" and re.search(r"<!(DOCTYPE|ENTITY)", p.rdf_text, re.I):
-            raise InputValidationError("DTD/entity declarations are not allowed in RDF/XML input")
+        if p.rdf_format == "xml":
+            check_xml(p.rdf_text, what="RDF/XML input")  # defusedxml, DTDs forbidden
         try:
             g.parse(data=p.rdf_text, format=p.rdf_format, publicID="urn:ucip:input/")
         except Exception as exc:

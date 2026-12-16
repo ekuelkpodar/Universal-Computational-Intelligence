@@ -41,16 +41,16 @@ class Collection:
         doc["id"] = doc_id
         now = utcnow().isoformat()
         with self.store.tx() as c:
-            row = c.execute(f"SELECT created_at FROM {self.name} WHERE id=?", (doc_id,)).fetchone()
+            row = c.execute(f"SELECT created_at FROM {self.name} WHERE id=?", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
             created = row[0] if row else now
             doc.setdefault("created_at", created)
-            c.execute(f"INSERT OR REPLACE INTO {self.name}(id, kind, status, created_at, updated_at, payload) VALUES (?,?,?,?,?,?)",
+            c.execute(f"INSERT OR REPLACE INTO {self.name}(id, kind, status, created_at, updated_at, payload) VALUES (?,?,?,?,?,?)",  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
                       (doc_id, kind or doc.get("kind"), doc.get("status"), created, now, json.dumps(doc)))
         return doc_id
 
     def get(self, doc_id: str) -> dict[str, Any] | None:
         with self.store.tx() as c:
-            row = c.execute(f"SELECT payload FROM {self.name} WHERE id=?", (doc_id,)).fetchone()
+            row = c.execute(f"SELECT payload FROM {self.name} WHERE id=?", (doc_id,)).fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
         return json.loads(row[0]) if row else None
 
     def update(self, doc_id: str, **fields: Any) -> dict[str, Any]:
@@ -62,13 +62,19 @@ class Collection:
             self.put(doc, id=doc_id)
             return doc
 
+    def last_updated(self) -> str | None:
+        """Most recent update time in the collection (ISO string), or None when empty."""
+        with self.store.tx() as c:
+            row = c.execute(f"SELECT MAX(updated_at) FROM {self.name}").fetchone()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+        return row[0] if row else None
+
     def delete(self, doc_id: str) -> bool:
         with self.store.tx() as c:
-            return c.execute(f"DELETE FROM {self.name} WHERE id=?", (doc_id,)).rowcount > 0
+            return c.execute(f"DELETE FROM {self.name} WHERE id=?", (doc_id,)).rowcount > 0  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
 
     def list(self, *, status: str | None = None, kind: str | None = None, limit: int = 100, offset: int = 0,
              where: dict[str, Any] | None = None, search: str | None = None) -> list[dict[str, Any]]:
-        q = f"SELECT payload FROM {self.name} WHERE 1=1"
+        q = f"SELECT payload FROM {self.name} WHERE 1=1"  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
         args: list[Any] = []
         if status:
             q += " AND status=?"
@@ -79,7 +85,7 @@ class Collection:
         for k, v in (where or {}).items():
             if not k.replace("_", "").isalnum():
                 raise ValueError("invalid filter key")
-            q += f" AND json_extract(payload, '$.{k}')=?"
+            q += f" AND json_extract(payload, '$.{k}')=?"  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
             args.append(v)
         if search:
             q += " AND payload LIKE ?"
@@ -90,7 +96,7 @@ class Collection:
             return [json.loads(r[0]) for r in c.execute(q, args).fetchall()]
 
     def count(self, *, status: str | None = None) -> int:
-        q, args = f"SELECT COUNT(*) FROM {self.name}", []
+        q, args = f"SELECT COUNT(*) FROM {self.name}", []  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
         if status:
             q += " WHERE status=?"
             args.append(status)
@@ -110,10 +116,10 @@ class Store:
         self._conn.execute("PRAGMA foreign_keys=ON")
         with self.tx() as c:
             for name in COLLECTIONS:
-                c.execute(f"CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, kind TEXT, status TEXT, "
+                c.execute(f"CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, kind TEXT, status TEXT, "  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
                           "created_at TEXT, updated_at TEXT, payload TEXT NOT NULL)")
-                c.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_status ON {name}(status)")
-                c.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_created ON {name}(created_at)")
+                c.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_status ON {name}(status)")  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
+                c.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_created ON {name}(created_at)")  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
             c.execute("CREATE TABLE IF NOT EXISTS artifacts (id TEXT PRIMARY KEY, name TEXT, media_type TEXT, sha256 TEXT, "
                       "size INTEGER, description TEXT, created_at TEXT, owner TEXT)")
             c.execute("CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, job_id TEXT, created_at TEXT)")
@@ -205,7 +211,7 @@ class Store:
 
     def iter_all(self, collection: str) -> Iterator[dict[str, Any]]:
         with self.tx() as c:
-            rows = c.execute(f"SELECT payload FROM {self.collections[collection].name}").fetchall()
+            rows = c.execute(f"SELECT payload FROM {self.collections[collection].name}").fetchall()  # nosec B608: identifier from the COLLECTIONS whitelist / validated key; values are bound
         for r in rows:
             yield json.loads(r[0])
 

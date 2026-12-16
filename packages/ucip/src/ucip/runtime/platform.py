@@ -18,6 +18,8 @@ from ucip.runtime.registries import ExperimentRegistry, HypothesisRegistry, Mode
 from ucip.runtime.store import Store, get_store
 from ucip.runtime.tasks import TaskRunner, recover
 
+SETTINGS_ID = "runtime-settings"
+
 
 class Platform:
     def __init__(self, store: Store | None = None, registry: EngineRegistry | None = None, *,
@@ -31,6 +33,54 @@ class Platform:
         self.models = ModelRegistry(self.store)
         self.experiments = ExperimentRegistry(self.store)
         self.tasks = TaskRunner()
+        self.load_settings()
+
+    # ------------------------------------------------------------- settings
+    def runtime_settings(self) -> dict[str, Any]:
+        return {"default_timeout_s": self.jobs.default_timeout_s, "default_memory_mb": self.jobs.default_memory_mb,
+                "disabled_engines": sorted(e.id for e in self.registry.engines() if not e.enabled)}
+
+    def load_settings(self) -> dict[str, Any]:
+        """Apply administration settings saved in this store (engine switches, execution defaults)."""
+        doc = self.store.settings.get(SETTINGS_ID)
+        if doc:
+            self._apply(doc)
+        return self.runtime_settings()
+
+    def update_settings(self, **changes: Any) -> dict[str, Any]:
+        """Validate, apply and persist administration settings. Unknown keys are rejected."""
+        unknown = set(changes) - {"default_timeout_s", "default_memory_mb", "disabled_engines"}
+        if unknown:
+            raise ValueError(f"unknown settings: {sorted(unknown)}")
+        if "default_timeout_s" in changes:
+            changes["default_timeout_s"] = float(min(max(1.0, float(changes["default_timeout_s"])), 86_400.0))
+        if "default_memory_mb" in changes:
+            changes["default_memory_mb"] = int(min(max(64, int(changes["default_memory_mb"])), self.jobs.max_memory_mb))
+        if "disabled_engines" in changes:
+            ids = set(self.registry.ids())
+            bad = [e for e in changes["disabled_engines"] if e not in ids]
+            if bad:
+                raise ValueError(f"unknown engines: {bad}")
+        self._apply(changes)
+        current = self.runtime_settings()
+        self.store.settings.put({**current, "id": SETTINGS_ID}, kind="runtime")
+        return current
+
+    def set_engine_enabled(self, engine_id: str, enabled: bool) -> dict[str, Any]:
+        self.registry.get(engine_id)  # raises for unknown engines
+        disabled = set(self.runtime_settings()["disabled_engines"])
+        disabled.discard(engine_id) if enabled else disabled.add(engine_id)
+        return self.update_settings(disabled_engines=sorted(disabled))
+
+    def _apply(self, doc: dict[str, Any]) -> None:
+        if "default_timeout_s" in doc:
+            self.jobs.default_timeout_s = float(doc["default_timeout_s"])
+        if "default_memory_mb" in doc:
+            self.jobs.default_memory_mb = int(doc["default_memory_mb"])
+        if "disabled_engines" in doc:
+            disabled = set(doc["disabled_engines"])
+            for eid in self.registry.ids():
+                self.registry.set_enabled(eid, eid not in disabled)
 
     def recover(self) -> dict[str, int]:
         """Mark jobs and orchestrations orphaned by a previous server process as interrupted."""

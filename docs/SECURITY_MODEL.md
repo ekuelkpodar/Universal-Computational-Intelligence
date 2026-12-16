@@ -11,7 +11,9 @@ API keys and a TLS-terminating reverse proxy.
 | Arbitrary code execution via expressions | AST whitelist parser. No `eval`/`exec`/`sympify` on user text. Size, node and exponent limits | `ucip/core/expressions.py` |
 | Arbitrary code via workflows/conditions | Conditions use the same safe comparator. Workflows reference registered algorithms only | `ucip/workflows/dag.py` |
 | Unsafe deserialization | `pkl`, `pickle`, `joblib`, `npy`, `npz`, `dill` and `sav` uploads rejected. No pickle anywhere in the platform | `ucip/runtime/datasets.py` |
-| XML attacks (GraphML/GEXF/RDF-XML) | Parsed by NetworkX/rdflib on Python's expat, which does not fetch external entities by default and, in current expat releases, limits entity-expansion amplification. Hardening with `defusedxml` is planned (see gaps) | datasets |
+| XML attacks (XXE, entity expansion, external DTDs) | Every untrusted XML document (GraphML, GEXF and RDF/XML uploads, RDF/XML engine input, XMILE models) passes `ucip.core.safexml` first: `defusedxml` with DTDs forbidden, so no entity can be declared and nothing external is fetched. Excel files are read by openpyxl, which uses defusedxml when installed. Tests: `tests/unit/test_safexml.py` | `ucip/core/safexml.py` |
+| Cross-user disclosure through the knowledge graph | The platform graph is built per reader. User records appear only if `can_read` allows them, and links are added only when their targets are visible, so other users' record IDs never appear. Admins see everything. The engine/algorithm/domain catalog is shared | `ucip/knowledge/platform_graph.py`, `ucip/core/access.py` |
+| Vulnerable dependencies, leaked secrets, unsafe code patterns | CI fails on any known Python vulnerability (`pip-audit --strict`), any moderate+ npm advisory, any detect-secrets finding, and any medium+ bandit finding. Low bandit findings were reviewed (fixed-argument subprocess calls for `git rev-parse` and `nvidia-smi`) | `.github/workflows/ci.yml` |
 | Path traversal | Artifact names sanitized. Artifacts addressed by SHA-256 checked as hex. Domain dataset paths and MCP data dir confined with `resolve()` + parent checks | store, domains, MCP |
 | Resource exhaustion | Upload size limit (200 MB), request body limit (20 MB), array element caps, pydantic `Field` bounds, sweep caps, per-job timeout, `RLIMIT_AS`/`RLIMIT_CPU` in isolated workers, queue length cap, rate limiting | runtime, API |
 | Crashes in native libraries | Jobs run in forked worker processes (process isolation, the default for the API and MCP servers). Each worker leads its own process group, which is killed as a whole on timeout or cancellation. Abnormal exits are classified (`failure_kind`: memory_limit, cpu_limit, crash) and the server keeps running | `ucip/runtime/jobs.py` |
@@ -38,9 +40,8 @@ API keys and a TLS-terminating reverse proxy.
 * OAuth/OIDC single sign-on is not implemented (API keys only).
 * Rate limiting is per process (in memory). A shared limiter (Redis) is needed for multiple replicas.
 * No secrets manager integration (Vault, cloud KMS).
-* The platform knowledge graph is built from all users' records (names, statements, links) and is not filtered
-  per owner. Treat it as shared metadata, and do not put confidential text in titles or hypothesis statements.
-* XML-based uploads are not yet routed through `defusedxml`.
+* No independent security review or penetration test has been done. The CI checks above find known
+  patterns and published advisories only.
 * Orchestration logic (workflow DAG traversal, discovery stage bookkeeping, research planning) runs on bounded
   threads in the API process. Only its engine calls run in isolated workers. A bug in that logic can affect
   the API process.

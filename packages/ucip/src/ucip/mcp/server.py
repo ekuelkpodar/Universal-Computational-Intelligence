@@ -55,8 +55,12 @@ def _summarize_job(job: dict[str, Any], fields: list[str] | None = None) -> dict
 def build_server(platform=None):
     from mcp.server.mcpserver import MCPServer
 
+    from ucip.core.access import Principal, can_read
     from ucip.runtime.platform import Platform
 
+    # the MCP client acts as the user "mcp": it sees its own records, unowned ones and anything shared with it
+    mcp_principal = Principal(name="mcp", role="researcher")
+    mcp_view = {"reader": lambda doc: can_read(mcp_principal, doc), "key": "researcher:mcp"}
     if platform is None:
         plat = Platform(isolation=os.environ.get("UCIP_ISOLATION", "process"))
         plat.recover()  # interrupt records orphaned by an earlier server process (live processes are left alone)
@@ -184,8 +188,8 @@ def build_server(platform=None):
     @srv.tool(description="Query the scientific knowledge graph with read-only SPARQL, or search entities by text.")
     def knowledge_query(sparql: str | None = None, search: str | None = None) -> dict[str, Any]:
         if sparql:
-            return _clip(plat.knowledge.sparql(sparql, limit=200))
-        return _clip(plat.knowledge.search(search or "", limit=50))
+            return _clip(plat.knowledge.sparql(sparql, limit=200, **mcp_view))
+        return _clip(plat.knowledge.search(search or "", limit=50, **mcp_view))
 
     srv._ucip_platform = plat  # for tests
     return srv

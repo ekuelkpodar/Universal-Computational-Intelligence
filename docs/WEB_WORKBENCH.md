@@ -83,6 +83,6 @@ and runs the experiment reproducibility check (all runs reproduced bit-for-bit).
 * ~~`POST /workflow-runs/{id}/replay` executes synchronously.~~ Fixed: it returns 202 with the new run id; the builder polls the run and shows the reproducibility verdict when it finishes.
 * `POST /recommend` accepts unknown objective names silently (returns no recommendations instead of a 422). (`packages/ucip/src/ucip/runtime/selector.py`.)
 * Experiment runs do not record that a job is a reproduction of another job; after a reload, reproductions appear as ordinary runs.
-* Execution defaults changed under Administration are not persisted across API restarts (documented in the UI).
+* ~~Execution defaults changed under Administration are not persisted across API restarts.~~ Fixed: defaults and engine switches are saved in the store.
 * The FastAPI SPA handler only mounts `/assets`; other root-level static files (e.g. `favicon.ico`, `robots.txt`) cannot be served, so the favicon is inlined.
 * Domain manifests reference engines that are not registered on every server (e.g. `stochastic_processes`, `anomaly_detection`); the UI flags them, and workflows using them fail validation until those engines exist.

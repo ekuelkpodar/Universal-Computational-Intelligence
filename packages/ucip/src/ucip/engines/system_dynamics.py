@@ -16,6 +16,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
+from ucip.core.safexml import parse_xml
 from ucip.core.schemas import ImplementationStatus
 from ucip.engines._common import downsample
 
@@ -565,17 +566,10 @@ class SystemDynamicsEngine(Engine):
         return out
 
     @algorithm("import_xmile", inputs=XmileInputs, capabilities=["xmile_import", "model_interchange"],
-               backend="xml.etree (DTD/entities rejected) + safe expression translation", complexity="O(model size)")
+               backend="defusedxml (DTDs forbidden) + safe expression translation", complexity="O(model size)")
     def import_xmile(self, p: XmileInputs, ctx) -> Out:
         """Import basic XMILE (stocks, flows, auxiliaries/constants, sim_specs) into the stock-flow schema and optionally simulate."""
-        import xml.etree.ElementTree as ET
-
-        if re.search(r"<!\s*(DOCTYPE|ENTITY)", p.xml, flags=re.IGNORECASE):
-            raise InputValidationError("XMILE documents with DTD/ENTITY declarations are rejected")
-        try:
-            root = ET.fromstring(p.xml)
-        except ET.ParseError as exc:
-            raise InputValidationError(f"invalid XML: {exc}") from None
+        root = parse_xml(p.xml, what="XMILE document")  # defusedxml, DTDs forbidden
 
         def local(tag):
             return tag.split("}", 1)[-1]

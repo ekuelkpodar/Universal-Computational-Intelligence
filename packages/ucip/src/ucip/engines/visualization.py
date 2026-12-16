@@ -696,12 +696,13 @@ class VisualizationEngine(Engine):
             out.check("png_signature", ok, img[:8].hex())
             out.check("png_dimensions", (w, h) == (p.width_px, p.height_px), {"width": w, "height": h}, severity="warning")
         else:
-            import xml.etree.ElementTree as ET
+            # matplotlib SVG carries a DOCTYPE; defusedxml still forbids entities and external references
+            from defusedxml import ElementTree as DET
 
             try:
-                root = ET.fromstring(img)
+                root = DET.fromstring(img)
                 ok = root.tag.endswith("svg")
-            except ET.ParseError as exc:
+            except DET.ParseError as exc:
                 ok = False
                 out.warnings.append(f"SVG parse error: {exc}")
             out.check("svg_well_formed", ok)

@@ -33,6 +33,9 @@ interface AdminSettings {
   max_workers: number
   default_timeout_s: number
   default_memory_mb: number
+  max_memory_mb?: number
+  worker_threads?: number
+  settings_persisted?: boolean
   max_upload_bytes: number
   rate_limit: { per_s: number; burst: number }
   ucip_home: string
@@ -298,13 +301,13 @@ function SettingsAdmin({ s }: { s: AdminSettings }) {
   const invalid = !(Number(timeout) > 0) || !(Number(memory) > 0)
   return (
     <div className="grid gap-3 lg:grid-cols-2">
-      <Card title="Execution defaults" subtitle="Applied to jobs that do not set their own timeout / memory limit. Not persisted across API restarts.">
+      <Card title="Execution defaults" subtitle="Applied to jobs that do not set their own timeout / memory budget. Saved in the store and kept across API restarts.">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Default timeout (s)" hint="1 – 86400">
             <Input type="number" min={1} max={86400} value={timeout} onChange={(e) => setTimeoutS(e.target.value)} />
           </Field>
-          <Field label="Default memory limit (MB)" hint="≥ 128 (enforced in process isolation)">
-            <Input type="number" min={128} value={memory} onChange={(e) => setMemory(e.target.value)} />
+          <Field label="Default memory budget (MB)" hint="64 – server maximum; above each worker's baseline (enforced in process isolation)">
+            <Input type="number" min={64} value={memory} onChange={(e) => setMemory(e.target.value)} />
           </Field>
         </div>
         <div className="mt-3 flex items-center gap-2">
@@ -320,6 +323,8 @@ function SettingsAdmin({ s }: { s: AdminSettings }) {
           items={[
             ['Isolation', s.isolation],
             ['Max workers', String(s.max_workers)],
+            ['Max memory budget per job', s.max_memory_mb ? `${s.max_memory_mb} MB` : '–'],
+            ['Numeric threads per worker', s.worker_threads ? String(s.worker_threads) : '–'],
             ['Max upload size', fmtBytes(s.max_upload_bytes)],
             ['Rate limit', `${s.rate_limit.per_s}/s, burst ${s.rate_limit.burst}`],
             ['UCIP_HOME', <Mono key="h">{s.ucip_home}</Mono>],

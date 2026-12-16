@@ -28,11 +28,12 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 409 (408 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 384 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Full test suite | 394 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
 | Lint | `ruff check packages tests scripts benchmarks examples`: clean | |
+| Security scans | `pip-audit`: no known vulnerabilities. `npm audit`: 0. `bandit -ll`: no medium/high findings. `detect-secrets`: no findings | CI `security` and `web-security` jobs |
 
 ## Engines
 
@@ -95,7 +96,7 @@ limitations.
 | Research orchestrator (18 roles, budgets, approval checkpoints) | partial | Deterministic roles built on the engines. The LLM proposer role is optional (see below). |
 | Hypothesis registry and governance | implemented | Status transitions enforced. `independently_replicated` needs replication evidence. |
 | Datasets (CSV/TSV/JSON/Parquet/Excel/NetCDF/HDF5/GraphML/GeoJSON…) | implemented | Pickle, joblib and `allow_pickle` formats rejected. Content hashes and versioning. |
-| Knowledge graph (RDF, SPARQL, SHACL) | partial | Not filtered per owner. Every authenticated reader sees the whole graph. |
+| Knowledge graph (RDF, SPARQL, SHACL) | implemented | Built per reader with the same access rule as the rest of the API. |
 | Model registry | implemented | Model cards and versions. No artifact signing. |
 | REST API `/api/v1` + SSE | implemented | API-key auth with viewer/researcher/admin roles, audit log, rate limits per key. |
 | Python SDK (local and remote) | implemented | |
@@ -114,7 +115,7 @@ API and runtime:
    marked "not enforced".
 3. ~~`POST /workflow-runs/{id}/replay` runs synchronously inside the request.~~ Fixed: replay returns 202 and runs on the orchestration pool.
 4. Jobs do not record that they are reproductions of another job. The reproduction result is only returned to the caller.
-5. Execution defaults changed in Administration are held in memory and lost on restart.
+5. ~~Execution defaults changed in Administration are lost on restart.~~ Fixed: defaults and engine switches are persisted in the store.
 6. Uploaded datasets do not return their `domain` in the list endpoint, so the domain page cannot show
    "already registered".
 7. Engines import helpers from each other (`graph`, `propagation.motter_lai`). These should move to a shared
@@ -123,12 +124,13 @@ API and runtime:
 9. `to_jsonable` does not downsample very large arrays. A `max_output_elements` policy is needed.
 
 Security (see `docs/SECURITY_MODEL.md`):
-10. The knowledge graph is shared by all authenticated users.
-11. XML inputs are parsed with DOCTYPE/ENTITY rejected, but `defusedxml` is not yet used throughout.
+10. ~~The knowledge graph is shared by all authenticated users.~~ Fixed: filtered per reader.
+11. ~~`defusedxml` is not used throughout.~~ Fixed: all untrusted XML goes through `ucip.core.safexml`.
 12. Jobs run in isolated worker processes with limits, but orchestration logic (DAG traversal, discovery and
     research bookkeeping) still runs on bounded threads in the API process. Workers share the host network
     and filesystem (no namespaces or cgroups). The memory budget is an address-space limit, not resident memory.
-13. No independent security review, dependency audit pipeline or secrets scanning in CI.
+13. No independent security review. (Dependency audit, SAST and secret scanning now gate CI. The CI workflow file itself
+    was invalid YAML until 2026-12-16, so no earlier CI run on this branch executed any job.)
 
 Science:
 14. Validation uses synthetic benchmarks with known answers. There are no comparisons on external reference
@@ -143,9 +145,9 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    worker baseline, thread caps, failure classification, recorded limits) and tested in process mode for the
    first time. Orchestrations moved to a bounded runner, replay made async, restart recovery added.
    Remaining for untrusted multi-tenant use: cgroup memory limits and network-less worker sandboxes (gap 12).
-2. **Security hardening.** Per-owner knowledge-graph named graphs (gap 10). Use `defusedxml` everywhere (11).
-   Add `pip-audit`, secret scanning and SAST to CI. Persist administration settings (5). Commission an
-   independent review before any deployment claims.
+2. ~~**Security hardening.**~~ Done 2026-12-16: defusedxml for all untrusted XML, knowledge graph filtered per
+   reader, administration settings persisted, CI gates on pip-audit/npm audit/bandit/detect-secrets (and the
+   invalid CI workflow file fixed). Still open: an independent review before any deployment claims (gap 13).
 3. **Provenance completeness.** Store candidate predictions in discovery results (1). Add `reproduction_of`
    to job records (4). Add an engine allow-list to `ResearchRequest` and enforce it in the selector and
    orchestrator (2).

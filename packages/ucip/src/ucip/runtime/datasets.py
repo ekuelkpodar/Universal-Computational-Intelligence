@@ -1,8 +1,9 @@
 """Universal data ingestion, profiling and the dataset registry.
 
-Safe by construction: no pickle, no ``allow_pickle`` NumPy loads, XML parsed without external
-entities (NetworkX GraphML/GEXF use ElementTree, which does not resolve external entities), and
-size limits on uploads. Raw bytes are stored content-addressed; metadata goes in the store.
+Safe by construction: no pickle, no ``allow_pickle`` NumPy loads, every XML upload (GraphML, GEXF,
+RDF/XML) checked by :mod:`ucip.core.safexml` (defusedxml, DTDs forbidden) before any parser sees it,
+Excel read by openpyxl (which itself uses defusedxml when installed, as it is here), and size limits on
+uploads. Raw bytes are stored content-addressed; metadata goes in the store.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from ucip.core.errors import InputValidationError
+from ucip.core.safexml import check_xml
 from ucip.core.schemas import new_id, utcnow
 from ucip.core.serialization import to_jsonable
 from ucip.runtime.store import Store, get_store
@@ -82,9 +84,9 @@ def parse_bytes(data: bytes, fmt: str) -> tuple[str, Any]:
         if fmt == "geojson":
             return _geojson(json.loads(data.decode("utf-8")))
         if fmt == "graphml":
-            return "graph", nx.read_graphml(bio)
+            return "graph", nx.read_graphml(io.BytesIO(check_xml(data, what="GraphML upload")))
         if fmt == "gexf":
-            return "graph", nx.read_gexf(bio)
+            return "graph", nx.read_gexf(io.BytesIO(check_xml(data, what="GEXF upload")))
         if fmt == "edgelist":
             text = data.decode("utf-8")
             g = nx.Graph()
@@ -109,6 +111,8 @@ def parse_bytes(data: bytes, fmt: str) -> tuple[str, Any]:
             import rdflib
 
             rfmt = {"ttl": "turtle", "turtle": "turtle", "nt": "nt", "rdfxml": "xml", "jsonld": "json-ld"}[fmt]
+            if rfmt == "xml":
+                check_xml(data, what="RDF/XML upload")
             g = rdflib.Graph()
             g.parse(data=data.decode("utf-8"), format=rfmt)
             return "rdf", g

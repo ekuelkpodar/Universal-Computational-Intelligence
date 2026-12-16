@@ -18,7 +18,6 @@ from __future__ import annotations
 import itertools
 import json
 import logging
-import multiprocessing as mp
 import os
 import queue
 import threading
@@ -30,6 +29,7 @@ from ucip.core.registry import EngineRegistry, get_registry
 from ucip.core.schemas import EngineRequest, EngineResult, ExecutionContext, ExecutionStatus, new_id, utcnow
 from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
+from ucip.runtime.mp import worker_context
 from ucip.runtime.store import Store, get_store
 from ucip.runtime.tasks import supervisor_alive, supervisor_tag
 
@@ -57,6 +57,9 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
         os.setsid()  # own process group: the supervisor kills helpers this job starts along with it
     except OSError:
         pass
+    # load engines before the memory limit applies: the forkserver normally preloaded them (cheap no-op),
+    # but if another component started the forkserver without the preload they are loaded here
+    get_registry()
     baseline_mb = _vm_size_mb()
     applied: dict[str, Any] = {"baseline_mb": baseline_mb}
     try:
@@ -104,24 +107,6 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
         conn.send(("error", f"{type(exc).__name__}: {exc}"))
     finally:
         conn.close()
-
-
-_mp_ctx = None
-_mp_lock = threading.Lock()
-
-
-def _mp_context():
-    global _mp_ctx
-    with _mp_lock:
-        if _mp_ctx is None:
-            method = os.environ.get("UCIP_MP_START", "forkserver")
-            if method not in mp.get_all_start_methods():
-                method = "spawn"
-            ctx = mp.get_context(method)
-            if method == "forkserver":
-                ctx.set_forkserver_preload(["ucip.runtime._preload"])
-            _mp_ctx = ctx
-        return _mp_ctx
 
 
 def classify_exit(exitcode: int | None, memory_mb: int | None, cpu_s: float | None) -> tuple[str, str]:
@@ -368,7 +353,7 @@ class JobManager:
 
     def _run_process(self, job_id: str, req_json: str, req: EngineRequest, timeout: float, memory_mb: int | None):
         """Run one job in a fresh worker process. Returns (status, result, error, failure_kind)."""
-        ctx = _mp_context()
+        ctx = worker_context()
         cpu_s = timeout * 2
         parent_conn, child_conn = ctx.Pipe(duplex=False)
         proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, cpu_s, self.worker_threads),

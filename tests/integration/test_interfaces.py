@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import json
 import time
 
 import numpy as np
@@ -144,6 +145,29 @@ def test_knowledge_graph(client):
     assert bad.status_code in (400, 422)
     g = client.get("/api/v1/knowledge/graph?limit=200", headers=V).json()
     assert g["nodes"]
+
+
+def test_knowledge_graph_filtered_per_reader(client):
+    """bob's hypothesis (and its link to bob's dataset) is invisible to carol, visible to bob and admins."""
+    buf = io.BytesIO(pd.DataFrame({"a": [1, 2, 3]}).to_csv(index=False).encode())
+    ds = client.post("/api/v1/datasets", files={"file": ("p.csv", buf, "text/csv")}, data={"name": "private"}, headers=R).json()
+    private_statement = "zebrafish fin regrowth scales with cortisol"
+    h = client.post("/api/v1/hypotheses", json={"statement": private_statement, "related_datasets": [ds["id"]]}, headers=R)
+    assert h.status_code in (200, 201), h.text
+    q = ("SELECT ?h ?d WHERE { ?h a <https://applied-insight.org/ucip#Hypothesis> . "
+         "OPTIONAL { ?h <https://applied-insight.org/ucip#ANALYZES_DATASET> ?d } }")
+
+    def seen(headers):
+        rows = client.post("/api/v1/knowledge/query", json={"sparql": q}, headers=headers).json()["rows"]
+        text = json.dumps(rows) + json.dumps(client.post("/api/v1/knowledge/query", json={"search": "zebrafish"},
+                                                         headers=headers).json())
+        return h.json()["id"].lower() in text.lower() or "zebrafish" in text, ds["id"].lower() in text.lower()
+
+    assert seen(R) == (True, True)
+    assert seen(A) == (True, True)
+    assert seen(V) == (False, False)
+    graph = client.get("/api/v1/knowledge/graph?limit=5000", headers=V).text
+    assert "zebrafish" not in graph and ds["id"].lower() not in graph.lower()
 
 
 def test_sdk_local(tmp_path):

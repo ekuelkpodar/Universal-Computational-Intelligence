@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 import threading
+from collections import OrderedDict
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from ucip.core.errors import InputValidationError
@@ -34,27 +36,49 @@ def _slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_\-]", "_", str(text))[:120]
 
 
+Reader = Callable[[dict[str, Any]], bool]
+"""Decides whether the caller may see a stored record (the API passes its ``can_read`` rule)."""
+
+MAX_CACHED_READERS = 32
+
+
 class PlatformKnowledgeGraph:
+    """RDF view of the platform, filtered per reader.
+
+    The engine/algorithm/domain catalog and the ontology are shared. User records (datasets, models,
+    hypotheses and their evidence, experiments, research projects) appear only if the reader may read
+    them, and a link is added only when its target is visible too, so identifiers of other users'
+    records never appear. ``reader=None`` means unrestricted (local SDK use, where one user owns the store).
+    """
+
     def __init__(self, platform: Platform) -> None:
         self.p = platform
-        self._g = None
-        self._sig: tuple | None = None
+        self._cache: OrderedDict[str, tuple[tuple, Any]] = OrderedDict()
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ build
     def _signature(self) -> tuple:
+        """Changes whenever a record is added, edited (including sharing) or removed, or engines change."""
         s = self.p.store
-        return (s.datasets.count(), s.models.count(), s.hypotheses.count(), s.experiments.count(), s.workflows.count(),
-                s.research_projects.count(), len(self.p.registry.ids()),
-                max((h.get("updated_at") or h.get("created_at") or "" for h in s.hypotheses.list(limit=1)), default=""))
+        colls = (s.datasets, s.models, s.hypotheses, s.experiments, s.workflows, s.research_projects)
+        return tuple((c.count(), c.last_updated()) for c in colls) + (len(self.p.registry.ids()),)
 
-    def graph(self):
+    def graph(self, reader: Reader | None = None, key: str = "*"):
+        """The graph as seen by ``reader``. ``key`` identifies the reader for caching (for example role:name)."""
+        if reader is not None and key == "*":
+            raise ValueError("a filtered graph needs a cache key that identifies the reader")
         with self._lock:
             sig = self._signature()
-            if self._g is None or sig != self._sig:
-                self._g = self._build()
-                self._sig = sig
-            return self._g
+            hit = self._cache.get(key)
+            if hit and hit[0] == sig:
+                self._cache.move_to_end(key)
+                return hit[1]
+            g = self._build(reader)
+            self._cache[key] = (sig, g)
+            self._cache.move_to_end(key)
+            while len(self._cache) > MAX_CACHED_READERS:
+                self._cache.popitem(last=False)
+            return g
 
     def _ontology_ttl(self) -> tuple[str, str | None]:
         try:
@@ -64,7 +88,7 @@ class PlatformKnowledgeGraph:
         except Exception:
             return FALLBACK_ONTOLOGY, None
 
-    def _build(self):
+    def _build(self, reader: Reader | None = None):
         from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
 
         U = Namespace(NS)
@@ -132,27 +156,39 @@ class PlatformKnowledgeGraph:
                     if kr.get("expression"):
                         g.add((eq, U.expression, Literal(kr["expression"])))
         s = self.p.store
-        for d in s.datasets.list(limit=1000):
+
+        def visible(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            return docs if reader is None else [d for d in docs if reader(d)]
+
+        datasets = visible(s.datasets.list(limit=1000))
+        models = visible(s.models.list(limit=1000))
+        hypotheses = visible(s.hypotheses.list(limit=1000))
+        experiments = visible(s.experiments.list(limit=500))
+        projects = visible(s.research_projects.list(limit=200))
+        ds_ids = {d["id"] for d in datasets}
+        model_ids = {m["id"] for m in models}
+        hyp_ids = {h["id"] for h in hypotheses}
+        for d in datasets:
             dn = node("Dataset", d["id"], d["name"])
             g.add((dn, U.modality, Literal(d.get("modality"))))
             g.add((dn, U.contentHash, Literal(d.get("content_hash"))))
             if d.get("domain"):
                 g.add((dn, U.APPLIES_TO_DOMAIN, domain(d["domain"])))
-            if d.get("parent_id"):
+            if d.get("parent_id") in ds_ids:
                 g.add((dn, U.DERIVED_FROM, U[f"dataset/{_slug(d['parent_id'])}"]))
-        for m in s.models.list(limit=1000):
+        for m in models:
             mn = node("Model", m["id"], f"{m['name']} v{m.get('version')}")
             g.add((mn, U.kind, Literal(m.get("kind"))))
             for k, v in (m.get("parameters") or {}).items():
                 if isinstance(v, (int, float)):
                     g.add((mn, U.HAS_PARAMETER, Literal(f"{k}={v}")))
-            if m.get("calibration_dataset"):
+            if m.get("calibration_dataset") in ds_ids:
                 g.add((mn, U.DERIVED_FROM, U[f"dataset/{_slug(m['calibration_dataset'])}"]))
             for a in m.get("assumptions", []):
                 g.add((mn, U.HAS_ASSUMPTION, Literal(a)))
             for lim in m.get("limitations", []):
                 g.add((mn, U.HAS_LIMITATION, Literal(lim)))
-        for h in s.hypotheses.list(limit=1000):
+        for h in hypotheses:
             hn = node("Hypothesis", h["id"], h["statement"][:200])
             g.add((hn, U.status, Literal(h["status"])))
             g.add((hn, U.origin, Literal(h.get("origin", "algorithm"))))
@@ -161,9 +197,9 @@ class PlatformKnowledgeGraph:
             if h.get("mathematical_form"):
                 eq = node("Equation", f"{h['id']}-form", h["mathematical_form"][:200])
                 g.add((hn, U.IMPLEMENTS_MODEL, eq))
-            for ds in h.get("related_datasets", []):
+            for ds in (x for x in h.get("related_datasets", []) if x in ds_ids):
                 g.add((hn, U.ANALYZES_DATASET, U[f"dataset/{_slug(ds)}"]))
-            for mid in h.get("related_models", []):
+            for mid in (x for x in h.get("related_models", []) if x in model_ids):
                 g.add((hn, U.IMPLEMENTS_MODEL, U[f"model/{_slug(mid)}"]))
             for ev in h.get("evidence", []):
                 en = node("Evidence", ev["id"], ev["description"][:200])
@@ -173,22 +209,22 @@ class PlatformKnowledgeGraph:
                 g.add((en, rel, hn))
                 if ev.get("execution_id"):
                     g.add((en, U.VALIDATED_BY, U[f"execution/{_slug(ev['execution_id'])}"]))
-        for x in s.experiments.list(limit=500):
+        for x in experiments:
             node("Experiment", x["id"], x["name"])
-        for r in s.research_projects.list(limit=200):
+        for r in projects:
             rn = node("Experiment", r["id"], (r.get("question") or r["id"])[:200])
             g.add((rn, U.kind, Literal(r.get("kind"))))
-            if r.get("dataset_id"):
+            if r.get("dataset_id") in ds_ids:
                 g.add((rn, U.ANALYZES_DATASET, U[f"dataset/{_slug(r['dataset_id'])}"]))
-            for hid in r.get("hypothesis_ids", []):
+            for hid in (x for x in r.get("hypothesis_ids", []) if x in hyp_ids):
                 g.add((rn, U.investigates, U[f"hypothesis/{_slug(hid)}"]))
         return g
 
     # ---------------------------------------------------------------- queries
-    def sparql(self, query: str, limit: int = 500) -> dict[str, Any]:
+    def sparql(self, query: str, limit: int = 500, reader: Reader | None = None, key: str = "*") -> dict[str, Any]:
         if len(query) > 20_000 or _FORBIDDEN_SPARQL.search(query):
             raise InputValidationError("only read-only SELECT/ASK/CONSTRUCT/DESCRIBE queries are allowed")
-        res = self.graph().query(query)
+        res = self.graph(reader, key).query(query)
         if res.type == "ASK":
             return {"type": "ASK", "boolean": bool(res.askAnswer)}
         if res.type == "SELECT":
@@ -202,10 +238,10 @@ class PlatformKnowledgeGraph:
         triples = [[str(s), str(p), str(o)] for s, p, o in list(res.graph)[:limit]]
         return {"type": res.type, "triples": triples}
 
-    def search(self, text: str, limit: int = 50) -> dict[str, Any]:
+    def search(self, text: str, limit: int = 50, reader: Reader | None = None, key: str = "*") -> dict[str, Any]:
         from rdflib import RDF, RDFS
 
-        g = self.graph()
+        g = self.graph(reader, key)
         q = text.lower()
         hits = []
         for s, _, o in g.triples((None, RDFS.label, None)):
@@ -216,10 +252,10 @@ class PlatformKnowledgeGraph:
         hits.sort(key=lambda h: (-h["score"], h["label"]))
         return {"results": hits[:limit]}
 
-    def subgraph(self, focus: str | None = None, depth: int = 1, types: list[str] | None = None, limit: int = 800) -> dict[str, Any]:
+    def subgraph(self, focus: str | None = None, depth: int = 1, types: list[str] | None = None, limit: int = 800, reader: Reader | None = None, key: str = "*") -> dict[str, Any]:
         from rdflib import RDF, RDFS, Literal, URIRef
 
-        g = self.graph()
+        g = self.graph(reader, key)
         label = {str(s): str(o) for s, _, o in g.triples((None, RDFS.label, None))}
         typ = {}
         for s, _, o in g.triples((None, RDF.type, None)):
@@ -269,7 +305,7 @@ class PlatformKnowledgeGraph:
                        {str(s).split("#")[-1] for s in og.subjects(RDF.type, RDF.Property)})
         return {"namespace": NS, "classes": classes, "properties": props, "turtle": onto, "shapes": shapes}
 
-    def validate(self) -> dict[str, Any]:
+    def validate(self, reader: Reader | None = None, key: str = "*") -> dict[str, Any]:
         _, shapes = self._ontology_ttl()
         if not shapes:
             return {"conforms": None, "message": "no SHACL shapes available"}
@@ -281,5 +317,5 @@ class PlatformKnowledgeGraph:
 
         sg = Graph()
         sg.parse(data=shapes, format="turtle")
-        conforms, _, text = validate(self.graph(), shacl_graph=sg, inference="none", allow_warnings=True)
+        conforms, _, text = validate(self.graph(reader, key), shacl_graph=sg, inference="none", allow_warnings=True)
         return {"conforms": bool(conforms), "report": text[:20_000]}

@@ -15,22 +15,12 @@ import os
 import secrets
 import threading
 import time
-from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request
 
-ROLE_RANK = {"viewer": 0, "researcher": 1, "admin": 2}
+from ucip.core.access import ROLE_RANK, Principal, can_read
 
-
-@dataclass
-class Principal:
-    name: str
-    role: str
-    key_id: str | None = None
-
-    def has(self, role: str) -> bool:
-        return ROLE_RANK[self.role] >= ROLE_RANK[role]
-
+__all__ = ["ROLE_RANK", "KeyStore", "Principal", "RateLimiter", "can_read", "principal_dependency", "require"]
 
 def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
@@ -128,10 +118,4 @@ def require(role: str, dep):
     return checker
 
 
-def can_read(p: Principal, doc: dict | None) -> bool:
-    """Owner/project-level isolation: private resources are visible to their owner and admins."""
-    if doc is None:
-        return False
-    if p.role == "admin" or doc.get("access") == "public" or doc.get("owner") in (None, p.name):
-        return True
-    return p.name in (doc.get("shared_with") or [])
+

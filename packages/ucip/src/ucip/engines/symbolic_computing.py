@@ -30,23 +30,14 @@ class BudgetExceeded(Exception):
     pass
 
 
-_MP_CTX: Any = None
 _PROCESS_BROKEN = False  # set when worker processes cannot start in this interpreter
 
 
 def _mp_context():
-    """Forkserver context with SymPy preloaded (cheap per-call forks); None if unavailable."""
-    global _MP_CTX
-    if _MP_CTX is None:
-        import multiprocessing as mp
+    """The shared UCIP worker context (forkserver with the registry, SymPy included, preloaded)."""
+    from ucip.runtime.mp import worker_context
 
-        if "forkserver" in mp.get_all_start_methods():
-            ctx = mp.get_context("forkserver")
-            ctx.set_forkserver_preload(["sympy", "ucip.engines.symbolic_computing"])
-        else:
-            ctx = mp.get_context("spawn")
-        _MP_CTX = ctx
-    return _MP_CTX
+    return worker_context()
 
 
 def _child(conn, fn, args) -> None:

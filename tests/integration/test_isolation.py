@@ -226,3 +226,53 @@ def test_api_in_process_mode(tmp_path, monkeypatch):
     ok = client.post("/api/v1/engines/numerical/execute?wait=30", headers=h,
                      json={"algorithm_id": "quad", "inputs": {"expression": "x", "lower": 0, "upper": 2}}).json()
     assert ok["status"] == "succeeded" and ok["result"]["outputs"]["value"] == pytest.approx(2.0)
+
+
+def test_settings_persist_across_restart(tmp_path):
+    from ucip.runtime.platform import Platform
+
+    a = Platform(store=Store(tmp_path), isolation="thread", max_workers=1)
+    try:
+        a.update_settings(default_timeout_s=123, default_memory_mb=777)
+        a.set_engine_enabled("game_theory", False)
+        with pytest.raises(ValueError):
+            a.update_settings(bogus=1)
+        with pytest.raises(ValueError):
+            a.update_settings(disabled_engines=["no_such_engine"])
+        a.registry.set_enabled("game_theory", True)  # simulate a fresh process: in-memory state reset
+        b = Platform(store=Store(tmp_path), isolation="thread", max_workers=1)  # "restart" on the same store
+        s = b.runtime_settings()
+        assert s["default_timeout_s"] == 123 and s["default_memory_mb"] == 777
+        assert s["disabled_engines"] == ["game_theory"]
+        assert not b.registry.get("game_theory").enabled
+    finally:
+        a.registry.set_enabled("game_theory", True)  # the registry is process-global: leave it as found
+
+
+COLD_FORKSERVER = """
+import multiprocessing as mp, sys, tempfile
+from ucip.core.schemas import EngineRequest
+from ucip.runtime.jobs import JobManager
+from ucip.runtime.store import Store
+
+def noop():
+    pass
+
+if __name__ == "__main__":
+    ctx = mp.get_context("forkserver")
+    ctx.set_forkserver_preload([])          # another component starts the forkserver first, cold
+    p = ctx.Process(target=noop); p.start(); p.join()
+    jm = JobManager(Store(tempfile.mkdtemp()), isolation="process", max_workers=1)
+    j = jm.run_sync(EngineRequest(engine_id="numerical", algorithm_id="quad",
+                                  inputs={"expression": "x", "lower": 0, "upper": 2}, use_cache=False), memory_mb=64)
+    print(j["status"], j.get("error"))
+    sys.exit(0 if j["status"] == "succeeded" else 1)
+"""
+
+
+def test_worker_loads_engines_before_memory_limit_when_forkserver_started_cold(tmp_path):
+    """Regression: a forkserver started elsewhere without the registry preload made small budgets fail."""
+    script = tmp_path / "cold.py"
+    script.write_text(COLD_FORKSERVER)
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=300, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr[-2000:]

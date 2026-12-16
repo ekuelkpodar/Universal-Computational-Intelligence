@@ -235,7 +235,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.post(f"{API}/engines/{{engine_id}}/enabled")
     def set_engine_enabled(engine_id: str, enabled: bool = Body(..., embed=True), p: Principal = Depends(admin)):
-        plat.registry.set_enabled(engine_id, enabled)
+        plat.set_engine_enabled(engine_id, enabled)  # persisted: survives restarts
         audit(p, "engine_enabled", engine_id, enabled)
         return {"engine_id": engine_id, "enabled": enabled}
 
@@ -574,19 +574,24 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         return plat.research.cancel(project_id)
 
     # --------------------------------------------------------------- knowledge
+    def kg_view(p: Principal) -> dict[str, Any]:
+        """Knowledge-graph view for this caller: only records they may read (admins see everything)."""
+        return {"reader": lambda doc: can_read(p, doc), "key": f"{p.role}:{p.name}"}
+
     @app.post(f"{API}/knowledge/query")
     def knowledge_query(body: KnowledgeQuery, p: Principal = Depends(viewer)):
         kg = plat.knowledge
         if body.sparql:
-            return kg.sparql(body.sparql, limit=body.limit)
+            return kg.sparql(body.sparql, limit=body.limit, **kg_view(p))
         if body.search:
-            return kg.search(body.search, limit=body.limit)
+            return kg.search(body.search, limit=body.limit, **kg_view(p))
         raise HTTPException(422, "provide sparql or search")
 
     @app.get(f"{API}/knowledge/graph")
     def knowledge_graph(focus: str | None = None, depth: int = Query(1, ge=0, le=3), types: str | None = None,
                         limit: int = Query(800, ge=1, le=5000), p: Principal = Depends(viewer)):
-        return plat.knowledge.subgraph(focus=focus, depth=depth, types=types.split(",") if types else None, limit=limit)
+        return plat.knowledge.subgraph(focus=focus, depth=depth, types=types.split(",") if types else None, limit=limit,
+                                      **kg_view(p))
 
     @app.get(f"{API}/knowledge/ontology")
     def knowledge_ontology(p: Principal = Depends(viewer)):
@@ -594,7 +599,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.post(f"{API}/knowledge/validate")
     def knowledge_validate(p: Principal = Depends(viewer)):
-        return plat.knowledge.validate()
+        return plat.knowledge.validate(**kg_view(p))
 
     # --------------------------------------------------------------- artifacts
     @app.get(f"{API}/artifacts")
@@ -661,7 +666,9 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     @app.get(f"{API}/admin/settings")
     def get_settings(p: Principal = Depends(admin)):
         return {"isolation": plat.isolation, "max_workers": plat.jobs.max_workers, "default_timeout_s": plat.jobs.default_timeout_s,
-                "default_memory_mb": plat.jobs.default_memory_mb, "max_upload_bytes": MAX_UPLOAD_BYTES,
+                "default_memory_mb": plat.jobs.default_memory_mb, "max_memory_mb": plat.jobs.max_memory_mb,
+                "worker_threads": plat.jobs.worker_threads, "settings_persisted": True,
+                "max_upload_bytes": MAX_UPLOAD_BYTES,
                 "rate_limit": {"per_s": limiter.rate, "burst": limiter.burst}, "ucip_home": str(plat.store.home),
                 "engines": [{"id": e.id, "enabled": e.enabled} for e in plat.registry.engines()],
                 "domain_load_errors": plat.domains.errors, "engine_load_errors": plat.registry.load_errors,
@@ -670,10 +677,10 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.post(f"{API}/admin/settings")
     def update_settings(body: dict[str, Any] = Body(...), p: Principal = Depends(admin)):
-        if "default_timeout_s" in body:
-            plat.jobs.default_timeout_s = float(min(max(1.0, body["default_timeout_s"]), 86_400))
-        if "default_memory_mb" in body:
-            plat.jobs.default_memory_mb = int(min(max(128, body["default_memory_mb"]), 1_000_000))
+        try:
+            plat.update_settings(**body)  # validated and persisted in the store
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
         audit(p, "settings_update", "", body)
         return get_settings(p)
 
