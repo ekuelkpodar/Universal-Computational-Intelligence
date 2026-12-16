@@ -20,10 +20,12 @@ forkserver (about 1.5 s once per server).
 | After the fixes: SQLite, process isolation | 260 | 188 | 27.5 | 512 | 0.135 |
 | After the fixes: PostgreSQL 16 (same machine), process isolation | 240 | 108 | 21.9 | 621 | 0.159 |
 | After catalog caching and ASGI middleware: SQLite, process isolation | 602 | 324 | 29.6 | 440 | 0.119 |
+| PostgreSQL, 1 server, process isolation | 526 | 225 | 23.5 | 570 | 0.153 |
+| PostgreSQL, 2 servers on the same machine, shared job queue, process isolation | 870 | 416 | 29.1 | 379 | 0.208 |
 
 ## Before the fixes (commit 59a2f2d): SQLite, process isolation
 
-Commit `59a2f2d`, 2026-12-16T19:43:44+00:00. 4 CPUs, Python 3.12.3, 4 job workers, artifacts on local (not reported by this commit). 16 client threads, 15 s per read phase, 200 jobs.
+Commit `59a2f2d`, 2026-12-16T19:43:44+00:00. 4 CPUs, Python 3.12.3, 1 server(s) with 4 job workers each, artifacts on local (not reported by this commit). 16 client threads, 15 s per read phase, 200 jobs.
 
 | Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
 |---|---|---|---|---|---|
@@ -49,7 +51,7 @@ Reads on an idle server, by endpoint:
 
 ## After the fixes: SQLite, process isolation
 
-Commit `04648b8`, 2026-12-16T19:44:31+00:00. 4 CPUs, Python 3.12.3, 4 job workers, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
+Commit `04648b8`, 2026-12-16T19:44:31+00:00. 4 CPUs, Python 3.12.3, 1 server(s) with 4 job workers each, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
 
 | Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
 |---|---|---|---|---|---|
@@ -75,7 +77,7 @@ Reads on an idle server, by endpoint:
 
 ## After the fixes: PostgreSQL 16 (same machine), process isolation
 
-Commit `04648b8`, 2026-12-16T19:45:16+00:00. 4 CPUs, Python 3.12.3, 4 job workers, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
+Commit `04648b8`, 2026-12-16T19:45:16+00:00. 4 CPUs, Python 3.12.3, 1 server(s) with 4 job workers each, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
 
 | Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
 |---|---|---|---|---|---|
@@ -101,7 +103,7 @@ Reads on an idle server, by endpoint:
 
 ## After catalog caching and ASGI middleware: SQLite, process isolation
 
-Commit `7f896e3`, 2026-12-16T21:06:30+00:00. 4 CPUs, Python 3.12.3, 4 job workers, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
+Commit `7f896e3`, 2026-12-16T21:06:30+00:00. 4 CPUs, Python 3.12.3, 1 server(s) with 4 job workers each, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
 
 | Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
 |---|---|---|---|---|---|
@@ -124,6 +126,58 @@ Reads on an idle server, by endpoint:
 | `/api/v1/jobs?limit=20` | 1808 | 30.7 | 44.4 | 109.0 | 156.1 |
 | `/api/v1/health` | 1806 | 11.1 | 18.0 | 22.3 | 136.4 |
 | `/api/v1/engines/statistical/algorithms` | 1808 | 26.0 | 36.3 | 110.6 | 155.3 |
+
+## PostgreSQL, 1 server, process isolation
+
+Commit `03476a3`, 2026-12-16T21:41:07+00:00. 4 CPUs, Python 3.12.3, 1 server(s) with 4 job workers each, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
+
+| Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
+|---|---|---|---|---|---|
+| Reads, idle server | 7898 | 27.6 | 44.2 | 132.8 | 200.2 |
+| Job submit (POST execute) | 200 | 42.2 | 114.8 | 128.1 | 153.7 |
+| Job end to end (submit to finished, polled every 20 ms) | 200 | 570.0 | 721.1 | 767.9 | 786.1 |
+| Reads while all workers are busy | 3385 | 47.0 | 162.8 | 219.0 | 371.1 |
+
+* Reads, idle server: 526 requests/s; status codes {'200': 7898}.
+* Jobs: 200 `numerical.quad` jobs, 23.5 completed/s; final statuses {'succeeded': 200}; client errors none; where they ran: {'submitted to 0, ran on 0': 200}.
+* Server side (from `/api/v1/metrics`, all jobs so far including warm-up): mean queue wait 0.364 s, mean run time 0.153 s per job.
+* Reads while all workers are busy: 225 requests/s; status codes {'200': 3385}.
+
+Reads on an idle server, by endpoint:
+
+| Endpoint | Requests | p50 ms | p95 ms | p99 ms | max ms |
+|---|---|---|---|---|---|
+| `/api/v1/engines` | 1583 | 28.4 | 39.7 | 55.9 | 186.8 |
+| `/api/v1/engines/numerical` | 1584 | 27.6 | 39.0 | 48.7 | 181.2 |
+| `/api/v1/jobs?limit=20` | 1576 | 36.8 | 53.0 | 174.0 | 200.2 |
+| `/api/v1/health` | 1576 | 11.8 | 19.0 | 23.7 | 175.2 |
+| `/api/v1/engines/statistical/algorithms` | 1579 | 28.3 | 39.3 | 141.3 | 190.1 |
+
+## PostgreSQL, 2 servers on the same machine, shared job queue, process isolation
+
+Commit `03476a3`, 2026-12-16T21:41:52+00:00. 4 CPUs, Python 3.12.3, 2 server(s) with 4 job workers each, shared job queue, artifacts on local. 16 client threads, 15 s per read phase, 200 jobs.
+
+| Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |
+|---|---|---|---|---|---|
+| Reads, idle server | 13070 | 15.9 | 30.4 | 40.8 | 262.5 |
+| Job submit (POST execute) | 200 | 59.5 | 132.8 | 179.4 | 199.7 |
+| Job end to end (submit to finished, polled every 20 ms) | 200 | 379.2 | 519.7 | 599.7 | 674.7 |
+| Reads while all workers are busy | 6248 | 23.4 | 110.3 | 176.6 | 326.9 |
+
+* Reads, idle server: 870 requests/s; status codes {'200': 13070}.
+* Jobs: 200 `numerical.quad` jobs, 29.1 completed/s; final statuses {'succeeded': 200}; client errors none; where they ran: {'submitted to 0, ran on 0': 48, 'submitted to 0, ran on 1': 52, 'submitted to 1, ran on 0': 46, 'submitted to 1, ran on 1': 54}.
+* Server side (from `/api/v1/metrics`, all jobs so far including warm-up): mean queue wait 0.107 s, mean run time 0.208 s per job.
+* Reads while all workers are busy: 416 requests/s; status codes {'200': 6248}.
+
+Reads on an idle server, by endpoint:
+
+| Endpoint | Requests | p50 ms | p95 ms | p99 ms | max ms |
+|---|---|---|---|---|---|
+| `/api/v1/engines` | 2615 | 18.5 | 37.6 | 49.6 | 248.9 |
+| `/api/v1/engines/numerical` | 2614 | 15.6 | 25.1 | 31.8 | 262.5 |
+| `/api/v1/jobs?limit=20` | 2614 | 20.9 | 33.1 | 38.8 | 258.7 |
+| `/api/v1/health` | 2612 | 7.6 | 15.7 | 21.4 | 147.5 |
+| `/api/v1/engines/statistical/algorithms` | 2615 | 15.9 | 25.9 | 34.8 | 251.1 |
 
 ## Reproduce
 

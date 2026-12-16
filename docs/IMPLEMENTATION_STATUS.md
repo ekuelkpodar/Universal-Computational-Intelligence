@@ -34,7 +34,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
 | Lint | `ruff check packages tests scripts benchmarks examples`: clean | |
-| Load test | One server, 4 CPUs, 16 clients, process isolation, `numerical.quad` jobs: 602 reads/s and 29.6 jobs/s on SQLite (latest run); 240 reads/s and 21.9 jobs/s on PostgreSQL on the same machine before the catalog caching. Not a capacity figure (see the report) | `docs/LOAD_TEST_REPORT.md`, `scripts/load_test.py` |
+| Load test | One server, 4 CPUs, 16 clients, process isolation, `numerical.quad` jobs: 602 reads/s and 29.6 jobs/s on SQLite; 526 reads/s and 23.5 jobs/s on PostgreSQL; two servers sharing the PostgreSQL job queue 870 reads/s and 29.1 jobs/s, all on the same machine. Not a capacity figure (see the report) | `docs/LOAD_TEST_REPORT.md`, `scripts/load_test.py` |
 | Security scans | `pip-audit`: no known vulnerabilities. `npm audit`: 0. `bandit -ll`: no medium/high findings. `detect-secrets`: no findings | CI `security` and `web-security` jobs |
 
 ## Engines
@@ -203,8 +203,9 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    `ucip migrate-store` moves a stopped store (SQLite to PostgreSQL, artifacts to S3) and verifies the copy.
    `UCIP_SHARED_QUEUE=1` keeps the job queue in the database, so any server runs jobs submitted to any other
    (exactly once, tested with threads and processes on both backends), queued jobs survive restarts and
-   cancels cross servers. Remaining: a shared rate limiter (limits are per server); a multi-server load test
-   of the shared queue; load tests on separate client and server machines and with heavier engines; Neo4j.
+   cancels cross servers. Load test with two servers on one PostgreSQL store and the shared queue (same
+   4-CPU machine): 98 of 200 jobs ran on the server they were not submitted to; 870 reads/s and 29.1 jobs/s
+   against 526 and 23.5 for one server. Remaining: a shared rate limiter (limits are per server); load tests on separate client and server machines and with heavier engines; Neo4j.
    A production-readiness claim needs all of these plus step 2's review.
 
 ## How to re-verify
