@@ -149,8 +149,8 @@ def module_available(name: str) -> bool:
 def package_version(name: str) -> str | None:
     from importlib import metadata
 
-    candidates = {name, name.replace("_", "-"), {"sklearn": "scikit-learn", "z3": "z3-solver", "pywt": "PyWavelets",
-                  "igraph": "python-igraph", "causallearn": "causal-learn", "pysat": "python-sat"}.get(name, name)}
+    candidates = {name, name.lower(), name.replace("_", "-"), {"sklearn": "scikit-learn", "z3": "z3-solver", "pywt": "PyWavelets",
+                  "igraph": "python-igraph", "causallearn": "causal-learn", "pysat": "python-sat", "mesa": "Mesa", "cvxpy": "cvxpy", "sindy": "pysindy", "ortools": "ortools"}.get(name, name)}
     for c in candidates:
         try:
             return metadata.version(c)

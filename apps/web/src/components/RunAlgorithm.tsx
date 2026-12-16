@@ -27,6 +27,8 @@ export interface RunAlgorithmProps {
   showJob?: boolean
   className?: string
   extraActions?: ReactNode
+  /** preselect an experiment so runs are recorded under it */
+  experimentId?: string
 }
 
 interface ValidateResp {
@@ -50,6 +52,7 @@ export function RunAlgorithm({
   showJob = true,
   className,
   extraActions,
+  experimentId,
 }: RunAlgorithmProps) {
   const engines = useEngines()
   const [eng, setEng] = useState(engineId ?? '')
@@ -63,10 +66,10 @@ export function RunAlgorithm({
     seed: '',
     timeout: '',
     useCache: true,
-    experiment: '',
+    experiment: experimentId ?? '',
     priority: '5',
   })
-  const [showOpts, setShowOpts] = useState(false)
+  const [showOpts, setShowOpts] = useState(!!experimentId)
   const [jobIds, setJobIds] = useState<string[]>([])
   const [current, setCurrent] = useState<string | null>(null)
   const initialized = useRef<string>('')

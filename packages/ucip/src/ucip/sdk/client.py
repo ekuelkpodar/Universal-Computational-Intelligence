@@ -86,9 +86,13 @@ class WorkflowBuilder:
         self.doc: dict[str, Any] = {"name": name, "description": description, "seed": seed, "nodes": []}
 
     def node(self, id: str, engine_id: str, algorithm_id: str, *, depends_on: list[str] | None = None,
-             sweep: dict[str, list[Any]] | None = None, condition: dict[str, Any] | None = None, **inputs: Any) -> WorkflowBuilder:
+             sweep: dict[str, list[Any]] | None = None, condition: dict[str, Any] | None = None,
+             parameters: dict[str, Any] | None = None, **inputs: Any) -> WorkflowBuilder:
+        """Add an engine node. Keyword arguments are inputs; ``parameters`` is the request-level parameter dict
+        (as in :meth:`UCIP.submit`). An algorithm input that is itself named ``parameters`` goes inside it:
+        ``parameters={"parameters": {...}}``."""
         n: dict[str, Any] = {"id": id, "engine_id": engine_id, "algorithm_id": algorithm_id, "inputs": inputs,
-                             "depends_on": depends_on or []}
+                             "parameters": parameters or {}, "depends_on": depends_on or []}
         if sweep:
             n["sweep"] = sweep
         if condition:
@@ -119,7 +123,7 @@ class UCIP:
         self._b = backend
 
     @classmethod
-    def local(cls, home: str | None = None, isolation: str = "thread") -> UCIP:
+    def local(cls, home: str | Path | None = None, isolation: str = "thread") -> UCIP:
         return cls(_Local(home, isolation))
 
     @classmethod
@@ -224,11 +228,11 @@ class UCIP:
 
 
 class _Local:
-    def __init__(self, home: str | None, isolation: str) -> None:
+    def __init__(self, home: str | Path | None, isolation: str) -> None:
         import os
 
         if home:
-            os.environ["UCIP_HOME"] = home
+            os.environ["UCIP_HOME"] = str(home)
         from ucip.runtime.platform import Platform
         from ucip.runtime.store import Store
 

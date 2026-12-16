@@ -38,8 +38,8 @@ Candidate models are reported against **separate** criteria. No single confidenc
 * complexity (number of terms),
 * stability of the model support under perturbation.
 
-The automated status rule (`provisionally_supported` if skill > 0.5, held-out R² > 0.8 and not
-unstable) is a screening heuristic. It is documented as such in every report, and every report
+The automated status rule (`provisionally_supported` if skill > 0.5, held-out R² > 0.8, residual
+lag-1 autocorrelation < 0.8, and support not changed by 1% noise) is a screening heuristic. It is documented as such in every report, and every report
 states that independent replication is required.
 
 ## What UCIP does not do

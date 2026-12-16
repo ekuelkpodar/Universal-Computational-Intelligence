@@ -277,12 +277,12 @@ class SymbolicComputingEngine(Engine):
     optional_packages = ["symengine"]
     data_modalities = ["expressions", "equations", "symbolic-matrices"]
     assumptions = ["All symbols are real-valued (parser convention); results may differ from complex-domain identities."]
-    limitations = ["Wall-clock budgets abandon (but cannot kill) long SymPy computations; they finish in a background thread.",
+    limitations = ["Budgeted SymPy calls run in a forkserver child process killed on timeout; where processes are unavailable "
+                   "(or UCIP_SYMBOLIC_ISOLATION=thread) a daemon thread is used, which cannot be killed.",
                    f"Symbolic matrices are limited to {MAX_MATRIX}x{MAX_MATRIX}.",
                    "Dimensional analysis uses user-declared base-dimension exponents (no unit conversion).",
                    "Differential-equation solving (dsolve) is not exposed."]
-    planned = ["symbolic ODE solving (dsolve)", "unit conversion via sympy.physics.units", "Groebner bases",
-               "process-isolated execution with hard kill", "symengine backend"]
+    planned = ["symbolic ODE solving (dsolve)", "unit conversion via sympy.physics.units", "Groebner bases", "symengine backend"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("d/dx sin(x^2) = 2x cos(x^2); simplify(sin^2 x + cos^2 x) = 1; integral of exp(-x^2) over R = sqrt(pi); "
                  "x^2 - 5x + 6 = 0 has roots {2, 3}; E = m c^2 is dimensionally consistent while E = m c is not.")

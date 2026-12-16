@@ -13,6 +13,8 @@ jobs:
       - run: uv venv --python ${{ matrix.python }} && uv pip install -e ".[all,development]"
       - run: uv run ruff check packages tests
       - run: uv run pytest -q -p no:cacheprovider
+      - name: Examples (each asserts its scientific claims)
+        run: UCIP_RUN_EXAMPLES=1 uv run pytest -q -p no:cacheprovider tests/integration/test_examples.py
       - name: Benchmarks
         run: uv run python benchmarks/run_benchmarks.py --output benchmark-report.md
       - uses: actions/upload-artifact@v4

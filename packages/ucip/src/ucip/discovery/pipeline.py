@@ -215,17 +215,26 @@ class DiscoveryPipeline:
             ctx.update(states=states, d=d, n_train=n_train)
             tr = d.iloc[:n_train]
             X, tt = tr[states].to_numpy().tolist(), tr[t].tolist()
+            seen: set[str] = set()
             for deg in range(1, req.max_polynomial_degree + 1):
-                res = self._call(doc, "mechanism", "scientific_discovery", "sindy",
-                                 {"X": X, "t": tt, "feature_names": states, "poly_degree": deg, "threshold": 0.05})
-                if res:
-                    cands.append(self._candidate_from_sindy(res, f"SINDy polynomial degree {deg}", states, deg))
-            dmd = self._call(doc, "mechanism", "scientific_discovery", "dmd", {"X": X, "t": tt})
+                for thr in (0.01, 0.05, 0.2):
+                    res = self._call(doc, "mechanism", "scientific_discovery", "sindy",
+                                     {"X": X, "t": tt, "variables": states, "degree": deg, "threshold": thr})
+                    if not res:
+                        continue
+                    c = self._candidate_from_sindy(res, f"SINDy degree {deg}, threshold {thr}", states, deg)
+                    c["threshold"], c["source_job"] = thr, doc["jobs"][-1]
+                    key = repr(sorted(c["equations"].items()))
+                    if c["complexity"] and key not in seen:
+                        seen.add(key)
+                        cands.append(c)
+            dt = float(np.median(np.diff(np.asarray(tt, float))))
+            dmd = self._call(doc, "mechanism", "scientific_discovery", "dmd", {"snapshots": X, "dt": dt})
             if dmd:
                 cands.append({"name": "DMD linear modal model", "kind": "linear_operator", "family": "dmd",
                               "equations": None, "complexity": len(states) ** 2, "source_job": doc["jobs"][-1],
-                              "detail": {k: dmd["outputs"].get(k) for k in ("eigenvalues", "growth_rates", "frequencies",
-                                                                             "reconstruction_error")}})
+                              "detail": {"reconstruction_error": dmd["outputs"].get("reconstruction_relative_error"),
+                                         **{k: dmd["outputs"].get(k) for k in ("continuous_eigenvalues", "growth_rates", "frequencies")}}})
             cands.append({"name": "Persistence baseline (x(t+dt) = x(t))", "kind": "baseline", "family": "baseline",
                           "equations": {s: "0" for s in states}, "complexity": 0})
         elif obj == "relationship":
@@ -238,11 +247,15 @@ class DiscoveryPipeline:
             ctx.update(target=target, feats=feats, d=d, train_idx=idx[:n_train], test_idx=idx[n_train:])
             tr = d.iloc[idx[:n_train]]
             sr = self._call(doc, "mechanism", "scientific_discovery", "symbolic_regression",
-                            {"X": tr[feats].to_numpy().tolist(), "y": tr[target].tolist(), "feature_names": feats})
+                            {"X": tr[feats].to_numpy().tolist(), "y": tr[target].tolist(), "variables": feats,
+                             "degree": req.max_polynomial_degree})
             if sr:
-                for i, m in enumerate((sr["outputs"].get("pareto_front") or [])[:5]):
-                    cands.append({"name": f"Symbolic regression candidate {i + 1}", "kind": "equation", "family": "symbolic_regression",
-                                  "expression": m.get("expression"), "complexity": m.get("complexity"), "train_error": m.get("mse"),
+                for m in (sr["outputs"].get("pareto_front") or [])[:6]:
+                    if not m.get("complexity"):
+                        continue  # the constant model duplicates the mean baseline
+                    cands.append({"name": f"Symbolic regression ({m.get('complexity')} terms)", "kind": "equation",
+                                  "family": "symbolic_regression", "expression": m.get("expression"),
+                                  "complexity": m.get("complexity"), "train_error": m.get("train_mse"),
                                   "source_job": doc["jobs"][-1]})
             ols = self._call(doc, "mechanism", "statistical", "regression",
                              {"X": {f: tr[f].tolist() for f in feats}, "y": tr[target].tolist(), "model": "ols"})
@@ -280,9 +293,11 @@ class DiscoveryPipeline:
             if "=" in e:
                 e = e.split("=", 1)[1]
             clean[s] = e.strip() or "0"
-        n_terms = o.get("n_terms") or sum(e.count("+") + 1 for e in clean.values() if e != "0")
+        n_terms = o.get("n_active_terms")
+        if n_terms is None:
+            n_terms = sum(len(_support(e)) for e in clean.values() if e != "0")
         return {"name": name, "kind": "ode", "family": "sindy", "degree": deg, "equations": clean, "complexity": n_terms,
-                "latex": o.get("latex"), "detail": {k: o.get(k) for k in ("train_r2", "score", "validation") if k in o}}
+                "latex": o.get("latex"), "detail": {"engine_validation": o.get("validation"), "strong_model": o.get("strong_model")}}
 
     def _stage_calibration(self, doc, req, ctx) -> dict[str, Any]:
         """Refine ODE candidate coefficients by trajectory least squares (Inverse Problems engine)."""
@@ -381,29 +396,30 @@ class DiscoveryPipeline:
         for r in results:
             if base and r.get("holdout_rmse") is not None and r is not base:
                 r["skill_vs_baseline"] = 1 - r["holdout_rmse"] / base["holdout_rmse"] if base["holdout_rmse"] > 0 else None
-        # robustness: noise sensitivity of the best SINDy candidate (refit on noisier data)
-        robust = None
+        # robustness: refit every promising SINDy candidate on data with 1% added noise and compare model support
+        robust = []
         if obj == "dynamics":
-            best = min((c for c in ctx["candidates"] if c["family"] == "sindy" and c.get("validation", {}).get("holdout_rmse") is not None),
-                       key=lambda c: c["validation"]["holdout_rmse"], default=None)
-            if best:
-                d, t, states, n_train = ctx["d"], ctx["time_column"], ctx["states"], ctx["n_train"]
-                tr = d.iloc[:n_train]
-                rng = np.random.default_rng(req.seed + 1)
-                Xn = tr[states].to_numpy(float)
-                Xn = Xn + rng.normal(0, 0.01 * np.std(Xn, axis=0), Xn.shape)
+            d, t, states, n_train = ctx["d"], ctx["time_column"], ctx["states"], ctx["n_train"]
+            tr = d.iloc[:n_train]
+            rng = np.random.default_rng(req.seed + 1)
+            Xn = tr[states].to_numpy(float)
+            Xn = (Xn + rng.normal(0, 0.01 * np.std(Xn, axis=0), Xn.shape)).tolist()
+            promising = [c for c in ctx["candidates"] if c["family"] == "sindy"
+                         and (c.get("validation", {}).get("skill_vs_baseline") or 0) > 0.5]
+            for c in sorted(promising, key=lambda c: c["validation"]["holdout_rmse"])[:6]:
                 res = self._call(doc, "validation", "scientific_discovery", "sindy",
-                                 {"X": Xn.tolist(), "t": tr[t].tolist(), "feature_names": states, "poly_degree": best["degree"],
-                                  "threshold": 0.05})
+                                 {"X": Xn, "t": tr[t].tolist(), "variables": states, "degree": c["degree"],
+                                  "threshold": c.get("threshold", 0.05)})
                 if res:
-                    alt = self._candidate_from_sindy(res, "perturbed", states, best["degree"])
-                    same = all(_support(alt["equations"][s]) == _support(best["equations"][s]) for s in states)
-                    robust = {"perturbation": "1% Gaussian noise added to training data", "same_support": same}
-                    best["validation"]["robust_to_1pct_noise"] = same
+                    alt = self._candidate_from_sindy(res, "perturbed", states, c["degree"])
+                    same = all(_support(alt["equations"][s]) == _support(c["equations"][s]) for s in states)
+                    c["validation"]["robust_to_1pct_noise"] = same
+                    robust.append({"candidate": c["name"], "same_support": same})
         ctx["validation"] = results
-        return {"results": results, "baseline": base["name"] if base else None, "robustness": robust,
+        return {"results": results, "baseline": base["name"] if base else None,
+                "robustness": {"perturbation": "1% Gaussian noise added to training data", "checks": robust},
                 "criteria": ["held-out error (temporal or random split, never used in fitting)", "skill vs baseline",
-                             "residual autocorrelation (structure left in residuals)", "complexity (number of terms)",
+                             "residual lag-1 autocorrelation < 0.8 (no systematic structure left)", "complexity (number of terms)",
                              "support stability under perturbation"]}
 
     def _stage_comparison(self, doc, req, ctx) -> dict[str, Any]:
@@ -426,13 +442,19 @@ class DiscoveryPipeline:
                            related_datasets=[req.dataset_id] if req.dataset_id else [])
             rec = self.p.hypotheses.create(h, owner=doc.get("owner"))
             skill = v.get("skill_vs_baseline")
-            good = skill is not None and skill > 0.5 and (v.get("holdout_r2") or 0) > 0.8
+            ac = v.get("residual_lag1_autocorr")
+            good = (skill is not None and skill > 0.5 and (v.get("holdout_r2") or 0) > 0.8
+                    and (ac is None or ac < 0.8))
             ev = Evidence(kind="supporting" if good else ("contradicting" if skill is not None and skill <= 0 else "inconclusive"),
                           description=f"Held-out RMSE={v['holdout_rmse']:.4g}, R²={_fmt(v.get('holdout_r2'))}, "
                                       f"skill vs baseline={_fmt(skill)}, complexity={c.get('complexity')}",
                           metric="holdout_rmse", value=v["holdout_rmse"], quality="moderate",
                           source=f"investigation:{doc['id']}", execution_id=c.get("source_job"))
             self.p.hypotheses.add_evidence(rec["id"], ev)
+            if ac is not None and ac >= 0.8:
+                self.p.hypotheses.add_evidence(rec["id"], Evidence(kind="contradicting", quality="moderate", source=f"investigation:{doc['id']}",
+                                                                   description=f"Residuals strongly autocorrelated (lag-1 = {ac:.2f}): "
+                                                                               "systematic structure is left unexplained"))
             if v.get("robust_to_1pct_noise") is False:
                 self.p.hypotheses.add_evidence(rec["id"], Evidence(kind="contradicting", quality="moderate", source=f"investigation:{doc['id']}",
                                                                    description="Model support changed when 1% noise was added (unstable)"))

@@ -101,3 +101,22 @@ def test_external_llm_requires_approval(plat, monkeypatch):
     assert r["status"] == "completed" and Fake.calls == 1
     hs = [plat.hypotheses.get(h) for h in r["hypothesis_ids"]]
     assert len(hs) == 2 and all(h["status"] == "proposed" and h["origin"] == "llm" for h in hs)
+
+
+def test_dynamics_investigation_recovers_lotka_volterra(plat):
+    from pathlib import Path
+
+    from ucip.discovery.pipeline import _support
+
+    df = pd.read_csv(Path(__file__).resolve().parents[2] / "domains" / "biology" / "datasets" / "predator_prey.csv")
+    ds = plat.datasets.register_dataframe(df, name="lv")
+    res = plat.discovery.run(plat.discovery.create(InvestigationRequest(question="What governs predator-prey dynamics?",
+                                                                        dataset_id=ds["id"]))["id"])
+    assert res["status"] == "succeeded", res.get("error")
+    supported = [c for c in res["candidates"] if c.get("status") == "provisionally_supported"]
+    assert supported, res["stages"]["comparison"]["summary"]
+    eqs = supported[0]["equations"]
+    assert _support(eqs["prey"]) == {"prey", "prey*predator"}
+    assert _support(eqs["predator"]) == {"predator", "prey*predator"}
+    # baseline-only / degree-1 linear candidates must not be supported (residual structure)
+    assert all(c["family"] != "baseline" for c in supported)

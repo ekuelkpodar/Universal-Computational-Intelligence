@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorText, get, post } from '../../lib/api'
 import { fmtNum, fmtTime, isRecord } from '../../lib/format'
@@ -357,7 +357,8 @@ export default function DiscoveryLab() {
   const [f, setF] = useState({ question: '', dataset: '', objective: 'auto', targets: [] as string[], features: [] as string[], time: '', holdout: '0.25', degree: '2', budget: '600', seed: '0', domain: '', constraints: '', hypotheses: '', literature: '' })
   const ds = useDataset(f.dataset || undefined)
   const cols = ds.data?.schema?.map((c) => c.name) ?? []
-  const [sel, setSel] = useState<string | null>(null)
+  const [sp] = useSearchParams()
+  const [sel, setSel] = useState<string | null>(sp.get('inv'))
   const runs = useQuery({ queryKey: ['investigations'], queryFn: () => get<{ id: string; question: string; status: string; created_at: string; stage: string | null }[]>('/discovery/runs'), refetchInterval: 5000 })
   const submit = useMutation({
     mutationFn: () =>
