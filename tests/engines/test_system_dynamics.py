@@ -79,3 +79,49 @@ def test_invalid_inputs(run):
     assert "algebraic loop" in r.errors[0]
     r = run("system_dynamics", "import_xmile", expect_success=False, xml='<!DOCTYPE x [<!ENTITY a "b">]><xmile/>')
     assert r.status.value == "failed"
+
+
+def test_conditionals_and_lookups(run):
+    # dA/dt = 2 while t < 10, else 0  ->  A(20) = 20 (exact under Euler: 40 steps of 0.25 * 2)
+    # dB/dt = clamp(t / 10, 0, 1)    ->  B(20) = 5 + 10 = 15 (exact under RK4: linear pieces, kink on the grid)
+    model = {"stocks": [{"name": "A", "initial": 0}, {"name": "B", "initial": 0}],
+             "flows": [{"name": "fa", "rate": "IF THEN ELSE(t < 10, 2, 0)", "target": "A"},
+                       {"name": "fb", "rate": "ramp_up(t)", "target": "B"}],
+             "lookups": {"ramp_up": {"x": [0, 10], "y": [0, 1]}},
+             "time": {"start": 0, "stop": 20, "dt": 0.25}}
+    e = run("system_dynamics", "simulate", model=model, method="euler").outputs
+    assert e["final"]["A"] == pytest.approx(20, abs=1e-9)
+    k = run("system_dynamics", "simulate", model=model, method="rk4").outputs
+    assert k["final"]["B"] == pytest.approx(15, abs=1e-9)
+    bad = {**model, "lookups": {"ramp_up": {"x": [0, 0], "y": [0, 1]}}}
+    assert run("system_dynamics", "simulate", expect_success=False, model=bad).status.value == "failed"
+
+
+XMILE_LOGIC = """<?xml version="1.0" encoding="utf-8"?>
+<xmile version="1.0" xmlns="http://docs.oasis-open.org/xmile/ns/XMILE/v1.0">
+  <header><name>logic</name></header>
+  <sim_specs><start>0</start><stop>20</stop><dt>0.25</dt></sim_specs>
+  <model><variables>
+    <stock name="S"><eqn>0</eqn><inflow>in</inflow></stock>
+    <stock name="Q"><eqn>0</eqn><inflow>g</inflow></stock>
+    <stock name="R"><eqn>0</eqn><inflow>h</inflow></stock>
+    <flow name="in"><eqn>IF TIME &lt; 5 AND NOT TIME &lt; 0 THEN 1 ELSE IF TIME = 100 THEN 99 ELSE 0</eqn></flow>
+    <aux name="effect"><eqn>TIME</eqn><gf><xscale min="0" max="10"/><ypts>0,1</ypts></gf></aux>
+    <flow name="g"><eqn>effect</eqn></flow>
+    <gf name="table"><xpts>0,20</xpts><ypts>2,2</ypts></gf>
+    <flow name="h"><eqn>LOOKUP(table, TIME)</eqn></flow>
+  </variables></model>
+</xmile>"""
+
+
+def test_xmile_conditionals_and_graphical_functions(run):
+    x = run("system_dynamics", "import_xmile", xml=XMILE_LOGIC, method="euler").outputs
+    md = x["model_definition"]
+    assert set(md["lookups"]) == {"effect_lookup", "table"}
+    fin = x["simulation"]["final"]
+    # Euler (left Riemann sums, dt = 0.25): S = 20 steps * 0.25 * 1; Q = 0.25 * sum_{k<40} k/40 + 10 = 4.875 + 10; R = 2 * 20
+    assert fin["S"] == pytest.approx(5, abs=1e-9)
+    assert fin["Q"] == pytest.approx(14.875, abs=1e-9)
+    assert fin["R"] == pytest.approx(40, abs=1e-9)
+    arr = XMILE_LOGIC.replace("<model>", "<dimensions><dim name='d' size='2'/></dimensions><model>")
+    assert run("system_dynamics", "import_xmile", expect_success=False, xml=arr).status.value == "failed"

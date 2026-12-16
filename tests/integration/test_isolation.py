@@ -12,6 +12,7 @@ import threading
 import time
 
 import pytest
+from ucip.core.registry import get_registry
 from ucip.core.schemas import EngineRequest
 from ucip.core.serialization import stable_hash
 from ucip.runtime.jobs import JobManager, _kill_group, classify_exit
@@ -289,3 +290,29 @@ def test_job_reproduction_is_recorded(thread_jobs):
     failed = thread_jobs.run_sync(req("numerical", "quad", expression="nope(", lower=0, upper=1))
     with pytest.raises(ValueError):
         thread_jobs.reproduce(failed["id"])
+
+
+@pytest.mark.parametrize("isolation", ["thread", "process"])
+def test_large_outputs_become_npy_artifacts(tmp_path, isolation):
+    import io
+
+    import numpy as np
+
+    jobs = JobManager(Store(tmp_path / isolation), isolation=isolation, max_workers=1, max_output_elements=100)
+    r = req("stochastic_processes", "brownian_motion", seed=3, n_paths=20, n_steps=300)
+    j = jobs.run_sync(r)
+    assert j["status"] == "succeeded", j.get("error")
+    res = j["result"]
+    ref = res["outputs"]["t"]
+    assert ref["$large_array"] and ref["stored"] == "artifact" and ref["shape"] == [301]
+    assert ref["sample_stride"] >= 1 and ref["stats"]["min"] == 0.0
+    arts = {a["sha256"]: a for a in res["artifacts"]}
+    art = arts[ref["sha256"]]
+    assert jobs.store.artifact_meta(art["id"])["sha256"] == ref["sha256"]
+    full = np.load(io.BytesIO(jobs.store.get_artifact_bytes(art["id"])), allow_pickle=False)
+    direct = get_registry().get("stochastic_processes").execute(r)
+    assert np.array_equal(full, np.asarray(direct.outputs["t"]))  # the stored array is the full, unmodified output
+    assert any("not inlined" in w for w in res["warnings"])
+    # identical outputs hash identically even though a new artifact record is written
+    again = jobs.run_sync(r)
+    assert again["outputs_hash"] == j["outputs_hash"]

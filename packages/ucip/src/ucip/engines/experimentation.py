@@ -29,7 +29,6 @@ from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import (
     EngineRequest,
-    ExecutionContext,
     ExecutionStatus,
     ImplementationStatus,
     UncertaintyEstimate,
@@ -431,7 +430,7 @@ class ExperimentationEngine(Engine):
             raise InputValidationError(f"experiments may target this engine only for leaf algorithms {sorted(SELF_TARGETS)} "
                                        "(no recursive experiments)")
         eng = get_registry().get(engine_id)
-        child_ctx = ExecutionContext(seed=seed, cancel_flag=ctx.cancel_flag, artifact_sink=ctx.artifact_sink)
+        child_ctx = ctx.child(seed)
         return eng.execute(EngineRequest(engine_id=engine_id, algorithm_id=algorithm_id, inputs=inputs, seed=seed),
                            child_ctx)
 

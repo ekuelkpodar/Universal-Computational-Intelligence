@@ -13,7 +13,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array
+from ucip.engines._shared import as_array
 
 MAX_N = 1_000_000
 Column = list[float | None]

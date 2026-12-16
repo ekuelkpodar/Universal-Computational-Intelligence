@@ -23,7 +23,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array, downsample
+from ucip.engines._shared import as_array, downsample
 
 ILL_POSED = ("Inverse problems are generally ill-posed (Hadamard): existence, uniqueness or stability may fail; "
              "reported estimates depend on the noise model and on the regularization/prior.")

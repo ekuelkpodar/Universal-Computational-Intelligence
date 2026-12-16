@@ -13,7 +13,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array
+from ucip.engines._shared import as_array
 
 ModelName = Literal["linear", "ridge", "lasso", "logistic", "random_forest", "gradient_boosting", "svm", "knn", "mlp"]
 Scalar = float | int | str | bool | None

@@ -27,7 +27,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array
+from ucip.engines._shared import as_array
 
 CAUSATION_NOTE = ("Correlation is not causation: these numbers have a causal interpretation only if the stated "
                   "identification assumptions hold; they cannot be verified from the data alone.")

@@ -253,12 +253,46 @@ class ExecutionContext(BaseModel):
     progress_cb: Any = None
     cancel_flag: Any = None  # object with is_set()
     artifact_sink: Any = None  # callable(name, bytes, media_type, description) -> ComputationalArtifact
+    max_output_elements: int | None = None  # arrays above this are stored as artifacts / summarized (None = default)
     log: list[str] = []
 
     def rng(self):
         import numpy as np
 
         return np.random.default_rng(self.seed)
+
+    def derive_seed(self, key: int) -> int:
+        """Deterministic, well-separated seed for sub-run ``key`` (``numpy.random.SeedSequence`` spawn key).
+
+        The same (seed, key) always gives the same value; different keys give statistically independent streams.
+        With no parent seed the result is still deterministic per key (entropy 0)."""
+        import numpy as np
+
+        ss = np.random.SeedSequence(entropy=self.seed if self.seed is not None else 0, spawn_key=(int(key),))
+        return int(ss.generate_state(1, dtype=np.uint32)[0])
+
+    def child(self, seed: int | None = None, *, key: int | None = None,
+              progress_range: tuple[float, float] | None = None) -> ExecutionContext:
+        """Context for a seeded sub-run inside this execution.
+
+        The child shares cancellation, timeout, iteration cap and artifact sink with the parent, keeps its own log,
+        and gets ``seed`` (or, if ``key`` is given instead, :meth:`derive_seed` of it). ``progress_range=(a, b)``
+        maps the child's progress 0..1 onto ``a..b`` of the parent; without it the child reports no progress."""
+        if seed is not None and key is not None:
+            raise ValueError("give seed or key, not both")
+        if key is not None:
+            seed = self.derive_seed(key)
+        cb = None
+        if progress_range is not None and self.progress_cb is not None:
+            lo, hi = progress_range
+            parent = self.progress
+
+            def cb(fraction: float, message: str = "") -> None:
+                parent(lo + (hi - lo) * fraction, message)
+
+        return ExecutionContext(execution_id=f"{self.execution_id}.{seed}", seed=seed, timeout_s=self.timeout_s,
+                                max_iterations=self.max_iterations, progress_cb=cb, cancel_flag=self.cancel_flag,
+                                artifact_sink=self.artifact_sink, max_output_elements=self.max_output_elements, log=[])
 
     def progress(self, fraction: float, message: str = "") -> None:
         if self.progress_cb is not None:

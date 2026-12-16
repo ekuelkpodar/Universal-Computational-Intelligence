@@ -14,7 +14,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array, downsample
+from ucip.engines._shared import as_array, downsample
 
 MAX_SAMPLES = 2_000_000
 Window = Literal["hann", "hamming", "blackman", "boxcar", "flattop", "tukey"]

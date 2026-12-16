@@ -41,6 +41,8 @@ class EngineRegistry:
         import ucip.engines as pkg
 
         for mod in pkgutil.iter_modules(pkg.__path__):
+            if mod.name.startswith("_"):  # private helper modules (e.g. _shared), not engines
+                continue
             name = f"{pkg.__name__}.{mod.name}"
             try:
                 module = importlib.import_module(name)

@@ -58,12 +58,20 @@ class MyEngine(Engine):
    packages at module top level; import them inside the algorithm.
 3. **Never `eval` user text.** Use `ucip.core.expressions.parse_expression` / `compile_numeric`.
    Never unpickle untrusted data.
-4. **Reproducibility.** All randomness comes from `ctx.rng()` (seeded from the request).
+4. **Reproducibility.** All randomness comes from `ctx.rng()` (seeded from the request). For sub-runs
+   (replications, nested executions) use `ctx.child(key=i)` or `ctx.child(seed)`: the child shares
+   cancellation and the artifact sink, gets a deterministic, independent seed and its own log, and can map
+   its progress into a range of the parent's with `progress_range=(a, b)`.
 5. **Science honesty.** Report assumptions, diagnostics, convergence, uncertainty and what the
    interval means. Never label correlation as causation, a fitted model as proven, or a single
    indicator as evidence of chaos, criticality or emergence.
-6. **Bounded resources.** Validate sizes with pydantic `Field(le=...)`. Use `_common.as_array`
-   (it rejects NaN/inf and oversized arrays).
+6. **Bounded resources.** Validate sizes with pydantic `Field(le=...)`. Use `_shared.as_array`
+   (it rejects NaN/inf and oversized arrays). Shared helpers live in the private package
+   `ucip.engines._shared` (array checks, ODE right-hand sides, `GraphInput` conversion, Motter–Lai cascades);
+   engines import from there, never from another engine module. Return NumPy arrays rather than lists for
+   bulk numeric outputs: arrays above `UCIP_MAX_OUTPUT_ELEMENTS` (default 1,000,000 elements) are not inlined
+   in JSON; the runtime stores each whole as a `.npy` artifact and the output keeps a summary (shape, dtype,
+   statistics, a labelled strided sample, sha256). Python lists are not subject to this policy.
 7. **Tests.** Each engine has `tests/engines/test_<id>.py`, with at least one independently checkable
    reference benchmark (analytical solution, known optimum or known ground truth) and tolerances
    suited to the method. Use the `run` fixture from `tests/conftest.py`.

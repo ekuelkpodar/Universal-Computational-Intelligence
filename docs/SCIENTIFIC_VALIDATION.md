@@ -8,7 +8,7 @@ enforced and tested.
 
 | Layer | Mechanism | Where |
 |---|---|---|
-| Input validation | Pydantic schema per algorithm (`extra="forbid"`), finite-value checks, size limits, safe expression parser | `core/engine.py`, `core/expressions.py`, `engines/_common.py` |
+| Input validation | Pydantic schema per algorithm (`extra="forbid"`), finite-value checks, size limits, safe expression parser | `core/engine.py`, `core/expressions.py`, `engines/_shared/` |
 | Algorithm self-checks | Each algorithm appends named checks (`Out.check`) such as residual norms, convergence, conservation, positivity and sample-size adequacy. They roll up into `ValidationResult.state` (`passed`/`warning`/`failed`/`not_validated`) | every engine |
 | Reference-solution benchmarks | One or more tests per engine compare results against analytic or published reference solutions | `tests/engines/test_*.py`, `benchmarks/run_benchmarks.py` |
 | Cross-backend checks | Where two independent implementations exist (e.g. NetworkX vs igraph centrality), results are compared with `cross_check` | graph engine |

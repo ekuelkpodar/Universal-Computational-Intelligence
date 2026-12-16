@@ -19,7 +19,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import BackendUnavailableError, InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array
+from ucip.engines._shared import as_array
 
 MAX_DENSE_DIM = 2000
 _EINSUM_RE = re.compile(r"^[a-zA-Z]*(,[a-zA-Z]*)*(->[a-zA-Z]*)?$")

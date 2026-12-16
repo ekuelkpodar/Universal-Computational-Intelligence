@@ -11,6 +11,8 @@ from ucip.core.expressions import compile_numeric, parse_expression
 
 MAX_ELEMENTS = 5_000_000
 
+__all__ = ["MAX_ELEMENTS", "as_array", "downsample", "ode_rhs", "r2_score"]
+
 
 def as_array(x: Any, name: str = "array", ndim: int | None = None, finite: bool = True) -> np.ndarray:
     try:

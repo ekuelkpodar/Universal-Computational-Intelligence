@@ -48,7 +48,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 07 | propagation | implemented | 14 | Univariate Hawkes only. No metapopulation or age structure. No CELF influence maximisation. |
 | 08 | simulation | implemented | 8 | Single-station queues. No FMI. Thread-based sweeps. |
 | 09 | agent_based | implemented | 8 | Mesa backend for Schelling only. Simulated individuals, not LLM agents. |
-| 10 | system_dynamics | partial | 5 | No Vensim `.mdl` import (pysd), graphical/lookup functions, arrays or loop dominance. |
+| 10 | system_dynamics | partial | 5 | No Vensim `.mdl` import (pysd), arrays or loop dominance. Lookups and IF THEN ELSE supported. |
 | 11 | optimization | implemented | 15 | Nonlinear global methods are heuristic (no certificate). DCP atom whitelist. |
 | 12 | decision | implemented | 10 | POMDP up to 8 states. No ELECTRE family. |
 | 13 | causal | implemented | 14 | Backdoor/frontdoor/IV identification only (no full ID algorithm). No staggered DiD. |
@@ -116,10 +116,9 @@ API and runtime:
 5. ~~Execution defaults changed in Administration are lost on restart.~~ Fixed: defaults and engine switches are persisted in the store.
 6. Uploaded datasets do not return their `domain` in the list endpoint, so the domain page cannot show
    "already registered".
-7. Engines import helpers from each other (`graph`, `propagation.motter_lai`). These should move to a shared
-   private module. There is no `ExecutionContext.child()` helper for seeded sub-runs.
-8. The safe expression parser has no `IF THEN ELSE`, `MIN`/`MAX` or lookup functions (needed for system dynamics).
-9. `to_jsonable` does not downsample very large arrays. A `max_output_elements` policy is needed.
+7. ~~Engines import helpers from each other.~~ Fixed: `ucip.engines._shared`; `ExecutionContext.child()` for seeded sub-runs.
+8. ~~The safe expression parser has no `IF THEN ELSE`, `MIN`/`MAX` or lookup functions.~~ Fixed, and used by system dynamics (model `lookups`, XMILE `IF/THEN/ELSE` and graphical functions).
+9. ~~`to_jsonable` does not downsample very large arrays.~~ Fixed: arrays above `UCIP_MAX_OUTPUT_ELEMENTS` are stored whole as `.npy` artifacts (in both isolation modes) and replaced inline by a labelled summary. Large Python lists are not covered.
 
 Security (see `docs/SECURITY_MODEL.md`):
 10. ~~The knowledge graph is shared by all authenticated users.~~ Fixed: filtered per reader.
@@ -149,9 +148,11 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
 3. ~~**Provenance completeness.**~~ Done 2026-12-16: stored hold-out predictions (1), recorded job
    reproductions with output-hash verdicts (4), and an enforced engine allow-list (2). Every job records
    its `outputs_hash`, so reproductions are compared on hashes rather than on externalized artifacts.
-4. **Framework cleanup.** Shared `ucip.engines._shared` module and `ExecutionContext.child(seed)` (7).
-   Parser whitelist extensions (8). Output size policy (9). `GraphInput` per-edge weight unions and node attributes.
-5. **Partial engines, by value.** System dynamics (pysd import, lookups, loop dominance), numerical (FEM
+4. ~~**Framework cleanup.**~~ Done 2026-12-16: `ucip.engines._shared` and `ExecutionContext.child()` (7),
+   parser conditionals/MIN/MAX/lookups (8), output size policy with `.npy` artifacts (9), and `GraphInput`
+   edges that mix `[u, v]` and `[u, v, w]` (the web graph editor already sent these and was rejected) plus
+   `node_attributes`/`edge_attributes`.
+5. **Partial engines, by value.** System dynamics (pysd import, loop dominance), numerical (FEM
    adapter), knowledge graph (Neo4j adapter), formal verification (cvc5/stormpy), digital twin (read-only
    OPC UA/MQTT adapters behind the `external_connection` approval, never write paths), control (H∞),
    topological (gudhi).

@@ -23,7 +23,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._common import as_array, downsample
+from ucip.engines._shared import as_array, downsample
 
 GAUSS = ["Process and measurement noise are zero-mean, white, mutually independent and Gaussian with the given "
          "covariances", "Model and observation operators are correctly specified"]

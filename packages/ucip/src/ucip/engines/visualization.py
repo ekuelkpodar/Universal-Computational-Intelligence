@@ -26,7 +26,7 @@ from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ComputationalArtifact, ImplementationStatus
 from ucip.core.serialization import to_jsonable
-from ucip.engines._common import as_array, downsample, ode_rhs
+from ucip.engines._shared import as_array, downsample, ode_rhs
 
 MAX_TRACE_POINTS = 20_000       # points per trace kept in a rendered image / built spec
 MAX_FRAMES = 200                # animation frames per spec

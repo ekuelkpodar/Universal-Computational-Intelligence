@@ -102,11 +102,21 @@ class NetworkDefinition(_Versioned):
 
 
 class GraphInput(BaseModel):
-    """Lightweight graph input used by engine algorithms: edge list with optional weights."""
+    """Lightweight graph input used by engine algorithms: edge list with optional per-edge weights.
 
-    edges: list[tuple[Any, Any]] | list[tuple[Any, Any, float]] = Field(..., description="[[u, v], ...] or [[u, v, w], ...]")
+    Edges may mix ``[u, v]`` and ``[u, v, w]``; an edge without a weight counts as weight 1 in weighted
+    algorithms. ``node_attributes`` attaches scalar attributes to nodes (keys are node ids; JSON object keys
+    are strings, so ``"3"`` also matches the integer node ``3``). ``edge_attributes`` does the same for edges,
+    keyed ``"u|v"``.
+    """
+
+    edges: list[tuple[Any, Any] | tuple[Any, Any, float]] = Field(..., description="[[u, v] or [u, v, w], ...]")
     nodes: list[Any] | None = None
     directed: bool = False
+    node_attributes: dict[str, dict[str, float | int | str | bool]] | None = Field(
+        None, description="{node_id: {attribute: scalar}}")
+    edge_attributes: dict[str, dict[str, float | int | str | bool]] | None = Field(
+        None, description="{'u|v': {attribute: scalar}}; 'weight' here is rejected (give it in the edge list)")
 
     def to_networkx(self) -> nx.Graph:
         g = nx.DiGraph() if self.directed else nx.Graph()
@@ -119,6 +129,23 @@ class GraphInput(BaseModel):
                 g.add_edge(e[0], e[1])
             else:
                 raise ValueError("edges must be [u, v] or [u, v, w]")
+        if self.node_attributes:
+            by_key = {str(n): n for n in g.nodes()}
+            unknown = [k for k in self.node_attributes if k not in by_key]
+            if unknown:
+                raise ValueError(f"node_attributes for unknown nodes: {unknown[:10]}")
+            for k, attrs in self.node_attributes.items():
+                g.nodes[by_key[k]].update(attrs)
+        if self.edge_attributes:
+            by_key = {f"{u}|{v}": (u, v) for u, v in g.edges()}
+            if not g.is_directed():
+                by_key.update({f"{v}|{u}": (u, v) for u, v in g.edges()})
+            for k, attrs in self.edge_attributes.items():
+                if k not in by_key:
+                    raise ValueError(f"edge_attributes for unknown edge '{k}'")
+                if "weight" in attrs:
+                    raise ValueError("give edge weights in the edge list, not in edge_attributes")
+                g.edges[by_key[k]].update(attrs)
         return g
 
 

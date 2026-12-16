@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import importlib.util
 import platform
+import re
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ucip.core.errors import (
@@ -45,7 +47,7 @@ from ucip.core.schemas import (
     new_id,
     utcnow,
 )
-from ucip.core.serialization import stable_hash, to_jsonable
+from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, array_summary, stable_hash, to_jsonable
 
 
 class Inputs(BaseModel):
@@ -359,13 +361,23 @@ class Engine:
             model = self.validate_input(spec.id, payload)
             ctx.check_cancelled()
             out = self.run(spec.id, model, ctx)
-            result.outputs = to_jsonable(out.outputs)
+            large: list[dict[str, Any]] = []
+            stored: list[ComputationalArtifact] = []
+            limit = ctx.max_output_elements or MAX_OUTPUT_ELEMENTS
+            result.outputs = to_jsonable(out.outputs, max_elements=limit,
+                                         on_large=lambda a, path: _large_output(a, path, ctx, large, stored))
             result.warnings = out.warnings
+            if large:
+                kept = sum(1 for r in large if r["stored"] == "artifact")
+                result.warnings.append(
+                    f"{len(large)} array output(s) larger than {limit} elements are not inlined: "
+                    f"{kept} stored as .npy artifacts (referenced by sha256), {len(large) - kept} kept only as a summary "
+                    f"({', '.join(r['path'] for r in large)})")
             result.assumptions = list(spec.assumptions) + [a for a in out.assumptions if a not in spec.assumptions]
             result.uncertainty = out.uncertainty
             result.validation = self.validate_result(spec.id, out)
             result.visualizations = to_jsonable(self.get_visualization_specs(spec.id, out))
-            result.artifacts = out.artifacts
+            result.artifacts = [*out.artifacts, *stored]
             result.status = ExecutionStatus.SUCCEEDED
         except CancelledError as exc:
             result.status = ExecutionStatus.CANCELLED
@@ -382,6 +394,26 @@ class Engine:
         result.provenance = prov
         result.resource_usage = {"wall_time_s": result.duration_s}
         return result
+
+
+def _large_output(arr: np.ndarray, path: str, ctx: ExecutionContext, large: list, stored: list) -> dict[str, Any]:
+    """Replace an oversized array output: store it whole as .npy when the runtime gives an artifact sink, and
+    always return a summary that says where the data went. The reference carries the sha256, not the artifact id,
+    so identical outputs hash identically across runs."""
+    import io
+
+    ref = array_summary(arr, path)
+    ref["stored"] = "summary_only"
+    if ctx.artifact_sink is not None:
+        buf = io.BytesIO()
+        np.save(buf, np.ascontiguousarray(arr), allow_pickle=False)
+        name = "output-" + re.sub(r"[^0-9A-Za-z_.-]+", "_", path or "array")[:80] + ".npy"
+        art = ctx.artifact_sink(name, buf.getvalue(), "application/x-npy", f"array output '{path}' {list(arr.shape)}")
+        if art is not None:
+            stored.append(art)
+            ref.update(stored="artifact", sha256=art.sha256, artifact_name=art.name, media_type="application/x-npy")
+    large.append(ref)
+    return ref
 
 
 def new_execution_id() -> str:

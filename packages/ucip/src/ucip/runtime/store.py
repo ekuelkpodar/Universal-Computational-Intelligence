@@ -147,7 +147,7 @@ class Store:
 
     # --------------------------------------------------------------- artifacts
     def put_artifact(self, data: bytes, name: str, media_type: str = "application/octet-stream",
-                     description: str = "", owner: str | None = None) -> ComputationalArtifact:
+                     description: str = "", owner: str | None = None, artifact_id: str | None = None) -> ComputationalArtifact:
         sha = hashlib.sha256(data).hexdigest()
         path = self.artifact_dir / sha[:2] / sha
         if not path.exists():
@@ -157,6 +157,8 @@ class Store:
             tmp.replace(path)
         art = ComputationalArtifact(name=_safe_name(name), media_type=media_type, sha256=sha, size_bytes=len(data),
                                     uri=f"ucip-artifact://{sha}", description=description)
+        if artifact_id is not None:  # an id minted by an isolated worker, so its result can reference it
+            art.id = artifact_id
         with self.tx() as c:
             c.execute("INSERT INTO artifacts VALUES (?,?,?,?,?,?,?,?)",
                       (art.id, art.name, media_type, sha, len(data), description, art.created_at.isoformat(), owner))

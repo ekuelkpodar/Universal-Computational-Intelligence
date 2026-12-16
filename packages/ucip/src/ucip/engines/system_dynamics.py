@@ -18,7 +18,7 @@ from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.safexml import parse_xml
 from ucip.core.schemas import ImplementationStatus
-from ucip.engines._common import downsample
+from ucip.engines._shared import downsample
 
 RESERVED = {"t", "pi", "E", "e", "I", "oo", "inf"}
 MAX_VARS = 500
@@ -57,6 +57,20 @@ class MaterialDelay(BaseModel):
     initialize_steady_state: bool = Field(True, description="initialise hidden stocks at input(t0) * T / order")
 
 
+class Lookup(BaseModel):
+    """Graphical (table) function: clamped piecewise-linear interpolation through (x, y) points."""
+
+    x: list[float] = Field(..., min_length=2, max_length=1000, description="strictly increasing")
+    y: list[float] = Field(..., min_length=2, max_length=1000)
+
+    @model_validator(mode="after")
+    def _check(self) -> Lookup:
+        from ucip.core.expressions import check_lookup
+
+        check_lookup("lookup", self.x, self.y)
+        return self
+
+
 class TimeSpec(BaseModel):
     start: float = 0.0
     stop: float = 100.0
@@ -71,12 +85,13 @@ class StockFlowModel(BaseModel):
     auxiliaries: list[Auxiliary] = []
     delays: list[MaterialDelay] = []
     parameters: dict[str, float] = {}
+    lookups: dict[str, Lookup] = Field({}, description="graphical functions, callable in expressions as name(x)")
     time: TimeSpec = Field(default_factory=TimeSpec)
 
     @model_validator(mode="after")
     def _names(self) -> StockFlowModel:
         names = ([s.name for s in self.stocks] + [f.name for f in self.flows] + [a.name for a in self.auxiliaries]
-                 + [d.name for d in self.delays] + list(self.parameters))
+                 + [d.name for d in self.delays] + list(self.parameters) + list(self.lookups))
         if len(names) > MAX_VARS:
             raise ValueError(f"model too large (> {MAX_VARS} variables)")
         dup = {n for n in names if names.count(n) > 1}
@@ -96,8 +111,9 @@ class StockFlowModel(BaseModel):
 
 
 def translate_builtins(text: str) -> str:
-    """Translate SD built-ins STEP/RAMP/PULSE and TIME into whitelisted expressions (Heaviside-based)."""
+    """Translate SD built-ins STEP/RAMP/PULSE, IF THEN ELSE and TIME into whitelisted expressions."""
     text = re.sub(r"\bTIME\b", "t", text)
+    text = re.sub(r"\bIF\s+THEN\s+ELSE\s*\(", "if_then_else(", text, flags=re.IGNORECASE)
 
     def args_of(s: str, start: int) -> tuple[list[str], int]:
         depth, cur, out, i = 0, "", [], start
@@ -151,6 +167,7 @@ class CompiledModel:
         if unknown:
             raise InputValidationError(f"unknown parameters overridden: {sorted(unknown)}")
         self.stocks = [s.name for s in m.stocks]
+        self.lookups = {k: (lk.x, lk.y) for k, lk in m.lookups.items()}
         self.hidden: list[str] = []
         for d in m.delays:
             self.hidden += [f"{d.name}__s{k}" for k in range(1, d.order + 1)]
@@ -164,11 +181,11 @@ class CompiledModel:
         self.direct: dict[str, sp.Expr] = {}
         for name, txt in {**self.aux, **self.flows, **self.delay_inputs}.items():
             try:
-                self.direct[name] = parse_expression(translate_builtins(str(txt)), allowed - {name})
+                self.direct[name] = parse_expression(translate_builtins(str(txt)), allowed - {name}, lookups=self.lookups)
             except InputValidationError as exc:
                 raise InputValidationError(f"in '{name}': {exc}") from None
         for d in m.delays:
-            T = parse_expression(translate_builtins(str(d.delay_time)), set(self.params) | set(self.aux))
+            T = parse_expression(translate_builtins(str(d.delay_time)), set(self.params) | set(self.aux), lookups=self.lookups)
             self.direct[f"{d.name}__T"] = T
             self.direct[d.name] = self.sym[f"{d.name}__s{d.order}"] / (T / d.order)
         # dependency graph among computed variables (aux, flows, delay outputs/inputs)
@@ -219,7 +236,7 @@ class CompiledModel:
             if initial_overrides and s.name in initial_overrides:
                 y0.append(float(initial_overrides[s.name]))
             elif isinstance(s.initial, str):
-                e = parse_expression(translate_builtins(s.initial), set(self.params))
+                e = parse_expression(translate_builtins(s.initial), set(self.params), lookups=self.lookups)
                 y0.append(float(e.xreplace(pdict)))
             else:
                 y0.append(float(s.initial))
@@ -375,12 +392,13 @@ class SystemDynamicsEngine(Engine):
     assumptions = ["Continuous-time deterministic dynamics", "Loop polarity is evaluated locally at the initial state"]
     limitations = [
         "Algebraic loops (simultaneous auxiliaries) are rejected rather than solved iteratively.",
-        "XMILE import covers stocks, flows, auxiliaries/constants and STEP/RAMP/PULSE; graphical functions, arrays, "
-        "modules and DELAY/SMOOTH built-ins are not translated.",
+        "XMILE import covers stocks, flows, auxiliaries/constants, STEP/RAMP/PULSE, IF THEN ELSE with AND/OR/NOT, "
+        "and continuous (clamped) graphical functions; arrays, modules, extrapolating/discrete graphical functions and "
+        "DELAY/SMOOTH built-ins are not translated.",
         "Vensim .mdl files are not parsed (requires the optional pysd adapter, planned).",
         "Loop polarity from partial derivatives at one state can change elsewhere in state space (shifting loop dominance is not computed).",
     ]
-    planned = ["Vensim .mdl import (pysd adapter)", "graphical (lookup) functions", "loop dominance analysis (LEEA/pathway participation)",
+    planned = ["Vensim .mdl import (pysd adapter)", "loop dominance analysis (LEEA/pathway participation)",
                "subscripted/array variables"]
     status = ImplementationStatus.PARTIAL
     benchmark = "Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; XMILE round-trip simulation."
@@ -587,20 +605,89 @@ class SystemDynamicsEngine(Engine):
 
         fmap = {"MIN": "Min", "MAX": "Max", "EXP": "exp", "LN": "log", "LOG10": "log10", "ABS": "abs", "SQRT": "sqrt", "SIN": "sin",
                 "COS": "cos", "TAN": "tan", "INT": "floor"}
-        unsupported = ["DELAY", "DELAY1", "DELAY3", "DELAYN", "SMTH1", "SMTH3", "SMOOTH", "TREND", "FORCST", "IF", "LOOKUP", "RANDOM", "NORMAL"]
+        unsupported = ["DELAY", "DELAY1", "DELAY3", "DELAYN", "SMTH1", "SMTH3", "SMOOTH", "TREND", "FORCST", "RANDOM", "NORMAL"]
+        lookup_names: dict[str, str] = {}  # XMILE graphical-function variable -> lookup name
+
+        def conditional(t, owner):
+            """XMILE ``IF c THEN a ELSE b`` (IFs may nest inside branches) -> ``if_then_else((c), (a), (b))``.
+
+            ``re.split`` with a capture group alternates text and keyword: text k precedes keyword k."""
+            parts = re.split(r"\b(IF|THEN|ELSE)\b", t, flags=re.IGNORECASE)
+            texts, words = parts[0::2], [w.upper() for w in parts[1::2]]
+
+            def branch(k):  # returns (expression, index of the next unconsumed keyword)
+                if not texts[k].strip() and k < len(words) and words[k] == "IF":
+                    if k + 1 >= len(words) or words[k + 1] != "THEN":
+                        raise InputValidationError(f"'{owner}': IF without THEN")
+                    cond = texts[k + 1].strip()
+                    then_, k2 = branch(k + 2)
+                    if k2 >= len(words) or words[k2] != "ELSE":
+                        raise InputValidationError(f"'{owner}': IF without ELSE")
+                    else_, k3 = branch(k2 + 1)
+                    return f"if_then_else(({cond}), ({then_}), ({else_}))", k3
+                return texts[k].strip(), k
+
+            out, k = branch(0)
+            if k != len(words):
+                raise InputValidationError(f"'{owner}': IF THEN ELSE must be the whole equation or a whole branch")
+            return out
 
         def expr(txt, owner):
             t = (txt or "").strip()
             for u in unsupported:
-                if re.search(rf"\b{u}\s*\(", t, flags=re.IGNORECASE) or (u == "IF" and re.search(r"\bIF\b", t, flags=re.IGNORECASE)):
+                if re.search(rf"\b{u}\s*\(", t, flags=re.IGNORECASE):
                     raise InputValidationError(f"'{owner}': XMILE built-in {u} is not supported by this importer")
-            if re.search(r"\b(AND|OR|NOT)\b", t):
-                raise InputValidationError(f"'{owner}': logical operators are not supported by this importer")
             t = t.replace('"', "")
+            if re.search(r"\bIF\b", t, flags=re.IGNORECASE) and not re.search(r"\bIF\s+THEN\s+ELSE\s*\(", t, flags=re.IGNORECASE):
+                t = conditional(t, owner)
+            t = re.sub(r"\bAND\b", " and ", t, flags=re.IGNORECASE)
+            t = re.sub(r"\bOR\b", " or ", t, flags=re.IGNORECASE)
+            t = re.sub(r"\bNOT\b", " not ", t, flags=re.IGNORECASE)
+            t = t.replace("<>", "!=")
+            t = re.sub(r"(?<![<>=!])=(?!=)", "==", t)  # XMILE equality
+            m = re.search(r"\bLOOKUP\s*\(\s*([^,()]+?)\s*,", t, flags=re.IGNORECASE)
+            while m:
+                gf = ident(m.group(1))
+                if gf not in lookup_names:
+                    raise InputValidationError(f"'{owner}': LOOKUP of unknown graphical function '{m.group(1)}'")
+                t = t[: m.start()] + f"{lookup_names[gf]}(" + t[m.end():]
+                m = re.search(r"\bLOOKUP\s*\(\s*([^,()]+?)\s*,", t, flags=re.IGNORECASE)
             t = translate_builtins(t)
             for k, v in fmap.items():
                 t = re.sub(rf"\b{k}\s*\(", f"{v}(", t, flags=re.IGNORECASE)
             return t
+
+        def graphical(gf_el, owner):
+            """Read an XMILE <gf>: <ypts> with either <xpts> or <xscale min max> (evenly spaced)."""
+            parts = {local(c.tag): c for c in gf_el}
+            if gf_el.get("type", "continuous") not in ("continuous", "extrapolate"):
+                raise InputValidationError(f"'{owner}': only continuous graphical functions are supported")
+            if gf_el.get("type") == "extrapolate":
+                raise InputValidationError(f"'{owner}': extrapolating graphical functions are not supported (clamped only)")
+
+            def nums(el, what):
+                try:
+                    return [float(v) for v in re.split(r"[,\s]+", (el.text or "").strip()) if v]
+                except ValueError:
+                    raise InputValidationError(f"'{owner}': bad {what}") from None
+
+            if "ypts" not in parts:
+                raise InputValidationError(f"'{owner}': graphical function without <ypts>")
+            ys = nums(parts["ypts"], "ypts")
+            if "xpts" in parts:
+                xs = nums(parts["xpts"], "xpts")
+            elif "xscale" in parts:
+                try:
+                    lo, hi = float(parts["xscale"].get("min")), float(parts["xscale"].get("max"))
+                except (TypeError, ValueError):
+                    raise InputValidationError(f"'{owner}': bad xscale") from None
+                xs = list(np.linspace(lo, hi, len(ys))) if len(ys) > 1 else []
+            else:
+                raise InputValidationError(f"'{owner}': graphical function needs <xpts> or <xscale>")
+            try:
+                return Lookup(x=xs, y=ys)
+            except ValueError as exc:
+                raise InputValidationError(f"'{owner}': {exc}") from None
 
         specs = find(root, "sim_specs")
         time = TimeSpec()
@@ -626,8 +713,24 @@ class SystemDynamicsEngine(Engine):
         for el in els:
             if local(el.tag) in ("stock", "flow", "aux") and el.get("name"):
                 rename[el.get("name")] = ident(el.get("name"))
-        if any(local(c.tag) in ("gf", "dimensions") for el in els for c in el.iter()):
-            raise InputValidationError("graphical functions and arrays are not supported by this importer")
+        if any(local(c.tag) in ("dimensions", "dimension") for el in [root, *els] for c in el.iter()):
+            raise InputValidationError("arrays (subscripts) are not supported by this importer")
+        if find(root, "module"):
+            raise InputValidationError("modules are not supported by this importer")
+        lookups: dict[str, Lookup] = {}
+        gf_of: dict[str, Lookup] = {}
+        for el in els:
+            gfs = [el] if local(el.tag) == "gf" else [c for c in el if local(c.tag) == "gf"]
+            if gfs and el.get("name"):
+                nm = ident(el.get("name"))
+                gf_of[nm] = graphical(gfs[0], nm)
+                eqn_el = [c for c in el if local(c.tag) == "eqn"]
+                standalone = local(el.tag) == "gf" or not eqn_el or not (eqn_el[0].text or "").strip()
+                lookup_names[nm] = nm if standalone else f"{nm}_lookup"
+                lookups[lookup_names[nm]] = gf_of[nm]
+        for el in els:  # standalone <gf name="..."> elements outside stock/flow/aux
+            if local(el.tag) == "gf" and el.get("name"):
+                rename.setdefault(el.get("name"), ident(el.get("name")))
         inflow_of: dict[str, str] = {}
         outflow_of: dict[str, str] = {}
         for el in els:
@@ -644,8 +747,12 @@ class SystemDynamicsEngine(Engine):
             if tag not in ("stock", "flow", "aux"):
                 continue
             nm = rename[el.get("name")]
+            if nm in gf_of and lookup_names[nm] == nm:
+                continue  # standalone graphical function: used via LOOKUP(name, x), not a variable
             eqn_el = [c for c in el if local(c.tag) == "eqn"]
             eqn = expr(eqn_el[0].text if eqn_el else "0", nm)
+            if nm in gf_of:
+                eqn = f"{lookup_names[nm]}({eqn})"
             non_neg = any(local(c.tag) == "non_negative" for c in el)
             if tag == "stock":
                 try:
@@ -664,13 +771,13 @@ class SystemDynamicsEngine(Engine):
             raise InputValidationError("XMILE model has no stocks")
         try:
             model = StockFlowModel(name=(find(root, "name")[0].text if find(root, "name") else "xmile model"), stocks=stocks,
-                                   flows=flows, auxiliaries=auxes, parameters=params, time=time)
+                                   flows=flows, auxiliaries=auxes, parameters=params, lookups=lookups, time=time)
         except ValueError as exc:
             raise InputValidationError(f"imported model invalid: {exc}") from None
         for st in model.stocks:
             if isinstance(st.initial, str):
                 try:
-                    parse_expression(st.initial, set(params))
+                    parse_expression(st.initial, set(params), lookups={k: (v.x, v.y) for k, v in lookups.items()})
                 except InputValidationError:
                     raise InputValidationError(f"stock '{st.name}' initial value depends on non-constant variables (unsupported)") from None
         out = Out({"model_definition": model.model_dump(), "renamed_identifiers": rename,

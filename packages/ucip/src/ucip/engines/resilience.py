@@ -20,7 +20,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput
-from ucip.engines.graph import build_graph
+from ucip.engines._shared import build_graph, motter_lai
 
 MAX_SIM_NODES = 20_000
 
@@ -523,8 +523,6 @@ class ResilienceEngine(Engine):
                assumptions=["Repaired nodes return with original capacity; no re-cascade during recovery"])
     def cascade_recovery(self, p: CascadeRecoveryInputs, ctx) -> Out:
         """Motter-Lai overload cascade followed by repair-crew recovery; resilience triangle and recovery-time metrics."""
-        from ucip.engines.propagation import motter_lai
-
         G = build_graph(p.graph, max_nodes=3000)
         out = Out({})
         U = _undirected(G, out)

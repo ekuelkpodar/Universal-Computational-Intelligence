@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from scipy.integrate import solve_ivp
 
 from ucip.core.errors import InputValidationError
-from ucip.engines._common import ode_rhs
+from ucip.engines._shared import ode_rhs
 
 Statistic = Literal["mean", "final", "max", "min", "std", "time_of_max", "time_of_min", "dominant_period",
                     "value_at", "n_peaks"]

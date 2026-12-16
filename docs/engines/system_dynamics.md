@@ -69,13 +69,25 @@ Each algorithm adds its own specific assumptions to the result.
 - `template`: O(steps)
 - `import_xmile`: O(model size)
 
+## Conditionals and lookups
+
+Model expressions (flows, auxiliaries, delay inputs and times, stock initial values) accept:
+
+- `IF THEN ELSE(condition, a, b)` (Vensim spelling) or `if_then_else(condition, a, b)`. Conditions are comparisons
+  joined by `and`/`or`/`not`. They compile to a SymPy `Piecewise`, so loop polarity still differentiates them.
+- `MIN`, `MAX` and the other upper-case Vensim/XMILE spellings of the whitelisted functions.
+- Lookups: declare `"lookups": {"effect": {"x": [...], "y": [...]}}` on the model and call `effect(x)`. A lookup is
+  clamped piecewise-linear interpolation (2–1000 points, x strictly increasing).
+
+All of this goes through the AST-whitelist parser (`ucip.core.expressions`); nothing is evaluated with `eval`.
+
 ## Known limitations
 
 - Algebraic loops (simultaneous auxiliaries) are rejected rather than solved iteratively.
-- XMILE import covers stocks, flows, auxiliaries/constants and STEP/RAMP/PULSE; graphical functions, arrays, modules and DELAY/SMOOTH built-ins are not translated.
+- XMILE import covers stocks, flows, auxiliaries/constants, STEP/RAMP/PULSE, `IF … THEN … ELSE` (nested, with AND/OR/NOT, `=` and `<>`) and continuous graphical functions (inline `<gf>` or standalone, used with `LOOKUP(name, x)`). Arrays, modules, extrapolating or discrete graphical functions and DELAY/SMOOTH built-ins are not translated and are rejected with an error.
 - Vensim .mdl files are not parsed (requires the optional pysd adapter, planned).
 - Loop polarity from partial derivatives at one state can change elsewhere in state space (shifting loop dominance is not computed).
-- Lookups/graphical functions, arrays (subscripts) and Vensim .mdl import are not implemented.
+- Graphical functions are clamped (flat outside the table); extrapolation is not offered. Arrays (subscripts) and Vensim .mdl import are not implemented.
 
 ## Example use cases
 
@@ -109,17 +121,16 @@ Example request:
 
 Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; XMILE round-trip simulation.
 
-`tests/engines/test_system_dynamics.py` (5 tests): logistic (rk4/rk45/euler) and Bass vs analytic solutions; third-order delay transit-time centroid; loop polarity for SIR, logistic and inventory models; scenarios and XMILE import; invalid input (unknown symbol, algebraic loop, DOCTYPE).
+`tests/engines/test_system_dynamics.py` (7 tests): conditionals (`IF THEN ELSE` integrated exactly under Euler) and lookups (piecewise-linear table integrated exactly under RK4); XMILE `IF/THEN/ELSE`, inline and standalone graphical functions against closed-form Riemann sums; logistic (rk4/rk45/euler) and Bass vs analytic solutions; third-order delay transit-time centroid; loop polarity for SIR, logistic and inventory models; scenarios and XMILE import; invalid input (unknown symbol, algebraic loop, DOCTYPE).
 
 ## Implementation status
 
 Engine status: **partial**. Implemented algorithms: 5 (table above).
 
-Status is **partial** because Vensim import, lookups, arrays and loop-dominance analysis are planned.
+Status is **partial** because Vensim import, arrays and loop-dominance analysis are planned.
 
 Planned (not implemented):
 
 - Vensim .mdl import (pysd adapter)
-- graphical (lookup) functions
 - loop dominance analysis (LEEA/pathway participation)
 - subscripted/array variables

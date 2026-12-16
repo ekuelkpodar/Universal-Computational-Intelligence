@@ -22,9 +22,9 @@ from scipy.spatial import cKDTree
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ExecutionContext, ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput
-from ucip.engines.graph import build_graph
+from ucip.engines._shared import build_graph
 
 AGENT_NOTE = "Simulated scientific agents following explicit local rules; these are NOT LLM/software agents."
 MOORE = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
@@ -925,7 +925,7 @@ class AgentBasedEngine(Engine):
                 ctx.check_cancelled()
                 ctx.progress(done / total, f"{p.algorithm} {done + 1}/{total}")
                 seed = int(child.generate_state(1)[0])
-                res = self.run(p.algorithm, model, ExecutionContext(seed=seed, cancel_flag=ctx.cancel_flag))
+                res = self.run(p.algorithm, model, ctx.child(seed))
                 v: Any = res.outputs
                 for part in p.metric.split("."):
                     if not isinstance(v, dict) or part not in v:

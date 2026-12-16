@@ -23,7 +23,7 @@ from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput
-from ucip.engines._common import as_array, downsample
+from ucip.engines._shared import as_array, downsample
 
 MAX_PATH_ELEMENTS = 5_000_000
 

@@ -17,8 +17,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput, HypergraphDefinition, MultilayerNetwork, TemporalNetwork
-from ucip.engines._common import downsample
-from ucip.engines.graph import build_graph, graph_viz
+from ucip.engines._shared import build_graph, downsample, graph_viz
 
 MAX_EVENTS = 500_000
 MAX_SNAPSHOTS = 5000

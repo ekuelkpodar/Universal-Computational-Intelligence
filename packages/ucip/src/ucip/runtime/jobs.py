@@ -20,14 +20,23 @@ import json
 import logging
 import os
 import queue
+import re
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
 from ucip.core.registry import EngineRegistry, get_registry
-from ucip.core.schemas import EngineRequest, EngineResult, ExecutionContext, ExecutionStatus, new_id, utcnow
-from ucip.core.serialization import stable_hash, to_jsonable
+from ucip.core.schemas import (
+    ComputationalArtifact,
+    EngineRequest,
+    EngineResult,
+    ExecutionContext,
+    ExecutionStatus,
+    new_id,
+    utcnow,
+)
+from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, stable_hash, to_jsonable
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
 from ucip.runtime.mp import worker_context
 from ucip.runtime.store import Store, get_store
@@ -51,7 +60,7 @@ def _vm_size_mb() -> int | None:
 
 
 def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | None, cpu_s: float | None,
-                threads: int | None = None) -> None:
+                threads: int | None = None, max_output_elements: int | None = None) -> None:
     """Entry point of an isolated worker process."""
     try:
         os.setsid()  # own process group: the supervisor kills helpers this job starts along with it
@@ -98,7 +107,18 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
             except (BrokenPipeError, OSError):
                 pass
 
-        ctx = ExecutionContext(execution_id=execution_id, seed=req.seed, timeout_s=req.timeout_s, progress_cb=progress)
+        def sink(name: str, data: bytes, media_type: str, description: str) -> ComputationalArtifact:
+            """Artifacts produced in the worker go to the supervisor, which writes them to the store."""
+            import hashlib
+
+            art = ComputationalArtifact(name=name, media_type=media_type, sha256=hashlib.sha256(data).hexdigest(),
+                                        size_bytes=len(data), description=description)
+            art.uri = f"ucip-artifact://{art.sha256}"
+            conn.send(("artifact", art.id, name, data, media_type, description))
+            return art
+
+        ctx = ExecutionContext(execution_id=execution_id, seed=req.seed, timeout_s=req.timeout_s, progress_cb=progress,
+                               artifact_sink=sink, max_output_elements=max_output_elements)
         res = reg.get(req.engine_id).execute(req, ctx)
         conn.send(("result", res.model_dump_json()))
     except MemoryError:
@@ -165,7 +185,7 @@ class JobManager:
     def __init__(self, store: Store | None = None, registry: EngineRegistry | None = None, *, max_workers: int | None = None,
                  isolation: str = "thread", default_timeout_s: float = 600.0, max_queue: int = 1000,
                  default_memory_mb: int | None = 4096, max_memory_mb: int | None = None,
-                 worker_threads: int | None = None) -> None:
+                 worker_threads: int | None = None, max_output_elements: int | None = None) -> None:
         self.store = store or get_store()
         self.registry = registry or get_registry()
         self.datasets = DatasetRegistry(self.store)
@@ -174,6 +194,7 @@ class JobManager:
         self.default_memory_mb = default_memory_mb
         self.max_memory_mb = max_memory_mb or int(os.environ.get("UCIP_MAX_JOB_MEMORY_MB", "16384"))
         self.max_queue = max_queue
+        self.max_output_elements = max_output_elements or MAX_OUTPUT_ELEMENTS
         self._q: queue.PriorityQueue = queue.PriorityQueue()
         self._seq = itertools.count()
         self._cancel: dict[str, threading.Event] = {}
@@ -378,10 +399,25 @@ class JobManager:
                 self._running.discard(job_id)
                 self._q.task_done()
 
+    def _sink(self, job_id: str):
+        owner = (self.store.jobs.get(job_id) or {}).get("owner")
+
+        def sink(name: str, data: bytes, media_type: str, description: str, artifact_id: str | None = None):
+            # ids from a worker are accepted only if well-formed and unused; otherwise the store mints one
+            # (outputs reference artifacts by sha256, so the result stays valid either way)
+            if artifact_id is not None and (not re.fullmatch(r"art_[0-9A-Za-z]{6,40}", artifact_id)
+                                            or self.store.artifact_meta(artifact_id) is not None):
+                artifact_id = None
+            return self.store.put_artifact(data, str(name)[:200], str(media_type)[:100], str(description)[:500],
+                                           owner=owner, artifact_id=artifact_id)
+
+        return sink
+
     def _run_thread(self, job_id: str, req: EngineRequest, timeout: float):
         ev = self._cancel[job_id]
         ctx = ExecutionContext(execution_id=job_id, seed=req.seed, timeout_s=timeout, cancel_flag=ev,
-                               progress_cb=lambda f, m: self._progress(job_id, f, m))
+                               progress_cb=lambda f, m: self._progress(job_id, f, m), artifact_sink=self._sink(job_id),
+                               max_output_elements=self.max_output_elements)
         res = self.registry.get(req.engine_id).execute(req, ctx)
         return res.status, res.model_dump(mode="json"), "; ".join(res.errors) or None
 
@@ -390,9 +426,11 @@ class JobManager:
         ctx = worker_context()
         cpu_s = timeout * 2
         parent_conn, child_conn = ctx.Pipe(duplex=False)
-        proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, cpu_s, self.worker_threads),
+        proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, cpu_s, self.worker_threads,
+                                                          self.max_output_elements),
                            daemon=True)
         proc.start()
+        sink = self._sink(job_id)
         child_conn.close()
         self.store.jobs.update(job_id, worker_pid=proc.pid)
         t0 = time.time()
@@ -414,6 +452,9 @@ class JobManager:
                         return ExecutionStatus.FAILED, None, f"worker {why}", kind
                     if msg[0] == "progress":
                         self._progress(job_id, msg[1], msg[2])
+                    elif msg[0] == "artifact":
+                        _, art_id, name, data, media_type, description = msg
+                        sink(name, data, media_type, description, artifact_id=art_id)
                     elif msg[0] == "limits":
                         job_limits = (self.store.jobs.get(job_id) or {}).get("limits") or {}
                         self.store.jobs.update(job_id, limits={**job_limits, **msg[1]})

@@ -8,7 +8,7 @@ API keys and a TLS-terminating reverse proxy.
 
 | Threat | Control | Where |
 |---|---|---|
-| Arbitrary code execution via expressions | AST whitelist parser. No `eval`/`exec`/`sympify` on user text. Size, node and exponent limits | `ucip/core/expressions.py` |
+| Arbitrary code execution via expressions | AST whitelist parser. No `eval`/`exec`/`sympify` on user text. Size, node and exponent limits. Conditionals, boolean conditions and lookup tables are built as SymPy `Piecewise` objects by the same parser; lookup tables are capped at 1000 points | `ucip/core/expressions.py` |
 | Arbitrary code via workflows/conditions | Conditions use the same safe comparator. Workflows reference registered algorithms only | `ucip/workflows/dag.py` |
 | Unsafe deserialization | `pkl`, `pickle`, `joblib`, `npy`, `npz`, `dill` and `sav` uploads rejected. No pickle anywhere in the platform | `ucip/runtime/datasets.py` |
 | XML attacks (XXE, entity expansion, external DTDs) | Every untrusted XML document (GraphML, GEXF and RDF/XML uploads, RDF/XML engine input, XMILE models) passes `ucip.core.safexml` first: `defusedxml` with DTDs forbidden, so no entity can be declared and nothing external is fetched. Excel files are read by openpyxl, which uses defusedxml when installed. Tests: `tests/unit/test_safexml.py` | `ucip/core/safexml.py` |
