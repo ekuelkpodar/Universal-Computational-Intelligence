@@ -109,3 +109,32 @@ def test_job_span_is_linked_to_the_submitting_request(client):
     js = job_spans[0]
     assert js.attributes["ucip.engine"] == "numerical" and js.attributes["ucip.status"] == "succeeded"
     assert js.context.trace_id == http[-1].context.trace_id and js.parent is not None
+
+
+def test_engine_catalog_cache_follows_enabled_state(client):
+    def enabled(engine_id):
+        return {e["id"]: e["enabled"] for e in client.get("/api/v1/engines", headers=V).json()}[engine_id]
+
+    first = client.get("/api/v1/engines", headers=V)
+    assert first.headers["content-type"] == "application/json" and len(first.json()) == 40
+    assert enabled("signal_processing") is True
+    try:
+        assert client.post("/api/v1/engines/signal_processing/enabled", json={"enabled": False}, headers=A).status_code == 200
+        assert enabled("signal_processing") is False
+        assert [e["id"] for e in client.get("/api/v1/engines?subsystem=no-such", headers=V).json()] == []
+    finally:
+        client.post("/api/v1/engines/signal_processing/enabled", json={"enabled": True}, headers=A)
+    assert enabled("signal_processing") is True
+
+
+def test_forkserver_preload_warms_the_worker_path():
+    import sys
+
+    import ucip.runtime._preload  # noqa: F401
+    from ucip.core.engine import _platform_string, package_version
+    from ucip.runtime.jobs import threadpool_controller
+
+    # forked workers inherit these instead of redoing them for every job
+    assert "ucip.runtime.jobs" in sys.modules and "sympy.codegen" in sys.modules
+    assert package_version.cache_info().currsize >= 2 and _platform_string.cache_info().currsize == 1
+    assert threadpool_controller() is threadpool_controller()

@@ -11,6 +11,7 @@ before validation (duplicate keys are rejected).
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import platform
 import re
@@ -152,6 +153,7 @@ def module_available(name: str) -> bool:
         return False
 
 
+@functools.lru_cache(maxsize=256)
 def package_version(name: str) -> str | None:
     from importlib import metadata
 
@@ -163,6 +165,13 @@ def package_version(name: str) -> str | None:
         except metadata.PackageNotFoundError:
             continue
     return None
+
+
+
+@functools.lru_cache(maxsize=1)
+def _platform_string() -> str:
+    """``platform.platform()`` runs ``uname`` in a subprocess; the answer cannot change while the process runs."""
+    return platform.platform()
 
 
 class Engine:
@@ -352,7 +361,7 @@ class Engine:
             dataset_refs=list(request.dataset_refs),
             package_versions={p: v for p in ("numpy", "scipy", *spec.requires) if (v := package_version(p))},
             python_version=sys.version.split()[0],
-            platform=platform.platform(),
+            platform=_platform_string(),
         )
         result = EngineResult(
             execution_id=ctx.execution_id,

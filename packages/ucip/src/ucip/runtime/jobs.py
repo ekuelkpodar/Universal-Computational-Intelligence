@@ -60,6 +60,24 @@ def _vm_size_mb() -> int | None:
     return None
 
 
+_THREADPOOL_CONTROLLER: Any = None
+
+
+def threadpool_controller() -> Any:
+    """One ``threadpoolctl`` controller per process; creating it scans every loaded library (about 10 ms).
+
+    The forkserver creates it once (see ``_preload``) and forked workers inherit it.
+    """
+    global _THREADPOOL_CONTROLLER
+    if _THREADPOOL_CONTROLLER is None:
+        try:
+            from threadpoolctl import ThreadpoolController
+        except ImportError:
+            return None
+        _THREADPOOL_CONTROLLER = ThreadpoolController()
+    return _THREADPOOL_CONTROLLER
+
+
 def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | None, cpu_s: float | None,
                 threads: int | None = None, max_output_elements: int | None = None) -> None:
     """Entry point of an isolated worker process."""
@@ -92,12 +110,9 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
         return
     if threads:
         # numeric libraries were imported by the forkserver, so environment variables are too late here
-        try:
-            from threadpoolctl import threadpool_limits
-
-            threadpool_limits(limits=int(threads))
-        except ImportError:
-            pass
+        controller = threadpool_controller()
+        if controller is not None:
+            controller.limit(limits=int(threads))
     try:
         req = EngineRequest.model_validate_json(request_json)
         reg = get_registry()
