@@ -65,12 +65,13 @@ def _summary(lat: list[float]) -> dict:
 
 
 class Server:
-    def __init__(self, home: Path, key: str, database_url: str | None, isolation: str) -> None:
+    def __init__(self, home: Path, key: str, database_url: str | None, isolation: str, code_root: Path = ROOT) -> None:
         self.port = _free_port()
         self.base = f"http://127.0.0.1:{self.port}"
         env = {**os.environ, "UCIP_HOME": str(home), "UCIP_API_KEYS": f"{key}:admin:loadtest",
                "UCIP_RATE_PER_S": "100000", "UCIP_RATE_BURST": "100000", "PYTHONUNBUFFERED": "1"}
         env.pop("UCIP_DATABASE_URL", None)
+        env["PYTHONPATH"] = str(code_root / "packages" / "ucip" / "src")
         if database_url:
             env["UCIP_DATABASE_URL"] = database_url
         self.log = open(home / "server.log", "w")  # noqa: SIM115 - closed in stop()
@@ -212,7 +213,7 @@ def run(args: argparse.Namespace) -> dict:
     home = Path(tempfile.mkdtemp(prefix="ucip-load-"))
     key = secrets.token_hex(16)
     headers = {"X-API-Key": key}
-    server = Server(home, key, args.database_url, args.isolation)
+    server = Server(home, key, args.database_url, args.isolation, args.code_root)
     try:
         base = server.base
         settings = httpx.get(base + "/api/v1/admin/settings", headers=headers, timeout=10).json()
@@ -232,12 +233,13 @@ def run(args: argparse.Namespace) -> dict:
         stop.set()
         return {
             "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
-            "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,  # nosec
+            "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=args.code_root, capture_output=True,  # nosec
                                      text=True, check=False).stdout.strip(),
             "machine": {"cpus": os.cpu_count(), "python": platform.python_version(), "platform": platform.platform()},
             "server": {"isolation": settings.get("isolation"), "job_workers": settings.get("max_workers"),
                        "metadata": settings.get("storage", {}).get("metadata"),
                        "artifacts": settings.get("storage", {}).get("artifacts", {}).get("backend")},
+            "label": args.label,
             "params": {"clients": args.clients, "duration_s": args.duration, "jobs": args.jobs},
             "reads": reads, "jobs": jobs, "jobs_server_side": server_side, "reads_during_jobs": mixed,
         }
@@ -258,12 +260,26 @@ def markdown(results: list[dict]) -> str:
              "**What this does not show.** These are single-machine, single-server-process figures for synthetic",
              "requests, with the load generator competing with the server for the same CPUs. They are not a",
              "capacity guarantee, say nothing about other engines or larger inputs, and are not evidence of",
-             "production readiness.", ""]
+             "production readiness.", "",
+             "Each client keeps one job in flight, so with more clients than job workers the end-to-end job time",
+             "includes queue wait. The server-side mean run time includes the warm-up jobs, which start the",
+             "forkserver (about 1.5 s once per server).", ""]
+    if len(results) > 1:
+        lines += ["## Summary", "", "| Run | Reads/s idle | Reads/s, workers busy | Jobs/s | Job end-to-end p50 ms | "
+                  "Mean job run s (server) |", "|---|---|---|---|---|---|"]
+        for r in results:
+            title = r.get("label") or f"{r['server']['metadata']}, {r['server']['isolation']}"
+            lines.append(f"| {title} | {r['reads']['requests_per_s']:.0f} | {r['reads_during_jobs']['requests_per_s']:.0f} | "
+                         f"{r['jobs']['completed_jobs_per_s']:.1f} | {r['jobs']['end_to_end_latency']['p50_ms']:.0f} | "
+                         f"{r['jobs_server_side'].get('mean_job_run_s', float('nan')):.3f} |")
+        lines += [""]
     for r in results:
         sv, p = r["server"], r["params"]
-        lines += [f"## {sv['metadata']} metadata, {sv['isolation']} isolation", "",
+        title = r.get("label") or f"{sv['metadata']} metadata, {sv['isolation']} isolation"
+        lines += [f"## {title}", "",
                   f"Commit `{r['commit']}`, {r['timestamp']}. {r['machine']['cpus']} CPUs, Python {r['machine']['python']}, "
-                  f"{sv['job_workers']} job workers, artifacts on {sv['artifacts']}. {p['clients']} client threads.", "",
+                  f"{sv['job_workers']} job workers, artifacts on {sv['artifacts'] or 'local (not reported by this commit)'}. "
+                  f"{p['clients']} client threads, {p['duration_s']:.0f} s per read phase, {p['jobs']} jobs.", "",
                   "| Phase | Requests or jobs | p50 ms | p95 ms | p99 ms | max ms |", "|---|---|---|---|---|---|",
                   _row("Reads, idle server", r["reads"]["latency"]),
                   _row("Job submit (POST execute)", r["jobs"]["submit_latency"]),
@@ -278,8 +294,17 @@ def markdown(results: list[dict]) -> str:
                   f"{r['jobs_server_side'].get('mean_job_run_s', float('nan')):.3f} s per job.",
                   f"* Reads while all workers are busy: {r['reads_during_jobs']['requests_per_s']:.0f} requests/s; "
                   f"status codes {r['reads_during_jobs']['status_codes']}.", ""]
-    lines += ["## Reproduce", "", "```bash", "python scripts/load_test.py --report docs/LOAD_TEST_REPORT.md",
-              "python scripts/load_test.py --database-url postgresql://user@host:port/db --append",
+        if r["reads"].get("by_path"):
+            lines += ["Reads on an idle server, by endpoint:", "", "| Endpoint | Requests | p50 ms | p95 ms | p99 ms | max ms |",
+                      "|---|---|---|---|---|---|"]
+            lines += [_row(f"`{path}`", s) for path, s in r["reads"]["by_path"].items()]
+            lines += [""]
+    lines += ["## Reproduce", "", "```bash",
+              "python scripts/load_test.py --json load.json --label 'SQLite, process isolation'",
+              "python scripts/load_test.py --json load.json --append --database-url postgresql://user@host:port/empty_db",
+              "git worktree add /tmp/before <commit>   # to measure an earlier commit with the same script",
+              "python scripts/load_test.py --json load.json --append --code-root /tmp/before",
+              "python scripts/load_test.py --json load.json --render --report docs/LOAD_TEST_REPORT.md",
               "```", ""]
     return "\n".join(lines)
 
@@ -295,7 +320,14 @@ def main() -> None:
     ap.add_argument("--report", type=Path, help="write a Markdown report here")
     ap.add_argument("--append", action="store_true", help="add this run to the results already in --json")
     ap.add_argument("--keep", action="store_true", help="keep the server's temporary UCIP_HOME")
+    ap.add_argument("--label", help="heading for this run in the report")
+    ap.add_argument("--code-root", type=Path, default=ROOT,
+                    help="checkout whose packages/ucip/src the server runs (to measure another commit)")
+    ap.add_argument("--render", action="store_true", help="only rewrite --report from the results in --json")
     args = ap.parse_args()
+    if args.render:
+        args.report.write_text(markdown(json.loads(args.json.read_text())))
+        return
     result = run(args)
     results = [result]
     if args.append and args.json and args.json.exists():

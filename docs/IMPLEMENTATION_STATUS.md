@@ -28,12 +28,13 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 581 passed, 0 failed, 25 skipped on SQLite (the opt-in examples and 5 PostgreSQL-only tests) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 586 passed, 20 skipped | `pytest tests` |
+| Full test suite | 583 passed, 0 failed, 25 skipped on SQLite (the opt-in examples and 5 PostgreSQL-only tests) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 588 passed, 20 skipped | `pytest tests` |
 | External validation | statistical engine vs all 47 NIST StRD datasets (49 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
 | Lint | `ruff check packages tests scripts benchmarks examples`: clean | |
+| Load test | One server, 4 CPUs, 16 clients, process isolation, `numerical.quad` jobs: 260 reads/s and 27.5 jobs/s on SQLite, 240 reads/s and 21.9 jobs/s on PostgreSQL on the same machine. Not a capacity figure (see the report) | `docs/LOAD_TEST_REPORT.md`, `scripts/load_test.py` |
 | Security scans | `pip-audit`: no known vulnerabilities. `npm audit`: 0. `bandit -ll`: no medium/high findings. `detect-secrets`: no findings | CI `security` and `web-security` jobs |
 
 ## Engines
@@ -193,8 +194,13 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
 8. **Operations.** Partly done 2026-12-16: PostgreSQL metadata store (`UCIP_DATABASE_URL`), S3-compatible
    artifact storage (`UCIP_ARTIFACT_STORE`), row-locked `Collection.modify`, per-process heartbeats so several
    servers can share one store, Prometheus metrics at `/api/v1/metrics` and OpenTelemetry traces (ADR-004,
-   `docs/ARCHITECTURE.md`). CI runs the suite on a PostgreSQL 16 service. Remaining: load tests; a shared queue
-   and rate limiter (Redis) so jobs can move between replicas; a SQLite-to-PostgreSQL migration tool; Neo4j.
+   `docs/ARCHITECTURE.md`). CI runs the suite on a PostgreSQL 16 service. Load test (`scripts/load_test.py`,
+   `docs/LOAD_TEST_REPORT.md`): the first run found every process-isolated job re-importing the worker module
+   and warming SymPy (about 0.3 s per job) and the 350 KB engine catalog being rebuilt per request; after the
+   fixes, on the same machine, jobs went from 5.9/s to 27.5/s and idle reads from 65/s to 260/s. Remaining:
+   caching the per-engine and per-algorithm descriptions (now the slowest reads, about 85 ms p50 under load);
+   a shared queue and rate limiter (Redis) so jobs can move between replicas; a SQLite-to-PostgreSQL migration
+   tool; load tests on separate client and server machines and with heavier engines; Neo4j.
    A production-readiness claim needs all of these plus step 2's review.
 
 ## How to re-verify

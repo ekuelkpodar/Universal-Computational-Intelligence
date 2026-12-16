@@ -201,7 +201,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     def list_engines(subsystem: str | None = None, domain: str | None = None, status: str | None = None,
                      p: Principal = Depends(viewer)):
         # the catalog is about 350 KB of JSON and changes only when an engine is enabled or disabled, so the
-        # serialized bytes are cached per filter and enabled-state (load test: p50 fell from about 220 ms)
+        # serialized bytes are cached per filter and enabled-state (docs/LOAD_TEST_REPORT.md has before and after)
         key = (subsystem, domain, status, tuple((e.id, e.enabled) for e in plat.registry.engines()))
         body = catalog_cache.get(key)
         if body is None:

@@ -146,7 +146,8 @@ project. The adapter uses the official `anthropic` SDK with server-side refusal 
 | Status, plan and roadmap | [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md), [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md), [ROADMAP.md](docs/ROADMAP.md) |
 | Engines | [ENGINE_CATALOG.md](docs/ENGINE_CATALOG.md), [ALGORITHM_CATALOG.md](docs/ALGORITHM_CATALOG.md), [docs/engines/](docs/engines), [ENGINE_DEVELOPMENT.md](docs/ENGINE_DEVELOPMENT.md) |
 | Dependencies | [PACKAGE_ECOSYSTEM.md](docs/PACKAGE_ECOSYSTEM.md), [DEPENDENCY_MATRIX.md](docs/DEPENDENCY_MATRIX.md) |
-| Science and security | [SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md), [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) |
+| Science and security | [SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md), [EXTERNAL_VALIDATION.md](docs/EXTERNAL_VALIDATION.md), [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) |
+| Performance | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) (engine reference tests), [LOAD_TEST_REPORT.md](docs/LOAD_TEST_REPORT.md) (API under concurrent load) |
 | Guides | [USER_GUIDE.md](docs/USER_GUIDE.md) (SDK, API, workflows, MCP, troubleshooting), [DOMAIN_INTEGRATION.md](docs/DOMAIN_INTEGRATION.md), [WEB_WORKBENCH.md](docs/WEB_WORKBENCH.md) |
 | Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
