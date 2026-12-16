@@ -8,6 +8,7 @@ Progress is streamed with Server-Sent Events at ``/api/v1/jobs/{id}/events``.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import time
@@ -120,34 +121,10 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     metrics.register_job_gauges(plat.jobs)
     metrics.configure_tracing()
 
-    @app.middleware("http")
-    async def observe(request: Request, call_next):
-        t0 = time.perf_counter()
-        with metrics.span(f"HTTP {request.method}", {"http.request.method": request.method}) as sp:
-            status = 500
-            try:
-                resp = await call_next(request)
-                status = resp.status_code
-                return resp
-            finally:
-                route = getattr(request.scope.get("route"), "path", None) or "unmatched"
-                metrics.HTTP_REQUESTS.inc(method=request.method, route=route, status=str(status))
-                metrics.HTTP_DURATION.observe(time.perf_counter() - t0, method=request.method, route=route)
-                if sp is not None:
-                    sp.update_name(f"HTTP {request.method} {route}")
-                    sp.set_attribute("http.route", route)
-                    sp.set_attribute("http.response.status_code", status)
-
-    @app.middleware("http")
-    async def body_limit(request: Request, call_next):
-        cl = request.headers.get("content-length")
-        limit = MAX_UPLOAD_BYTES if request.url.path.endswith("/datasets") else 20 * 1024 * 1024
-        if cl and cl.isdigit() and int(cl) > limit:
-            return JSONResponse({"detail": "request body too large"}, status_code=413)
-        resp = await call_next(request)
-        resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["Referrer-Policy"] = "no-referrer"
-        return resp
+    # plain ASGI middleware: ``@app.middleware("http")`` re-streams every response body through an extra task
+    # and queue, which the load test showed as a large share of the time spent on catalog responses
+    app.add_middleware(ObserveMiddleware)
+    app.add_middleware(BodyLimitMiddleware)
 
     @app.exception_handler(UCIPError)
     async def ucip_error(_: Request, exc: UCIPError):
@@ -224,8 +201,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         eng = plat.registry.get(engine_id)
         d = eng.describe().model_dump(mode="json")
         d["health"] = eng.health_check()
-        doc_path = _repo_root() / "docs" / "engines" / f"{engine_id}.md"
-        d["documentation"] = doc_path.read_text() if doc_path.exists() else None
+        d["documentation"] = _engine_doc(engine_id)
         return d
 
     @app.get(f"{API}/engines/{{engine_id}}/algorithms")
@@ -758,6 +734,89 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     return app
 
 
+class ObserveMiddleware:
+    """Request metrics and a trace span per HTTP request, labelled with the route template, not the raw path."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = scope["method"]
+        t0 = time.perf_counter()
+        status = 500
+
+        async def send_status(message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        with metrics.span(f"HTTP {method}", {"http.request.method": method}) as sp:
+            try:
+                await self.app(scope, receive, send_status)
+            finally:
+                # the router stores the matched route in this same scope dict
+                route = getattr(scope.get("route"), "path", None) or "unmatched"
+                metrics.HTTP_REQUESTS.inc(method=method, route=route, status=str(status))
+                metrics.HTTP_DURATION.observe(time.perf_counter() - t0, method=method, route=route)
+                if sp is not None:
+                    sp.update_name(f"HTTP {method} {route}")
+                    sp.set_attribute("http.route", route)
+                    sp.set_attribute("http.response.status_code", status)
+
+
+class BodyLimitMiddleware:
+    """Refuse oversized request bodies by Content-Length, and add security headers to every response."""
+
+    SECURITY_HEADERS = [(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        cl = headers.get(b"content-length", b"").decode("latin-1")
+        limit = MAX_UPLOAD_BYTES if scope["path"].endswith("/datasets") else 20 * 1024 * 1024
+        if cl.isdigit() and int(cl) > limit:
+            resp = JSONResponse({"detail": "request body too large"}, status_code=413,
+                                headers={k.decode(): v.decode() for k, v in self.SECURITY_HEADERS})
+            await resp(scope, receive, send)
+            return
+
+        async def send_with_headers(message) -> None:
+            if message["type"] == "http.response.start":
+                names = {k.lower() for k, _ in message.get("headers", [])}
+                extra = [(k, v) for k, v in self.SECURITY_HEADERS if k not in names]
+                message = {**message, "headers": [*message.get("headers", []), *extra]}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+_DOC_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _engine_doc(engine_id: str) -> str | None:
+    """The engine's Markdown page, re-read only when the file changes."""
+    path = _repo_root() / "docs" / "engines" / f"{engine_id}.md"
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    hit = _DOC_CACHE.get(engine_id)
+    if hit is None or hit[0] != mtime:
+        hit = (mtime, path.read_text())
+        _DOC_CACHE[engine_id] = hit
+    return hit[1]
+
+
+@functools.lru_cache(maxsize=1)
 def _repo_root() -> Path:
     here = Path(__file__).resolve()
     for parent in here.parents:

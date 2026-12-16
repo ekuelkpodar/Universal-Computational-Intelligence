@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import json
 import platform
 import re
 import sys
@@ -146,7 +147,13 @@ def algorithm(
     return deco
 
 
+@functools.lru_cache(maxsize=512)
 def module_available(name: str) -> bool:
+    """Whether an optional backend can be imported. Cached per process: installing a package needs a restart.
+
+    ``find_spec`` takes the import lock and stats the file system; uncached it was the largest single cost of
+    the catalog endpoints under load.
+    """
     try:
         return importlib.util.find_spec(name) is not None
     except (ImportError, ValueError):
@@ -166,6 +173,16 @@ def package_version(name: str) -> str | None:
             continue
     return None
 
+
+
+@functools.lru_cache(maxsize=2048)
+def _cached_json_schema(model: type) -> str:
+    return json.dumps(model.model_json_schema())
+
+
+def _json_schema(model: type) -> dict[str, Any]:
+    """JSON schema of a pydantic model; generated once per class, a fresh copy per call (callers may mutate it)."""
+    return json.loads(_cached_json_schema(model))
 
 
 @functools.lru_cache(maxsize=1)
@@ -272,19 +289,19 @@ class Engine:
         return [self.algorithm_metadata(s) for s in self._algorithms.values()]
 
     def get_input_schema(self, algorithm_id: str) -> dict[str, Any]:
-        return self._algo(algorithm_id).input_model.model_json_schema()
+        return _json_schema(self._algo(algorithm_id).input_model)
 
     def get_parameter_schema(self, algorithm_id: str) -> dict[str, Any]:
         """Subset of the input schema made of fields with defaults (tunable parameters)."""
         model = self._algo(algorithm_id).input_model
-        full = model.model_json_schema()
+        full = _json_schema(model)
         props = {k: v for k, v in full.get("properties", {}).items() if not model.model_fields[k].is_required()}
         return {"title": f"{model.__name__}Parameters", "type": "object", "properties": props, "$defs": full.get("$defs", {})}
 
     def get_output_schema(self, algorithm_id: str) -> dict[str, Any]:
         spec = self._algo(algorithm_id)
         if spec.output_model is not None:
-            return spec.output_model.model_json_schema()
+            return _json_schema(spec.output_model)
         return {"type": "object", "description": "Algorithm-specific outputs; see engine documentation."}
 
     # --------------------------------------------------------------- execution

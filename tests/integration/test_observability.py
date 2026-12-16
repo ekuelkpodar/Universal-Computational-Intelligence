@@ -138,3 +138,25 @@ def test_forkserver_preload_warms_the_worker_path():
     assert "ucip.runtime.jobs" in sys.modules and "sympy.codegen" in sys.modules
     assert package_version.cache_info().currsize >= 2 and _platform_string.cache_info().currsize == 1
     assert threadpool_controller() is threadpool_controller()
+
+
+def test_security_headers_and_body_limit(client):
+    for r in (client.get("/api/v1/health"), client.get("/api/v1/engines"),  # 200, 401
+              client.get("/api/v1/engines/nope", headers=V), client.get("/api/v1/no-such-route", headers=V)):
+        assert r.headers["x-content-type-options"] == "nosniff" and r.headers["referrer-policy"] == "no-referrer"
+        assert r.headers.get_list("x-content-type-options") == ["nosniff"]  # added once, never duplicated
+    big = client.post("/api/v1/engines/numerical/execute", headers={**A, "content-length": str(21 * 1024 * 1024)},
+                      content=b"{}")
+    assert big.status_code == 413 and big.json() == {"detail": "request body too large"}
+    assert big.headers["x-content-type-options"] == "nosniff"
+    text = client.get("/api/v1/metrics", headers=V).text
+    assert 'route="unmatched"' in text and "no-such-route" not in text
+
+
+def test_schemas_are_fresh_copies():
+    from ucip.core.registry import get_registry
+
+    eng = get_registry().get("numerical")
+    s1 = eng.get_input_schema("quad")
+    s1["properties"].clear()
+    assert eng.get_input_schema("quad")["properties"]  # a caller's change never reaches the cache
