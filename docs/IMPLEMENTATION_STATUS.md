@@ -26,7 +26,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 409 (408 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Algorithms registered | 411 (410 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
 | Full test suite | 394 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
@@ -48,7 +48,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 07 | propagation | implemented | 14 | Univariate Hawkes only. No metapopulation or age structure. No CELF influence maximisation. |
 | 08 | simulation | implemented | 8 | Single-station queues. No FMI. Thread-based sweeps. |
 | 09 | agent_based | implemented | 8 | Mesa backend for Schelling only. Simulated individuals, not LLM agents. |
-| 10 | system_dynamics | partial | 5 | No Vensim `.mdl` import (pysd), arrays or loop dominance. Lookups and IF THEN ELSE supported. |
+| 10 | system_dynamics | partial | 7 | No arrays, SMOOTH-family functions or macros; loop dominance without material delays. Vensim import is a native subset, not compared against Vensim. |
 | 11 | optimization | implemented | 15 | Nonlinear global methods are heuristic (no certificate). DCP atom whitelist. |
 | 12 | decision | implemented | 10 | POMDP up to 8 states. No ELECTRE family. |
 | 13 | causal | implemented | 14 | Backdoor/frontdoor/IV identification only (no full ID algorithm). No staggered DiD. |

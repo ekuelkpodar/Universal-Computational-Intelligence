@@ -1,10 +1,10 @@
 # Engine 10 — System Dynamics Engine (`system_dynamics`)
 
-Stock-and-flow modelling: declarative stocks/flows/auxiliaries with safe expressions, first/third-order material delays, Euler (Vensim-style), RK4 and adaptive RK45 simulation, causal-loop extraction with reinforcing/balancing polarity, scenario/policy comparison, templates and XMILE import.
+Stock-and-flow modelling: declarative stocks/flows/auxiliaries with safe expressions, first/third-order material delays, Euler (Vensim-style), RK4 and adaptive RK45 simulation, causal-loop extraction with reinforcing/balancing polarity, loop dominance over time, scenario/policy comparison, templates, and XMILE and Vensim .mdl import.
 
 ## Problem solved
 
-Stock-and-flow modelling: build models from stocks, flows, auxiliaries and material delays; simulate them; extract causal loops and their polarity; compare scenarios; start from templates; and import XMILE models.
+Stock-and-flow modelling: build models from stocks, flows, auxiliaries and material delays; simulate them; extract causal loops and their polarity; measure which loops dominate when; compare scenarios; start from templates; and import XMILE and Vensim models.
 
 ## Scientific & mathematical foundations
 
@@ -12,6 +12,12 @@ Stock-and-flow modelling: build models from stocks, flows, auxiliaries and mater
 - **Material delays**: first- and third-order exponential delays (Erlang-distributed transit time with mean T) implemented as hidden stock chains.
 - **Built-ins**: TIME, STEP, RAMP, PULSE translated to safe symbolic expressions (Heaviside with H(0) = 1).
 - **Loop analysis**: feedback loops as cycles of the variable dependency graph; polarity from the sign of the product of partial derivatives at the initial state (reinforcing R / balancing B).
+- **Loop dominance**: link scores computed from the simulation between consecutive steps. Information link x→z:
+  |Δz_x / Δz| · sign(Δz_x / Δx), where Δz_x is the change in z when only x takes its new value. Flow→stock:
+  ±|Δflow / Δ(net flow of the stock)| (+ inflow, − outflow). Loop score = product of link scores; relative loop
+  score = loop score / Σ |loop scores|. The idea follows the Loops that Matter method (Schoenberg, Davidsen &
+  Eberlein 2020, System Dynamics Review); the flow-to-stock convention is this engine's and values are not
+  guaranteed to match other implementations.
 - **Templates**: logistic growth, Bass diffusion, SIR, inventory with delay, Solow growth — with analytic checks where available.
 
 ## Algorithms
@@ -22,7 +28,9 @@ Stock-and-flow modelling: build models from stocks, flows, auxiliaries and mater
 | `causal_loop_analysis` | sympy partial derivatives + networkx.simple_cycles | — | implemented |
 | `scenario_comparison` | sympy + Euler/RK4/RK45 | — | implemented |
 | `template` | sympy + Euler/RK4/RK45 | — | implemented |
-| `import_xmile` | xml.etree (DTD/entities rejected) + safe expression translation | — | implemented |
+| `loop_dominance` | simulation + finite-difference link scores + networkx.simple_cycles | — | implemented |
+| `import_xmile` | defusedxml (DTDs forbidden) + safe expression translation | — | implemented |
+| `import_vensim` | native .mdl reader + safe expression translation (no generated code) | — | implemented |
 
 Algorithm summaries:
 
@@ -30,13 +38,15 @@ Algorithm summaries:
 - `causal_loop_analysis` — Extract the causal-loop diagram, enumerate feedback loops and classify them as reinforcing or balancing.
 - `scenario_comparison` — Run a model under several parameter/initial-condition scenarios and compare key outputs against the first scenario.
 - `template` — Instantiate and simulate a template model (logistic, Bass, SIR, inventory with supply-line delay, Solow economy).
+- `loop_dominance` — Which feedback loops drive behaviour when: link scores from the simulation, loop scores as their products, and relative loop scores normalised across loops at each step.
+- `import_vensim` — Import a Vensim .mdl model (a documented subset) into the stock-flow schema and optionally simulate it.
 - `import_xmile` — Import basic XMILE (stocks, flows, auxiliaries/constants, sim_specs) into the stock-flow schema and optionally simulate.
 
 ## Package integrations
 
-SymPy (safe parsing, symbolic substitution and derivatives), SciPy (RK45), NumPy (Euler and RK4). pysd (Vensim .mdl import) is planned (not installed).
+SymPy (safe parsing, symbolic substitution and derivatives), SciPy (RK45), NumPy (Euler and RK4). Vensim .mdl files are read natively: pysd is deliberately not used because it executes Python generated from the model text.
 
-Primary packages: sympy, scipy, numpy, networkx. Optional / not installed (adapters planned unless stated): pysd (Vensim .mdl / full XMILE), BPTK-Py.
+Primary packages: sympy, scipy, numpy, networkx. Optional / not installed (adapters planned unless stated): BPTK-Py.
 
 ## Inputs
 
@@ -85,9 +95,10 @@ All of this goes through the AST-whitelist parser (`ucip.core.expressions`); not
 
 - Algebraic loops (simultaneous auxiliaries) are rejected rather than solved iteratively.
 - XMILE import covers stocks, flows, auxiliaries/constants, STEP/RAMP/PULSE, `IF … THEN … ELSE` (nested, with AND/OR/NOT, `=` and `<>`) and continuous graphical functions (inline `<gf>` or standalone, used with `LOOKUP(name, x)`). Arrays, modules, extrapolating or discrete graphical functions and DELAY/SMOOTH built-ins are not translated and are rejected with an error.
-- Vensim .mdl files are not parsed (requires the optional pysd adapter, planned).
-- Loop polarity from partial derivatives at one state can change elsewhere in state space (shifting loop dominance is not computed).
-- Graphical functions are clamped (flat outside the table); extrapolation is not offered. Arrays (subscripts) and Vensim .mdl import are not implemented.
+- Vensim import covers INTEG stocks, constants, auxiliaries, lookups (standalone and WITH LOOKUP), IF THEN ELSE with :AND:/:OR:/:NOT:, DELAY1/DELAY3 (whole equation), STEP/RAMP/PULSE and the control section. Subscripts, macros, SMOOTH, data functions and other built-ins are rejected with an error naming the equation. Results have not been compared against Vensim itself; the tests check closed-form results.
+- `loop_dominance` does not support material delays yet; dominance is undefined where a denominator change is exactly zero (equilibrium, the inflection point itself).
+- `causal_loop_analysis` evaluates polarity at the initial state only; `loop_dominance` shows how influence shifts over a run.
+- Graphical functions are clamped (flat outside the table); extrapolation is not offered. Arrays (subscripts) are not implemented.
 
 ## Example use cases
 
@@ -121,16 +132,16 @@ Example request:
 
 Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; XMILE round-trip simulation.
 
-`tests/engines/test_system_dynamics.py` (7 tests): conditionals (`IF THEN ELSE` integrated exactly under Euler) and lookups (piecewise-linear table integrated exactly under RK4); XMILE `IF/THEN/ELSE`, inline and standalone graphical functions against closed-form Riemann sums; logistic (rk4/rk45/euler) and Bass vs analytic solutions; third-order delay transit-time centroid; loop polarity for SIR, logistic and inventory models; scenarios and XMILE import; invalid input (unknown symbol, algebraic loop, DOCTYPE).
+`tests/engines/test_system_dynamics.py` (14 tests): loop dominance for logistic growth (births/deaths) switching from the reinforcing to the balancing loop at the analytic inflection time, with relative scores matching K/(K+2P); Vensim import of a model with growth, a conserved transfer, lookups, IF THEN ELSE and DELAY3 against closed-form Euler results, and rejection of subscripts, SMOOTH, unknown names, macros and models without stocks; conditionals (`IF THEN ELSE` integrated exactly under Euler) and lookups (piecewise-linear table integrated exactly under RK4); XMILE `IF/THEN/ELSE`, inline and standalone graphical functions against closed-form Riemann sums; logistic (rk4/rk45/euler) and Bass vs analytic solutions; third-order delay transit-time centroid; loop polarity for SIR, logistic and inventory models; scenarios and XMILE import; invalid input (unknown symbol, algebraic loop, DOCTYPE).
 
 ## Implementation status
 
-Engine status: **partial**. Implemented algorithms: 5 (table above).
+Engine status: **partial**. Implemented algorithms: 7 (table above).
 
-Status is **partial** because Vensim import, arrays and loop-dominance analysis are planned.
+Status is **partial** because arrays, SMOOTH-family functions, macros and loop dominance with material delays are not implemented.
 
 Planned (not implemented):
 
-- Vensim .mdl import (pysd adapter)
-- loop dominance analysis (LEEA/pathway participation)
+- Vensim SMOOTH/subscripts/macros
+- loop dominance for models with material delays
 - subscripted/array variables

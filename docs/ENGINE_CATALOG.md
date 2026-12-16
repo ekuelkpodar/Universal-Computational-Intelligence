@@ -13,7 +13,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 07 | [Propagation & Contagion Engine](engines/propagation.md) (`propagation`) | implemented | 14/14 | networks | SIR ODE: conservation S+I+R=N, peak I vs analytic formula and final size vs ln(S0/S_inf)=R0(1-S_inf/N); stochastic SIR on a complete graph close to the mean-field final size. |
 | 08 | [Simulation Engine](engines/simulation.md) (`simulation`) | implemented | 8/8 | simulation | M/M/1 with rho=0.7: simulated L and W within replication CIs of L=rho/(1-rho), W=1/(mu-lambda); periodic-dosing trough vs analytic steady state. |
 | 09 | [Agent-Based Modelling Engine](engines/agent_based.md) (`agent_based`) | implemented | 8/8 | simulation | Seeded Schelling runs are reproducible and segregation increases from the random initial state; Moran fixation probability matches (1-1/r)/(1-1/r^N); Game-of-Life blinker/block/glider periods; rule 90 Sierpinski counts. |
-| 10 | [System Dynamics Engine](engines/system_dynamics.md) (`system_dynamics`) | partial | 5/5 | simulation | Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; XMILE round-trip simulation. |
+| 10 | [System Dynamics Engine](engines/system_dynamics.md) (`system_dynamics`) | partial | 7/7 | simulation | Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; loop dominance switches at the analytic inflection time; XMILE and Vensim imports reproduce closed-form Euler results. |
 | 11 | [Optimization Engine](engines/optimization.md) (`optimization`) | implemented | 15/15 | decision-and-optimization | LP max 3x+5y s.t. x<=4, 2y<=12, 3x+2y<=18 -> 36 at (2,6); OR-Tools 3x3 job-shop makespan 11; newsvendor SAA approaches the critical-fractile quantile; NSGA-II front of Schaffer N.1 on [0,2]. |
 | 12 | [Decision Engine](engines/decision.md) (`decision`) | implemented | 10/10 | decision-and-optimization | Hand-computed TOPSIS example (closeness coefficients to 1e-6, cross-checked with pymcdm); AHP CR = 0 for a perfectly consistent matrix; MDP value iteration equals policy iteration; tiger POMDP listens at the uniform belief. |
 | 13 | [Causal Inference Engine](engines/causal.md) (`causal`) | implemented | 14/14 | inference-and-reasoning | Synthetic SCM with confounder Z (true ATE = 2): naive difference is biased, adjustment/IPW/AIPW recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y. |
@@ -45,7 +45,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 11/12 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 409 algorithms, 408 available in this environment.
+Total: 40 engines, 411 algorithms, 410 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -205,21 +205,22 @@ Agent-based and individual-based simulation of scientific agents (people, animal
 
 ## 10. System Dynamics Engine (`system_dynamics`)
 
-Stock-and-flow modelling: declarative stocks/flows/auxiliaries with safe expressions, first/third-order material delays, Euler (Vensim-style), RK4 and adaptive RK45 simulation, causal-loop extraction with reinforcing/balancing polarity, scenario/policy comparison, templates and XMILE import.
+Stock-and-flow modelling: declarative stocks/flows/auxiliaries with safe expressions, first/third-order material delays, Euler (Vensim-style), RK4 and adaptive RK45 simulation, causal-loop extraction with reinforcing/balancing polarity, loop dominance over time, scenario/policy comparison, templates, and XMILE and Vensim .mdl import.
 
 - **Status:** partial
 - **Domains:** management, policy, epidemiology, ecology, economics, supply chains, energy
 - **Primary packages:** sympy, scipy, numpy, networkx
-- **Optional packages:** pysd (Vensim .mdl / full XMILE), BPTK-Py
-- **Data modalities:** stock-flow model definitions, time series, XMILE XML
+- **Optional packages:** BPTK-Py
+- **Data modalities:** stock-flow model definitions, time series, XMILE XML, Vensim .mdl text
 
-**Planned (not implemented):** Vensim .mdl import (pysd adapter); graphical (lookup) functions; loop dominance analysis (LEEA/pathway participation); subscripted/array variables
+**Planned (not implemented):** Vensim SMOOTH/subscripts/macros; loop dominance for models with material delays; subscripted/array variables
 
 **Limitations:**
 - Algebraic loops (simultaneous auxiliaries) are rejected rather than solved iteratively.
-- XMILE import covers stocks, flows, auxiliaries/constants and STEP/RAMP/PULSE; graphical functions, arrays, modules and DELAY/SMOOTH built-ins are not translated.
-- Vensim .mdl files are not parsed (requires the optional pysd adapter, planned).
-- Loop polarity from partial derivatives at one state can change elsewhere in state space (shifting loop dominance is not computed).
+- XMILE import covers stocks, flows, auxiliaries/constants, STEP/RAMP/PULSE, IF THEN ELSE with AND/OR/NOT, and continuous (clamped) graphical functions; arrays, modules, extrapolating/discrete graphical functions and DELAY/SMOOTH built-ins are not translated.
+- Vensim .mdl import is a native subset (INTEG, constants, auxiliaries, lookups, IF THEN ELSE, DELAY1/DELAY3, STEP/RAMP/PULSE); subscripts, macros, SMOOTH and data functions are rejected. It has not been compared against Vensim output.
+- causal_loop_analysis gives polarity at the initial state only; use loop_dominance for how loop influence shifts over a run.
+- loop_dominance does not yet support material delays.
 
 ## 11. Optimization Engine (`optimization`)
 

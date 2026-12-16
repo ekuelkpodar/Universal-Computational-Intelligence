@@ -125,3 +125,173 @@ def test_xmile_conditionals_and_graphical_functions(run):
     assert fin["R"] == pytest.approx(40, abs=1e-9)
     arr = XMILE_LOGIC.replace("<model>", "<dimensions><dim name='d' size='2'/></dimensions><model>")
     assert run("system_dynamics", "import_xmile", expect_success=False, xml=arr).status.value == "failed"
+
+
+def test_loop_dominance_logistic_switches_at_inflection(run):
+    # births = r P, deaths = r P^2 / K. With this engine's link scores the reinforcing loop's relative score is
+    # K / (K + 2 P) and the balancing loop's -2 P / (K + 2 P) (evaluated at the step midpoint), so dominance
+    # passes from R to B exactly at P = K / 2, i.e. at t* = ln((K - P0) / P0) / r.
+    r, K, P0 = 0.1, 1000.0, 10.0
+    model = {"stocks": [{"name": "P", "initial": P0}],
+             "flows": [{"name": "births", "rate": "r*P", "target": "P"}, {"name": "deaths", "rate": "r*P^2/K", "source": "P"}],
+             "parameters": {"r": r, "K": K}, "time": {"stop": 120, "dt": 0.05}}
+    o = run("system_dynamics", "loop_dominance", model=model, method="rk4", n_output_points=5000).outputs
+    R = next(lp for lp in o["loops"] if "births" in lp["variables"])
+    B = next(lp for lp in o["loops"] if "deaths" in lp["variables"])
+    assert R["polarity_over_time"] == "reinforcing" and B["polarity_over_time"] == "balancing"
+    t_star = np.log((K - P0) / P0) / r
+    first, second = o["dominance_periods"]
+    assert first["loop"] == R["id"] and second["loop"] == B["id"]
+    assert abs(second["from"] - t_star) <= 0.05 + 1e-9  # one step
+    P = np.array(o["stocks"]["P"])
+    rel_R = np.array(o["relative_loop_scores"][R["id"]])
+    t = np.array(o["t"])
+    away = np.abs(t - t_star) > 1.0  # the denominator vanishes at the inflection itself
+    assert np.max(np.abs(rel_R[away] - K / (K + 2 * P[away]))) < 2e-3
+    none = run("system_dynamics", "loop_dominance", expect_success=False,
+               model={**model, "flows": [{"name": "f", "rate": "r", "target": "P"}]})
+    assert "no feedback loops" in none.errors[0]
+
+
+VENSIM = r"""{UTF-8}
+Population= INTEG (
+	births-deaths,
+		100)
+	~	people
+	~		|
+
+births=
+	Population*Birth Rate
+	~	people/Year
+	~		|
+
+deaths=
+	Population * "death-rate"
+	~	people/Year
+	~		|
+
+Birth Rate=
+	0.03
+	~	1/Year
+	~		|
+
+"death-rate"=
+	1e-2
+	~	1/Year
+	~		|
+
+Tank A= INTEG (
+	-transfer,
+		50)
+	~	litres
+	~		|
+
+Tank B= INTEG (
+	transfer,
+		0)
+	~	litres
+	~		|
+
+transfer=
+	IF THEN ELSE(Time < 10 :AND: Tank A > 0, 2, 0)
+	~	litres/Year
+	~		|
+
+ramp effect= WITH LOOKUP (
+	Time,
+		([(0,0)-(20,1)],(0,0),(10,1),(20,1)))
+	~
+	~		|
+
+gain table(
+	[(0,0)-(10,10)],(0,0),(10,5))
+	~
+	~		|
+
+Accum= INTEG (
+	ramp effect + gain table(2),
+		0)
+	~
+	~		|
+
+shipments=
+	DELAY3(orders, lead time)
+	~
+	~		|
+
+orders=
+	5 + STEP(5, 2)
+	~
+	~		|
+
+lead time=
+	3
+	~
+	~		|
+
+Delivered= INTEG (
+	shipments,
+		0)
+	~
+	~		|
+
+********************************************************
+	.Control
+********************************************************~
+		Simulation Control Parameters
+	|
+
+FINAL TIME  = 20
+	~	Year
+	~	The final time for the simulation.
+	|
+
+INITIAL TIME  = 0
+	~	Year
+	~	The initial time for the simulation.
+	|
+
+SAVEPER  =
+        TIME STEP
+	~	Year [0,?]
+	~	The frequency with which output is stored.
+	|
+
+TIME STEP  = 0.125
+	~	Year [0,?]
+	~	The time step for the simulation.
+	|
+
+\\\---/// Sketch information - do not modify anything except names
+V300  Do not put anything below this section - it will be ignored
+*View 1
+$192-192-192,0,Times New Roman|12||0-0-0|0-0-0|0-0-255|-1--1--1|-1--1--1|96,96,100,0
+"""
+
+
+def test_vensim_import_against_closed_forms(run):
+    o = run("system_dynamics", "import_vensim", mdl=VENSIM, method="euler").outputs
+    md, fin = o["model_definition"], o["simulation"]["final"]
+    flows = {f["name"]: f for f in md["flows"]}
+    assert flows["transfer"]["source"] == "tank_a" and flows["transfer"]["target"] == "tank_b"  # conserved flow kept
+    assert flows["births"]["target"] == "population" and flows["deaths"]["source"] == "population"
+    assert o["renamed_identifiers"]['"death-rate"'] == "death_rate"
+    # Euler with dt = 0.125 over 20 years (160 steps):
+    assert fin["population"] == pytest.approx(100 * (1 + 0.02 * 0.125) ** 160, rel=1e-12)
+    assert fin["tank_a"] == pytest.approx(30, abs=1e-9) and fin["tank_b"] == pytest.approx(20, abs=1e-9)
+    # ramp lookup t/10 then 1 (left Riemann sum 4.9375 + 10) plus gain_table(2) = 1 for 20 years
+    assert fin["accum"] == pytest.approx(34.9375, abs=1e-9)
+    # DELAY3: 5/yr in steady state, +5/yr from t = 2; after 18 years about 5 * 3 is still in transit
+    assert fin["delivered"] == pytest.approx(175, abs=1e-3)
+
+
+@pytest.mark.parametrize("bad, why", [
+    ("x[region]= INTEG(1, 0) ~~|", "subscript"),
+    ("x= INTEG(SMOOTH(y, 2), 0) ~~|\ny= 1 ~~|", "SMOOTH"),
+    ("x= INTEG(unknown thing, 0) ~~|", "unknown"),
+    (":MACRO: f(a)\nf = a ~~|\n:END OF MACRO:", "macro"),
+    ("y = 2 ~~|", "no stocks"),
+])
+def test_vensim_import_rejects_unsupported(run, bad, why):
+    r = run("system_dynamics", "import_vensim", expect_success=False, mdl=bad)
+    assert r.status.value == "failed" and why.lower() in r.errors[0].lower(), r.errors

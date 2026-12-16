@@ -349,6 +349,15 @@ class LoopInputs(Inputs):
     max_loops: int = Field(1000, ge=1, le=20_000)
 
 
+class DominanceInputs(Inputs):
+    model: StockFlowModel
+    method: Literal["euler", "rk4"] = "euler"
+    parameter_overrides: dict[str, float] = {}
+    max_loop_length: int = Field(12, ge=1, le=50)
+    max_loops: int = Field(200, ge=1, le=2000)
+    n_output_points: int = Field(400, ge=10, le=5000)
+
+
 class Scenario(BaseModel):
     name: str
     parameters: dict[str, float] = {}
@@ -370,6 +379,12 @@ class TemplateInputs(Inputs):
     dt: float | None = Field(None, gt=0)
 
 
+class VensimInputs(Inputs):
+    mdl: str = Field(..., max_length=1_000_000, description="Vensim .mdl text")
+    simulate: bool = True
+    method: Literal["euler", "rk4", "rk45"] = "euler"
+
+
 class XmileInputs(Inputs):
     xml: str = Field(..., max_length=1_000_000)
     simulate: bool = True
@@ -383,25 +398,29 @@ class SystemDynamicsEngine(Engine):
     name = "System Dynamics Engine"
     description = ("Stock-and-flow modelling: declarative stocks/flows/auxiliaries with safe expressions, first/third-order "
                    "material delays, Euler (Vensim-style), RK4 and adaptive RK45 simulation, causal-loop extraction with "
-                   "reinforcing/balancing polarity, scenario/policy comparison, templates and XMILE import.")
+                   "reinforcing/balancing polarity, loop dominance over time, scenario/policy comparison, templates, "
+                   "and XMILE and Vensim .mdl import.")
     subsystem = "simulation"
     domains = ["management", "policy", "epidemiology", "ecology", "economics", "supply chains", "energy"]
     primary_packages = ["sympy", "scipy", "numpy", "networkx"]
-    optional_packages = ["pysd (Vensim .mdl / full XMILE)", "BPTK-Py"]
-    data_modalities = ["stock-flow model definitions", "time series", "XMILE XML"]
+    optional_packages = ["BPTK-Py"]  # pysd is deliberately not used: it executes Python generated from model text
+    data_modalities = ["stock-flow model definitions", "time series", "XMILE XML", "Vensim .mdl text"]
     assumptions = ["Continuous-time deterministic dynamics", "Loop polarity is evaluated locally at the initial state"]
     limitations = [
         "Algebraic loops (simultaneous auxiliaries) are rejected rather than solved iteratively.",
         "XMILE import covers stocks, flows, auxiliaries/constants, STEP/RAMP/PULSE, IF THEN ELSE with AND/OR/NOT, "
         "and continuous (clamped) graphical functions; arrays, modules, extrapolating/discrete graphical functions and "
         "DELAY/SMOOTH built-ins are not translated.",
-        "Vensim .mdl files are not parsed (requires the optional pysd adapter, planned).",
-        "Loop polarity from partial derivatives at one state can change elsewhere in state space (shifting loop dominance is not computed).",
+        "Vensim .mdl import is a native subset (INTEG, constants, auxiliaries, lookups, IF THEN ELSE, DELAY1/DELAY3, STEP/RAMP/PULSE); "
+        "subscripts, macros, SMOOTH and data functions are rejected. It has not been compared against Vensim output.",
+        "causal_loop_analysis gives polarity at the initial state only; use loop_dominance for how loop influence shifts over a run.",
+        "loop_dominance does not yet support material delays.",
     ]
-    planned = ["Vensim .mdl import (pysd adapter)", "loop dominance analysis (LEEA/pathway participation)",
+    planned = ["Vensim SMOOTH/subscripts/macros", "loop dominance for models with material delays",
                "subscripted/array variables"]
     status = ImplementationStatus.PARTIAL
-    benchmark = "Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; XMILE round-trip simulation."
+    benchmark = ("Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; loop dominance "
+                 "switches at the analytic inflection time; XMILE and Vensim imports reproduce closed-form Euler results.")
 
     def _results(self, cm: CompiledModel, T, Y, out: Out, method: str) -> dict[str, Any]:
         vars_ = cm.variables(T, Y)
@@ -514,6 +533,113 @@ class SystemDynamicsEngine(Engine):
                                               directed=True))
         return out
 
+    @algorithm("loop_dominance", inputs=DominanceInputs,
+               capabilities=["loop_dominance", "shifting_loop_dominance", "loop_scores", "feedback_loops"],
+               backend="simulation + finite-difference link scores (numpy) + networkx.simple_cycles",
+               complexity="O(steps * (links + loops * loop length))",
+               references=["Schoenberg, Davidsen & Eberlein 2020, System Dynamics Review (Loops that Matter)"],
+               assumptions=["Link and loop scores use this engine's convention (see method); values are not guaranteed "
+                            "to equal those of other LTM implementations",
+                            "Scores are computed between consecutive saved steps of the simulation"])
+    def loop_dominance(self, p: DominanceInputs, ctx) -> Out:
+        """Which feedback loops drive behaviour when: link scores from the simulation, loop scores as their products,
+        and relative loop scores normalised across loops at each step."""
+        if p.model.delays:
+            raise InputValidationError("loop_dominance does not support material delays yet (their hidden stocks have no "
+                                       "named variables); model the delay chain with explicit stocks")
+        cm = CompiledModel(p.model, p.parameter_overrides)
+        T, Y = cm.simulate(p.method, ctx)
+        if len(T) < 3:
+            raise InputValidationError("need at least 3 saved time steps")
+        vals: dict[str, np.ndarray] = {"t": T, **cm.variables(T, Y)}
+        consts = {k: float(v) for k, v in cm.params.items()}
+        nodes = cm.stocks + list(cm.aux) + list(cm.flows)
+        G = nx.DiGraph()
+        G.add_nodes_from(nodes)
+        prev = slice(0, -1)
+        cur = slice(1, None)
+        n = len(T) - 1
+        with np.errstate(divide="ignore", invalid="ignore"):
+            # information links x -> z: share of z's change caused by x's change alone, signed by dz/dx
+            for z in list(cm.aux) + list(cm.flows):
+                e = cm.direct[z]
+                inputs = sorted(s.name for s in e.free_symbols)
+                fn = compile_numeric(e, inputs)
+                dz = vals[z][cur] - vals[z][prev]
+                for x in inputs:
+                    if x not in G or x == z:
+                        continue
+                    args = [vals[a][cur] if a == x else (vals[a][prev] if a in vals else consts[a]) for a in inputs]
+                    dxz = np.broadcast_to(np.asarray(fn(*args), dtype=float), (n,)) - vals[z][prev]
+                    dx = vals[x][cur] - vals[x][prev]
+                    score = np.abs(dxz / dz) * np.sign(dxz / dx)
+                    score[(dz == 0) | (dx == 0) | ~np.isfinite(score)] = 0.0
+                    G.add_edge(x, z, score=score, kind="information")
+            # flow -> stock links: the flow's share of the change in the stock's net flow, signed by the link
+            # (+ inflow, - outflow), the analogue of |dz_x / dz| * sign(dz_x / dx) for information links
+            for st in cm.stocks:
+                ins = [f.name for f in p.model.flows if f.target == st]
+                outs = [f.name for f in p.model.flows if f.source == st]
+                if not ins and not outs:
+                    continue
+                net = sum((vals[f] for f in ins), np.zeros_like(T)) - sum((vals[f] for f in outs), np.zeros_like(T))
+                dnet = net[cur] - net[prev]
+                for f, sgn in [(f, 1.0) for f in ins] + [(f, -1.0) for f in outs]:
+                    score = sgn * np.abs((vals[f][cur] - vals[f][prev]) / dnet)
+                    score[(dnet == 0) | ~np.isfinite(score)] = 0.0
+                    G.add_edge(f, st, score=score, kind="inflow" if sgn > 0 else "outflow")
+        loops = []
+        for cyc in nx.simple_cycles(G, length_bound=p.max_loop_length):
+            ctx.check_cancelled()
+            edges = list(zip(cyc, cyc[1:] + cyc[:1], strict=True))
+            score = np.prod([G.edges[e]["score"] for e in edges], axis=0)
+            loops.append({"variables": cyc, "length": len(cyc), "score": score})
+            if len(loops) >= p.max_loops:
+                break
+        if not loops:
+            raise InputValidationError("the model has no feedback loops")
+        loops.sort(key=lambda lp: (lp["length"], lp["variables"]))
+        S = np.array([lp["score"] for lp in loops])
+        total = np.abs(S).sum(axis=0)
+        rel = np.divide(S, total, out=np.zeros_like(S), where=total > 0)
+        active = total > 0
+        dom = np.where(active, np.argmax(np.abs(rel), axis=0), -1)
+        tm = T[cur]  # scores describe the step ending at tm
+        for i, lp in enumerate(loops):
+            r = rel[i]
+            pol = np.sign(r[active]) if active.any() else np.array([0.0])
+            lp["id"] = f"L{i + 1}"
+            lp["polarity_over_time"] = ("reinforcing" if (pol > 0).all() else "balancing" if (pol < 0).all()
+                                        else "changes sign")
+            lp["mean_abs_relative_score"] = float(np.abs(r[active]).mean()) if active.any() else 0.0
+            lp["dominant_fraction_of_time"] = float(np.mean(dom[active] == i)) if active.any() else 0.0
+            del lp["score"]
+        periods = []
+        start = None
+        for k in range(n):
+            if start is None or dom[k] != dom[start]:
+                if start is not None and dom[start] >= 0:
+                    periods.append({"loop": loops[dom[start]]["id"], "from": float(tm[start]), "to": float(tm[k - 1])})
+                start = k
+        if start is not None and dom[start] >= 0:
+            periods.append({"loop": loops[dom[start]]["id"], "from": float(tm[start]), "to": float(tm[-1])})
+        idx = np.unique(np.linspace(0, n - 1, min(n, p.n_output_points)).round().astype(int))
+        out = Out({"loops": loops, "n_loops": len(loops), "dominance_periods": periods,
+                   "t": tm[idx], "relative_loop_scores": {lp["id"]: rel[i][idx] for i, lp in enumerate(loops)},
+                   "stocks": {s: vals[s][cur][idx] for s in cm.stocks},
+                   "method": ("link score x->z = |dz_x / dz| * sign(dz_x / dx), where dz_x is the change in z when only x "
+                              "takes its new value; flow->stock score = +/-|change in flow / change in the stock's net flow| (+ inflow, - outflow); "
+                              "loop score = product of its link scores; relative score = loop score / sum of |loop scores|")})
+        out.warnings.append("Scores are zero where a denominator change is exactly zero (e.g. at equilibrium); the "
+                            "dominant loop is undefined there.")
+        if len(loops) >= p.max_loops:
+            out.warnings.append(f"loop enumeration stopped at max_loops={p.max_loops}; relative scores cover only these loops")
+        out.visualizations.append(viz.line("Relative loop scores", tm[idx],
+                                           {lp["id"] + " " + "→".join(lp["variables"]): rel[i][idx] for i, lp in enumerate(loops[:20])},
+                                           xlabel="t", ylabel="relative loop score"))
+        out.check("relative_scores_bounded", bool(np.all(np.abs(rel) <= 1 + 1e-9)))
+        return out
+
     @algorithm("scenario_comparison", inputs=ScenarioInputs, capabilities=["scenario_analysis", "policy_comparison"],
                backend="sympy + Euler/RK4/RK45", complexity="O(scenarios * steps)")
     def scenario_comparison(self, p: ScenarioInputs, ctx) -> Out:
@@ -581,6 +707,38 @@ class SystemDynamicsEngine(Engine):
         elif p.template == "economy":
             s, dl, A, a, L = prm["s"], prm["delta"], prm["A"], prm["alpha"], prm["L"]
             out.outputs["steady_state_capital"] = L * (s * A / dl) ** (1 / (1 - a))
+        return out
+
+    @algorithm("import_vensim", inputs=VensimInputs, capabilities=["vensim_import", "model_interchange"],
+               backend="native .mdl reader + safe expression translation (no generated code)", complexity="O(model size)",
+               assumptions=["Euler integration with TIME STEP reproduces Vensim's default integration",
+                            "DELAY1/DELAY3 are material delays initialised in steady state, as in Vensim"])
+    def import_vensim(self, p: VensimInputs, ctx) -> Out:
+        """Import a Vensim .mdl model (a documented subset) into the stock-flow schema and optionally simulate it."""
+        from ucip.engines._vensim import parse_mdl
+
+        parsed = parse_mdl(p.mdl)
+        try:
+            model = StockFlowModel.model_validate(parsed["model"])
+        except ValueError as exc:
+            raise InputValidationError(f"imported model invalid: {exc}") from None
+        lk = {k: (v.x, v.y) for k, v in model.lookups.items()}
+        for st in model.stocks:
+            if isinstance(st.initial, str):
+                try:
+                    parse_expression(translate_builtins(st.initial), set(model.parameters), lookups=lk)
+                except InputValidationError:
+                    raise InputValidationError(f"stock '{st.name}' initial value depends on non-constant variables "
+                                               "(unsupported)") from None
+        out = Out({"model_definition": model.model_dump(), "renamed_identifiers": parsed["renamed"],
+                   "n_stocks": len(model.stocks), "n_flows": len(model.flows), "n_auxiliaries": len(model.auxiliaries),
+                   "n_constants": len(model.parameters), "n_lookups": len(model.lookups), "n_delays": len(model.delays)})
+        out.warnings.extend(parsed["notes"])
+        if p.simulate:
+            cm = CompiledModel(model)
+            T, Y = cm.simulate(p.method, ctx)
+            out.outputs["simulation"] = self._results(cm, T, Y, out, p.method)
+        out.check("import_complete", True)
         return out
 
     @algorithm("import_xmile", inputs=XmileInputs, capabilities=["xmile_import", "model_interchange"],
