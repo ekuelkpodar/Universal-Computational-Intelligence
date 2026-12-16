@@ -7,6 +7,12 @@ the sample size, an effect size, a confidence interval and the assumption checks
 ## Scientific & mathematical foundations
 - **Descriptive statistics**: moments, quantiles, IQR, Tukey outliers, t-based CI for the mean,
   Shapiro–Wilk normality.
+- **Linear regression (OLS)**: Householder QR, `b = R⁻¹Qᵀy`, standard errors from the rows of `R⁻¹` (never
+  from `(XᵀX)⁻¹`, which squares the condition number); statsmodels supplies the diagnostics, robust (HC3) errors,
+  logistic and GLM fits.
+- **Nonlinear least squares**: `y = f(x; b)` from the safe expression parser, exact symbolic Jacobian (sympy),
+  MINPACK Levenberg–Marquardt or trust-region reflective (scipy), standard errors `s·√diag((JᵀJ)⁻¹)` via the
+  SVD of J, t-based Wald intervals.
 - **Correlation**: Pearson, Spearman, Kendall with p-values; Fisher-z CIs (Bonett–Wright SE for
   Spearman, Fieller SE for Kendall); covariance of complete cases.
 - **Hypothesis tests**: one-sample/two-sample (Student and Welch)/paired t, Mann–Whitney U,
@@ -31,7 +37,8 @@ the sample size, an effect size, a confidence interval and the assumption checks
 | `missing_data` | numpy | implemented (descriptive; MCAR test planned) |
 | `correlation` | scipy.stats | implemented |
 | `hypothesis_test` | scipy.stats | implemented |
-| `regression` | statsmodels | implemented (requires statsmodels) |
+| `regression` | Householder QR (OLS) + statsmodels (diagnostics, logistic, GLM) | implemented (requires statsmodels) |
+| `nonlinear_regression` | scipy least_squares + sympy Jacobian | implemented |
 | `kaplan_meier` | numpy | implemented |
 | `power_analysis` | statsmodels.stats.power | implemented (requires statsmodels) |
 | `bootstrap_ci` | scipy.stats.bootstrap | implemented |
@@ -82,6 +89,11 @@ OLS on `y = 1 + 2x₁ − 3x₂ + N(0, 0.5²)` (n = 500, seed 0) recovers each c
 within 0.1; logistic and Poisson GLM recover slopes; Welch p-value equals scipy; KM without censoring
 equals the empirical survival function; BH/Holm adjustments match hand-computed values; power for
 d = 0.5, 80% → 64 per group (`tests/engines/test_statistical.py`).
+
+**External:** descriptive statistics, OLS and nonlinear least squares are scored against all 47 NIST StRD
+univariate, linear and nonlinear datasets (certified values, both starting points for nonlinear problems).
+The results, including the weak cases, are in `docs/EXTERNAL_VALIDATION.md`; `tests/validation/` keeps
+them from regressing.
 
 ## Implementation status
 Implemented: all algorithms above. Planned: Cox PH (lifelines), mixed models, Little's MCAR test,

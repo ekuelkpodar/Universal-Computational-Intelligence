@@ -6,7 +6,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 |---|---|---|---|---|---|
 | 01 | [Mathematical Engine](engines/mathematical.md) (`mathematical`) | implemented | 8/8 | mathematical-foundations | Matrix decompositions (SVD, QR, LU, Cholesky, eigh) of a reference SPD matrix reconstruct A to < 1e-10 relative error; Hessian of a quadratic form equals the known matrix; pi evaluated to 100 digits. |
 | 02 | [Numerical Engine](engines/numerical.md) (`numerical`) | partial | 9/9 | mathematical-foundations | Harmonic oscillator x'' = -w^2 x against x(t) = cos(w t); 1-D heat equation against exp(-pi^2 a t) sin(pi x); finite elements reach the theoretical L2/H1 orders (2/1 for P1, 3/2 for P2) on a manufactured solution. |
-| 03 | [Statistical Engine](engines/statistical.md) (`statistical`) | implemented | 11/11 | statistics | OLS on synthetic data y = 1 + 2 x1 - 3 x2 + N(0, 0.5^2) (n=500, seed 0) recovers coefficients within their 95% CIs; Kaplan-Meier on a censoring-free sample equals the empirical survival function. |
+| 03 | [Statistical Engine](engines/statistical.md) (`statistical`) | implemented | 12/12 | statistics | OLS on synthetic data y = 1 + 2 x1 - 3 x2 + N(0, 0.5^2) (n=500, seed 0) recovers coefficients within their 95% CIs; Kaplan-Meier on a censoring-free sample equals the empirical survival function. External: all 47 NIST StRD univariate, linear and nonlinear datasets against certified values (docs/EXTERNAL_VALIDATION.md). |
 | 04 | [Probability Engine](engines/probability.md) (`probability`) | implemented | 8/8 | statistics | Beta(2,2) prior + 7/10 successes gives Beta(9,5) exactly; MCMC (emcee and Metropolis-Hastings) for a normal mean with known variance and normal prior matches the analytic posterior mean/sd within MC error. |
 | 05 | [Graph Engine](engines/graph.md) (`graph`) | implemented | 17/17 | networks | Path graph P5 betweenness/closeness/degree and a weighted 5-node graph Dijkstra/Bellman-Ford distances against hand-computed values; PageRank NetworkX vs igraph agreement. |
 | 06 | [Network Dynamics Engine](engines/network_dynamics.md) (`network_dynamics`) | implemented | 11/11 | networks | Hand-verifiable toy temporal paths (time-respecting reachability differs from static reachability); identical evolution for identical seeds; Kuramoto r_inf vs sqrt(1 - Kc/K) for Lorentzian frequencies. |
@@ -45,7 +45,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 14/15 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant; weak SINDy finds the Lotka-Volterra support in >= 18 of 20 draws of 5% noise (pointwise finite differences: <= 10); PDE-FIND recovers Burgers (Cole-Hopf), two-soliton KdV and heat from exact solutions; Hankel DMD recovers the eigenvalues of a two-mode signal from one observable to 1e-8. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 421 algorithms, 420 available in this environment.
+Total: 40 engines, 422 algorithms, 421 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -82,7 +82,7 @@ Numerical approximation and equation solving: ODE/BVP/PDE solvers, quadrature, r
 
 ## 03. Statistical Engine (`statistical`)
 
-Classical statistics: descriptive analysis/EDA, correlation, hypothesis tests with effect sizes and assumption checks, OLS/logistic/GLM regression with diagnostics, Kaplan-Meier survival with log-rank test, power analysis, bootstrap confidence intervals, multiple-testing correction, distribution fitting and missing-data analysis.
+Classical statistics: descriptive analysis/EDA, correlation, hypothesis tests with effect sizes and assumption checks, OLS/logistic/GLM regression with diagnostics, nonlinear least squares, Kaplan-Meier survival with log-rank test, power analysis, bootstrap confidence intervals, multiple-testing correction, distribution fitting and missing-data analysis.
 
 - **Status:** implemented
 - **Domains:** biology, medicine, social-science, economics, engineering, psychology, ecology

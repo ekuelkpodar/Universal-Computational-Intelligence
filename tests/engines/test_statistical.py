@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from scipy import stats
 
 
@@ -78,3 +79,18 @@ def test_descriptive_missing_and_invalid(run):
     assert bad.status.value == "failed" and "requires 'y'" in bad.errors[0]
     bad2 = run("statistical", "multiple_testing", expect_success=False, p_values=[0.5, 1.5])
     assert bad2.status.value == "failed"
+
+
+def test_nonlinear_regression_inputs_are_checked(run):
+    x = np.linspace(0, 5, 30)
+    y = 2.0 * np.exp(-0.7 * x)
+    ok = run("statistical", "nonlinear_regression", model="a*exp(-k*x)", X={"x": x.tolist()}, y=y.tolist(),
+             start={"a": 1, "k": 0.1}).outputs
+    assert ok["coefficients"]["a"]["estimate"] == pytest.approx(2.0, rel=1e-10)
+    assert ok["coefficients"]["k"]["estimate"] == pytest.approx(0.7, rel=1e-10) and ok["converged"]
+    for model, start, msg in [("__import__('os').system('x')", {"a": 1}, "Unsafe"),
+                              ("a*exp(-k*x)", {"a": 1, "k": 1, "c": 2}, "not in the model"),
+                              ("a*x", {"a": 1, "x": 2}, "both as predictor and parameter")]:
+        r = run("statistical", "nonlinear_regression", expect_success=False, model=model, X={"x": x.tolist()},
+                y=y.tolist(), start=start)
+        assert msg in r.errors[0], r.errors

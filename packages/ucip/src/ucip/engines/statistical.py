@@ -123,6 +123,33 @@ class RegressionInputs(Inputs):
     confidence_level: float = Field(0.95, gt=0.5, lt=1)
 
 
+def _ols_qr(X: np.ndarray, y: np.ndarray) -> dict[str, np.ndarray] | None:
+    """OLS by Householder QR: b = R^-1 Q'y and se_i = s * ||row_i(R^-1)||. None when X is rank deficient."""
+    from scipy.linalg import solve_triangular
+
+    Q, R = np.linalg.qr(X)
+    d = np.abs(np.diag(R))
+    if d.size == 0 or d.min() <= d.max() * max(X.shape) * np.finfo(float).eps:
+        return None
+    b = solve_triangular(R, Q.T @ y)
+    r = y - X @ b
+    s2 = float(r @ r) / (y.size - X.shape[1])
+    Ri = solve_triangular(R, np.eye(R.shape[0]))
+    return {"params": b, "bse": np.sqrt(s2 * np.sum(Ri ** 2, axis=1)), "resid": r}
+
+
+class NonlinearRegressionInputs(Inputs):
+    model: str = Field(..., max_length=2000, description="expression for y in the predictors and parameters, e.g. "
+                       "'b1*(1 - exp(-b2*x))' (parsed by the safe expression parser, never eval)")
+    X: dict[str, list[float]] = Field(..., min_length=1, max_length=20, description="predictor name -> values")
+    y: list[float] = Field(..., min_length=2, max_length=MAX_N)
+    start: dict[str, float] = Field(..., min_length=1, max_length=50, description="parameter name -> starting value")
+    method: Literal["lm", "trf"] = Field("lm", description="lm: MINPACK Levenberg-Marquardt; trf: trust-region reflective")
+    max_evaluations: int = Field(20_000, ge=10, le=1_000_000)
+    tolerance: float = Field(1e-15, gt=0, le=1e-4, description="xtol = ftol = gtol")
+    confidence_level: float = Field(0.95, gt=0.5, lt=1)
+
+
 class KMInputs(Inputs):
     times: list[float] = Field(..., max_length=MAX_N)
     events: list[int] = Field(..., description="1 = event observed, 0 = right-censored")
@@ -172,7 +199,7 @@ class StatisticalEngine(Engine):
     number = 3
     name = "Statistical Engine"
     description = ("Classical statistics: descriptive analysis/EDA, correlation, hypothesis tests with effect sizes and "
-                   "assumption checks, OLS/logistic/GLM regression with diagnostics, Kaplan-Meier survival with log-rank "
+                   "assumption checks, OLS/logistic/GLM regression with diagnostics, nonlinear least squares, Kaplan-Meier survival with log-rank "
                    "test, power analysis, bootstrap confidence intervals, multiple-testing correction, distribution "
                    "fitting and missing-data analysis.")
     subsystem = "statistics"
@@ -189,7 +216,9 @@ class StatisticalEngine(Engine):
                "multiple imputation", "repeated-measures ANOVA / post-hoc tests"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("OLS on synthetic data y = 1 + 2 x1 - 3 x2 + N(0, 0.5^2) (n=500, seed 0) recovers coefficients within "
-                 "their 95% CIs; Kaplan-Meier on a censoring-free sample equals the empirical survival function.")
+                 "their 95% CIs; Kaplan-Meier on a censoring-free sample equals the empirical survival function. External: "
+                 "all 47 NIST StRD univariate, linear and nonlinear datasets against certified values "
+                 "(docs/EXTERNAL_VALIDATION.md).")
 
     # -------------------------------------------------------------- descriptive
     @algorithm("descriptive", inputs=DescriptiveInputs, capabilities=["descriptive_statistics", "exploratory_data_analysis"],
@@ -465,7 +494,7 @@ class StatisticalEngine(Engine):
         alpha = 1 - p.confidence_level
         kw = {"cov_type": "HC3"} if p.robust_se == "HC3" else {}
         if p.model == "ols":
-            fit = sm.OLS(y, X).fit(**kw)
+            fit = sm.OLS(y, X).fit(method="qr", **kw)
         elif p.model == "logistic":
             if not np.all(np.isin(y, [0, 1])):
                 raise InputValidationError("logistic regression needs y in {0, 1}")
@@ -477,6 +506,17 @@ class StatisticalEngine(Engine):
         ci = np.asarray(fit.conf_int(alpha))
         coefs = {n: {"estimate": float(fit.params[i]), "std_error": float(fit.bse[i]), "statistic": float(fit.tvalues[i]),
                      "p_value": float(fit.pvalues[i]), "ci": [float(ci[i, 0]), float(ci[i, 1])]} for i, n in enumerate(names)}
+        qr = _ols_qr(X, y) if p.model == "ols" else None
+        if qr is not None and p.robust_se == "none":
+            # Householder QR with standard errors from R^-1, never from (X'X)^-1: this keeps ill-conditioned designs
+            # (e.g. high-degree polynomials) accurate; see docs/EXTERNAL_VALIDATION.md (NIST StRD).
+            dof = y.size - X.shape[1]
+            tq = float(stats.t.ppf(1 - alpha / 2, dof))
+            for i, n in enumerate(names):
+                b, se = float(qr["params"][i]), float(qr["bse"][i])
+                tv = b / se if se > 0 else float("inf")
+                coefs[n] = {"estimate": b, "std_error": se, "statistic": tv,
+                            "p_value": float(2 * stats.t.sf(abs(tv), dof)), "ci": [b - tq * se, b + tq * se]}
         res: dict = {"model": p.model, "n": int(y.size), "n_parameters": X.shape[1], "coefficients": coefs,
                      "aic": float(fit.aic), "bic": float(fit.bic), "log_likelihood": float(fit.llf),
                      "covariance_type": p.robust_se}
@@ -493,7 +533,12 @@ class StatisticalEngine(Engine):
             res.update(r_squared=float(fit.rsquared), adj_r_squared=float(fit.rsquared_adj),
                        f_statistic=float(fit.fvalue) if fit.fvalue is not None else None,
                        f_p_value=float(fit.f_pvalue) if fit.f_pvalue is not None else None,
-                       residual_std=float(np.sqrt(fit.scale)))
+                       residual_std=float(np.sqrt(fit.scale)), solver="Householder QR")
+            if qr is not None:
+                rss = float(qr["resid"] @ qr["resid"])
+                tss = float(np.sum((y - y.mean()) ** 2)) if p.add_intercept else float(y @ y)
+                res.update(residual_std=float(np.sqrt(rss / (y.size - X.shape[1]))),
+                           r_squared=1 - rss / tss if tss > 0 else None)
             jb, jbp, skew, kurt = jarque_bera(resid)
             diag.update(jarque_bera={"statistic": float(jb), "p_value": float(jbp), "skew": float(skew), "kurtosis": float(kurt)})
             if p.add_intercept and X.shape[1] > 1:
@@ -520,6 +565,96 @@ class StatisticalEngine(Engine):
         out.visualizations.append(viz.scatter("Residuals vs fitted", fitted[:5000].tolist(), resid[:5000].tolist(),
                                               xlabel="fitted", ylabel="residual"))
         out.warnings.append("Regression coefficients quantify conditional association; causal interpretation requires a causal design.")
+        return out
+
+    # ---------------------------------------------------------------- nonlinear least squares
+    @algorithm("nonlinear_regression", inputs=NonlinearRegressionInputs, capabilities=["nonlinear_regression",
+               "nonlinear_least_squares", "curve_fitting", "parameter_estimation"],
+               backend="scipy.optimize.least_squares with exact symbolic Jacobian (sympy)",
+               complexity="O(iterations * n * p^2)",
+               assumptions=["Additive, independent errors with constant variance",
+                            "Standard errors use the linearisation at the optimum: s^2 (J^T J)^-1"],
+               references=["NIST StRD nonlinear regression datasets (certified values) are used to validate this "
+                           "algorithm; see docs/EXTERNAL_VALIDATION.md"])
+    def nonlinear_regression(self, p: NonlinearRegressionInputs, ctx) -> Out:
+        """Least-squares fit of a user model y = f(x; b) with estimates, standard errors, CIs and residual statistics."""
+        import sympy as sp
+        from scipy.optimize import least_squares
+
+        from ucip.core.expressions import compile_numeric, parse_expression
+
+        preds, params = list(p.X), list(p.start)
+        clash = set(preds) & set(params)
+        if clash:
+            raise InputValidationError(f"names used both as predictor and parameter: {sorted(clash)}")
+        expr = parse_expression(p.model, allowed_symbols=[*preds, *params])
+        missing = [b for b in params if sp.Symbol(b, real=True) not in expr.free_symbols]
+        if missing:
+            raise InputValidationError(f"parameters not in the model: {missing}")
+        y = as_array(p.y, "y", 1)
+        cols = [as_array(p.X[k], f"X.{k}", 1) for k in preds]
+        if any(c.size != y.size for c in cols):
+            raise InputValidationError("X columns and y must have equal length")
+        n, k = y.size, len(params)
+        if n <= k:
+            raise InputValidationError("need more observations than parameters")
+        f = compile_numeric(expr, [*params, *preds])
+        grads = [compile_numeric(sp.diff(expr, sp.Symbol(b, real=True)), [*params, *preds]) for b in params]
+
+        def resid(b):
+            return np.broadcast_to(f(*b, *cols), y.shape) - y
+
+        def jac(b):
+            return np.column_stack([np.broadcast_to(g(*b, *cols), y.shape) for g in grads])
+
+        b0 = np.array([p.start[b] for b in params], float)
+        with np.errstate(all="ignore"):
+            sol = least_squares(resid, b0, jac=jac, method=p.method, x_scale="jac", xtol=p.tolerance,
+                                ftol=p.tolerance, gtol=p.tolerance, max_nfev=p.max_evaluations)
+        r = resid(sol.x)
+        if not np.all(np.isfinite(r)):
+            raise InputValidationError("the model is not finite at the solution; try other starting values")
+        rss = float(r @ r)
+        dof = n - k
+        s2 = rss / dof
+        J = jac(sol.x)
+        U, sv, Vt = np.linalg.svd(J, full_matrices=False)
+        rank = int(np.sum(sv > sv[0] * max(n, k) * np.finfo(float).eps)) if sv.size and sv[0] > 0 else 0
+        cov = (Vt[:rank].T / sv[:rank] ** 2) @ Vt[:rank] * s2 if rank else np.full((k, k), np.nan)
+        se = np.sqrt(np.clip(np.diag(cov), 0, None))
+        tq = float(stats.t.ppf(0.5 + p.confidence_level / 2, dof))
+        coefs = {b: {"estimate": float(sol.x[i]), "std_error": float(se[i]),
+                     "ci": [float(sol.x[i] - tq * se[i]), float(sol.x[i] + tq * se[i])]} for i, b in enumerate(params)}
+        with np.errstate(all="ignore"):
+            corr = cov / np.outer(se, se)
+        ss_tot = float(np.sum((y - y.mean()) ** 2))
+        res = {"model": p.model, "n": n, "n_parameters": k, "degrees_of_freedom": dof, "coefficients": coefs,
+               "residual_sum_of_squares": rss, "residual_std": float(np.sqrt(s2)),
+               "r_squared": 1 - rss / ss_tot if ss_tot > 0 else None, "parameter_correlation": corr,
+               "jacobian_rank": rank, "jacobian_condition_number": float(sv[0] / sv[-1]) if sv[-1] > 0 else float("inf"),
+               "converged": bool(sol.status > 0), "termination": sol.message, "evaluations": int(sol.nfev),
+               "method": p.method}
+        out = Out(res)
+        out.check("converged", sol.status > 0, sol.message)
+        out.check("full_rank_jacobian", rank == k, {"rank": rank, "parameters": k}, severity="warning")
+        if sol.status <= 0:
+            out.warnings.append("The optimiser stopped without meeting its convergence tolerance.")
+        if rank < k:
+            out.warnings.append("The Jacobian is rank deficient at the solution: some parameters are not identifiable "
+                                "and their standard errors are not meaningful.")
+        out.warnings.append("A local optimum: a different starting point can give a different (better or worse) fit.")
+        for b, c in coefs.items():
+            out.uncertainty.append(UncertaintyEstimate(quantity=f"param[{b}]", estimate=c["estimate"], lower=c["ci"][0],
+                                                       upper=c["ci"][1], std=c["std_error"], level=p.confidence_level,
+                                                       kind="confidence_interval", source="parameter",
+                                                       method="linearised least squares",
+                                                       interpretation="Wald interval from the Jacobian at the optimum; "
+                                                                      "approximate for strongly nonlinear models."))
+        if len(preds) == 1:
+            order = np.argsort(cols[0])
+            xs = cols[0][order][:5000]
+            out.visualizations.append(viz.scatter("Data and fitted model", xs.tolist(), y[order][:5000].tolist(),
+                                                  name="data", xlabel=preds[0], ylabel="y"))
         return out
 
     # ---------------------------------------------------------------- survival

@@ -18,6 +18,15 @@ enforced and tested.
 | Robustness | Support stability of sparse models under 1% noise | `discovery/pipeline.py` |
 | Hypothesis governance | Evidence-typed transitions; `provisionally_supported` needs supporting evidence; `independently_replicated` needs ≥2 independent sources; there is no "proven" state | `runtime/registries.py` |
 
+## External validation
+
+`validation/run_external_validation.py` scores engines against published reference data with certified
+values and writes `docs/EXTERNAL_VALIDATION.md`. So far this covers the statistical engine against the 47 NIST
+Statistical Reference Datasets (univariate summaries, linear and nonlinear least squares). The NIST files are
+stored unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. Agreement is the
+log relative error (correct significant digits) against the certified values. `tests/validation/` holds
+floors about one digit below the measured scores. Weak cases are listed in the report, not removed.
+
 ## Benchmark principles
 
 1. Benchmarks use analytic solutions, closed forms, or problems with known optima (e.g. the harmonic
@@ -57,4 +66,6 @@ states that independent replication is required.
 pytest tests/engines -q                      # reference-solution tests per engine
 python benchmarks/run_benchmarks.py --output benchmark-report.md
 pytest tests/integration -q                  # cross-engine workflows, domains, discovery, research
+pytest tests/validation -q                   # NIST StRD certified-value comparisons
+python validation/run_external_validation.py # regenerates docs/EXTERNAL_VALIDATION.md
 ```

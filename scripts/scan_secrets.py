@@ -12,7 +12,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDE = r"(^|/)(node_modules|dist|\.venv|notebooks|\.git)/|package-lock\.json$|\.ipynb$"
+# Reference-data manifests hold SHA-256 hashes (high-entropy hex by design); tests/validation pins their structure
+# and checks every hash against its file, so nothing else can live there.
+EXCLUDE = (r"(^|/)(node_modules|dist|\.venv|notebooks|\.git)/|package-lock\.json$|\.ipynb$"
+           r"|^validation/reference_data/[^/]+/MANIFEST\.json$")
 
 
 def main() -> int:
