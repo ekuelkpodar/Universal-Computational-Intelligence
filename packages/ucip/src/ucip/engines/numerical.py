@@ -62,6 +62,21 @@ class LinearSolveInputs(Inputs):
     maxiter: int = 10_000
 
 
+class FEMInputs(Inputs):
+    """Steady diffusion-reaction  -div(k grad u) + c u = f  on a rectangle with Dirichlet data u = g on the boundary."""
+
+    domain: list[float] = Field([0.0, 1.0, 0.0, 1.0], min_length=4, max_length=4, description="[x0, x1, y0, y1]")
+    k: str = Field("1", description="diffusion coefficient k(x, y) > 0")
+    c: str = Field("0", description="reaction coefficient c(x, y) >= 0")
+    f: str = Field("0", description="source f(x, y)")
+    g: str = Field("0", description="Dirichlet boundary value g(x, y)")
+    exact: str | None = Field(None, description="optional exact solution u(x, y) for L2 / H1-seminorm errors")
+    element: Literal["P1", "P2"] = "P1"
+    n: int = Field(16, ge=2, le=256, description="cells per side (each square split into two triangles)")
+    convergence_levels: int = Field(0, ge=0, le=4, description="extra runs with n doubled each time (needs exact)")
+    max_output_points: int = Field(4000, ge=100, le=50_000)
+
+
 class HeatInputs(Inputs):
     length: float = Field(1.0, gt=0)
     diffusivity: float = Field(0.1, gt=0)
@@ -121,13 +136,16 @@ class NumericalEngine(Engine):
     subsystem = "mathematical-foundations"
     domains = ["physics", "biology", "engineering", "chemistry", "economics", "climate"]
     primary_packages = ["numpy", "scipy"]
-    optional_packages = ["numba", "petsc4py", "dolfinx", "pyamg", "diffrax", "FiPy"]
+    optional_packages = ["scikit-fem", "numba", "petsc4py", "dolfinx", "pyamg", "diffrax", "FiPy"]
     data_modalities = ["equations", "arrays", "matrices"]
     status = ImplementationStatus.PARTIAL
-    limitations = ["Finite element and finite volume methods require the optional dolfinx/FiPy adapters (not bundled).",
+    limitations = ["Finite elements: 2-D rectangles, P1/P2 triangles, steady diffusion-reaction with Dirichlet data "
+                   "(scikit-fem); no Neumann/Robin data, general meshes, time dependence or 3-D yet. Finite volumes need "
+                   "the optional FiPy adapter (not bundled).",
                    "DAE solving is not implemented; stiff ODEs are supported via Radau/BDF/LSODA."]
-    planned = ["finite_element (dolfinx adapter)", "finite_volume (FiPy adapter)", "DAE solver", "PETSc distributed solvers"]
-    benchmark = "Harmonic oscillator x'' = -w^2 x against x(t) = cos(w t); 1-D heat equation against exp(-pi^2 a t) sin(pi x)."
+    planned = ["finite elements on general meshes, Neumann/Robin data and time-dependent problems", "finite_volume (FiPy adapter)", "DAE solver", "PETSc distributed solvers"]
+    benchmark = ("Harmonic oscillator x'' = -w^2 x against x(t) = cos(w t); 1-D heat equation against exp(-pi^2 a t) sin(pi x); "
+                 "finite elements reach the theoretical L2/H1 orders (2/1 for P1, 3/2 for P2) on a manufactured solution.")
 
     @algorithm("ode_solve", inputs=ODEInputs, capabilities=["ordinary_differential_equations", "initial_value_problems",
                "adaptive_step_size"], backend="scipy.integrate.solve_ivp", complexity="O(n_steps * n_state)",
@@ -270,6 +288,111 @@ class NumericalEngine(Engine):
             out.outputs["max_abs_error_vs_analytic"] = err
             out.check("matches_analytic", err < 1e-2, err, severity="warning")
         out.visualizations.append(viz.heatmap("u(x, t) snapshots", np.array(frames).tolist(), x=np.round(x, 4), colorscale="Viridis"))
+        return out
+
+    @algorithm("finite_element", inputs=FEMInputs,
+               capabilities=["finite_element_methods", "partial_differential_equations", "elliptic_pde", "poisson_equation"],
+               backend="scikit-fem (Lagrange P1/P2 triangles, sparse direct solve)", requires=["skfem"],
+               complexity="O(dofs^1.5) sparse direct solve in 2-D",
+               references=["Gustafsson & McBain 2020, JOSS 5(52):2369 (scikit-fem)", "Brenner & Scott, The Mathematical "
+                           "Theory of Finite Element Methods"],
+               assumptions=["k > 0 and c >= 0 on the domain (coercive problem)", "Dirichlet data on the whole boundary"])
+    def finite_element(self, p: FEMInputs, ctx) -> Out:
+        """Solve a 2-D steady diffusion-reaction problem with conforming Lagrange elements; optional error norms and
+        observed convergence order against an exact solution."""
+        import skfem as fem
+        from skfem.helpers import dot, grad
+
+        x0, x1, y0, y1 = p.domain
+        if not (x1 > x0 and y1 > y0):
+            raise InputValidationError("domain must be [x0, x1, y0, y1] with x1 > x0 and y1 > y0")
+        fns = {}
+        for name in ("k", "c", "f", "g") + (("exact",) if p.exact else ()):
+            fns[name] = compile_numeric(parse_expression(getattr(p, name), allowed_symbols={"x", "y"}), ["x", "y"])
+        if p.exact:
+            import sympy as sp
+
+            ue = parse_expression(p.exact, allowed_symbols={"x", "y"})
+            fns["exact_x"] = compile_numeric(sp.diff(ue, sp.Symbol("x", real=True)), ["x", "y"])
+            fns["exact_y"] = compile_numeric(sp.diff(ue, sp.Symbol("y", real=True)), ["x", "y"])
+        if p.convergence_levels and not p.exact:
+            raise InputValidationError("convergence_levels needs an exact solution")
+
+        def ev(name, x, y):
+            return np.broadcast_to(np.asarray(fns[name](x, y), dtype=float), np.shape(x))
+
+        @fem.BilinearForm
+        def a(u, v, w):
+            x, y = w.x
+            return ev("k", x, y) * dot(grad(u), grad(v)) + ev("c", x, y) * u * v
+
+        @fem.LinearForm
+        def rhs(v, w):
+            x, y = w.x
+            return ev("f", x, y) * v
+
+        @fem.Functional
+        def l2(w):
+            x, y = w.x
+            return (w["uh"] - ev("exact", x, y)) ** 2
+
+        @fem.Functional
+        def h1semi(w):
+            x, y = w.x
+            gx, gy = w["uh"].grad
+            return (gx - ev("exact_x", x, y)) ** 2 + (gy - ev("exact_y", x, y)) ** 2
+
+        def solve(n):
+            ctx.check_cancelled()
+            m = fem.MeshTri.init_tensor(np.linspace(x0, x1, n + 1), np.linspace(y0, y1, n + 1))
+            basis = fem.Basis(m, fem.ElementTriP1() if p.element == "P1" else fem.ElementTriP2())
+            if basis.N > 400_000:
+                raise InputValidationError(f"too many degrees of freedom ({basis.N})")
+            A, b = a.assemble(basis), rhs.assemble(basis)
+            kmin = float(np.min(ev("k", *m.p)))
+            cmin = float(np.min(ev("c", *m.p)))
+            uD = basis.project(lambda x: ev("g", x[0], x[1]))
+            D = basis.get_dofs()
+            u = fem.solve(*fem.condense(A, b, x=uD, D=D))
+            res: dict = {"n": n, "h": max(x1 - x0, y1 - y0) / n, "dofs": int(basis.N), "elements": int(m.t.shape[1])}
+            if p.exact:
+                uh = basis.interpolate(u)
+                res["l2_error"] = float(np.sqrt(l2.assemble(basis, uh=uh)))
+                res["h1_seminorm_error"] = float(np.sqrt(h1semi.assemble(basis, uh=uh)))
+            return m, basis, u, res, kmin, cmin
+
+        m, basis, u, first, kmin, cmin = solve(p.n)
+        if kmin <= 0 or cmin < 0:
+            raise InputValidationError(f"coefficients must satisfy k > 0 and c >= 0 (min k {kmin:.3g}, min c {cmin:.3g} at nodes)")
+        runs = [first]
+        n = p.n
+        for _ in range(p.convergence_levels):
+            n *= 2
+            runs.append(solve(n)[3])
+        out = Out({"element": p.element, "mesh": {"nodes": int(m.p.shape[1]), "elements": int(m.t.shape[1])},
+                   "dofs": first["dofs"], "runs": runs})
+        nodal = u[: m.p.shape[1]] if p.element == "P2" else u  # P2: vertex dofs come first in scikit-fem
+        idx = np.unique(np.linspace(0, m.p.shape[1] - 1, min(m.p.shape[1], p.max_output_points)).round().astype(int))
+        out.outputs["solution"] = {"x": m.p[0, idx], "y": m.p[1, idx], "u": nodal[idx], "n_nodes": int(m.p.shape[1]),
+                                   "downsampled": bool(len(idx) < m.p.shape[1])}
+        out.outputs["u_min"], out.outputs["u_max"] = float(nodal.min()), float(nodal.max())
+        if len(runs) > 1:
+            for key in ("l2_error", "h1_seminorm_error"):
+                e = np.array([r[key] for r in runs])
+                h = np.array([r["h"] for r in runs])
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    orders = np.log(e[:-1] / e[1:]) / np.log(h[:-1] / h[1:])
+                out.outputs[f"observed_order_{key}"] = orders
+            expected = {"P1": (2, 1), "P2": (3, 2)}[p.element]
+            out.outputs["expected_order"] = {"l2": expected[0], "h1_seminorm": expected[1]}
+            last = float(out.outputs["observed_order_l2_error"][-1])
+            out.check("l2_order_near_theory", abs(last - expected[0]) < 0.3, {"observed": last, "expected": expected[0]},
+                      severity="warning")
+        order = np.lexsort((m.p[0], m.p[1]))  # tensor mesh: vertices form an (n+1) x (n+1) grid
+        grid = nodal[order].reshape(p.n + 1, p.n + 1)
+        step = max(1, (p.n + 1) // 128)
+        out.visualizations.append(viz.heatmap("FEM solution u(x, y)", grid[::step, ::step],
+                                              x=np.linspace(x0, x1, p.n + 1)[::step], y=np.linspace(y0, y1, p.n + 1)[::step]))
         return out
 
     @algorithm("bvp_solve", inputs=BVPInputs, capabilities=["boundary_value_problems"], backend="scipy.integrate.solve_bvp")

@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 
 def test_harmonic_oscillator_matches_analytic(run):
@@ -43,3 +44,28 @@ def test_linear_solvers_and_bvp(run):
 def test_unsafe_expression_rejected(run):
     r = run("numerical", "quad", expect_success=False, expression="__import__('os').system('true')", lower=0, upper=1)
     assert r.status.value == "failed" and "not allowed" in r.errors[0]
+
+
+@pytest.mark.parametrize("element, l2_order, h1_order", [("P1", 2, 1), ("P2", 3, 2)])
+def test_finite_element_manufactured_solution_orders(run, element, l2_order, h1_order):
+    import sympy as sp
+
+    x, y = sp.symbols("x y", real=True)
+    k, c = 1 + x**2, sp.Integer(1)
+    u = sp.sin(sp.pi * x) * sp.sin(sp.pi * y) * sp.exp(x)  # zero on the unit-square boundary
+    f = sp.simplify(-sp.diff(k * sp.diff(u, x), x) - sp.diff(k * sp.diff(u, y), y) + c * u)
+    o = run("numerical", "finite_element", k=str(k), c=str(c), f=str(f), exact=str(u), element=element, n=8,
+            convergence_levels=3).outputs
+    assert abs(o["observed_order_l2_error"][-1] - l2_order) < 0.1
+    assert abs(o["observed_order_h1_seminorm_error"][-1] - h1_order) < 0.1
+    errs = [r["l2_error"] for r in o["runs"]]
+    assert all(a > b for a, b in zip(errs, errs[1:], strict=False))
+
+
+def test_finite_element_maximum_principle_and_validation(run):
+    # f = 0, c >= 0: the solution lies between the extremes of the boundary data (here 2 and 4 on the unit square)
+    o = run("numerical", "finite_element", k="1+x", c="1", g="x^2-y^2+3", element="P2", n=16).outputs
+    assert 2 - 1e-9 <= o["u_min"] and o["u_max"] <= 4 + 1e-9
+    bad = run("numerical", "finite_element", expect_success=False, k="x-0.5")
+    assert "k > 0" in bad.errors[0]
+    assert run("numerical", "finite_element", expect_success=False, f="__import__('os')").status.value == "failed"

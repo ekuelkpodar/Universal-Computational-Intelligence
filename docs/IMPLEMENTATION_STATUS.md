@@ -26,7 +26,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 412 (411 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Algorithms registered | 413 (412 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 323 reference tests, 0 failures, 200 s total | `docs/BENCHMARK_REPORT.md` |
 | Full test suite | 394 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
@@ -40,7 +40,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | # | Engine | Status | Algorithms | Main documented gaps |
 |---|---|---|---|---|
 | 01 | mathematical | implemented | 8 | |
-| 02 | numerical | partial | 8 | No FEM/FVM (dolfinx/FiPy adapters planned). No DAE solver. PDEs are 1-D finite differences. |
+| 02 | numerical | partial | 9 | FEM limited to 2-D steady problems on rectangles (scikit-fem). No FVM or DAE solver. Other PDEs are 1-D finite differences. |
 | 03 | statistical | implemented | 11 | |
 | 04 | probability | implemented | 8 | |
 | 05 | graph | implemented | 17 | Exact algorithms are bounded by node limits. node2vec uses PPMI+SVD, not skip-gram. No 4-node motifs. |
@@ -152,7 +152,7 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    parser conditionals/MIN/MAX/lookups (8), output size policy with `.npy` artifacts (9), and `GraphInput`
    edges that mix `[u, v]` and `[u, v, w]` (the web graph editor already sent these and was rejected) plus
    `node_attributes`/`edge_attributes`.
-5. **Partial engines, by value.** System dynamics (pysd import, loop dominance), numerical (FEM
+5. **Partial engines, by value.** System dynamics (pysd import, loop dominance), numerical (FEM beyond rectangles
    adapter), knowledge graph (Neo4j adapter), formal verification (cvc5/stormpy), digital twin (read-only
    OPC UA/MQTT adapters behind the `external_connection` approval, never write paths), control (H∞),
    topological (gudhi).
