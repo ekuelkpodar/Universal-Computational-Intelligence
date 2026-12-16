@@ -15,6 +15,14 @@ point clouds, distance matrices, graphs and images, and build Mapper graphs as t
   from exact GF(2) boundary ranks.
 - **Cubical H0**: sublevel-set filtration of a 2-D image, union–find with the elder rule (the younger
   component dies at the merge value).
+- **Cubical H1** by Alexander duality: a hole of `{f ≤ t}` is a bounded component of `{f > t}` under the
+  dual connectivity (4 ↔ 8). The H1 pairs are the H0 pairs of `−f`, padded with a `−∞` border so the outside
+  stays the oldest component, with birth and death swapped and negated: `[b, d) ↦ [−d, −b)`.
+- **Persistence landscapes** (Bubenik 2015): `λ_k(t)` is the k-th largest value of the tents
+  `max(0, min(t − b, d − t))`, with L1, L2 and sup norms of each layer.
+- **Persistence images** (Adams et al. 2017): each finite bar becomes a Gaussian at (birth, persistence)
+  weighted linearly in persistence; pixel values are exact integrals (error functions), so the image mass
+  equals the total weight when the grid covers the kernels.
 - **Mapper**: lens `f: X → ℝ` (PCA, coordinate, kNN density, centred L2 norm, eccentricity), uniform
   overlapping interval cover, DBSCAN clustering in each preimage, nerve graph (nodes = clusters, edges =
   shared points).
@@ -29,13 +37,16 @@ point clouds, distance matrices, graphs and images, and build Mapper graphs as t
 | `persistence_entropy` | numpy | implemented |
 | `diagram_distance` | persim | implemented (requires persim) |
 | `vietoris_rips_complex` | scipy + GF(2) ranks | implemented |
-| `cubical_persistence` | numpy union–find (H0) | implemented — H1 planned |
+| `cubical_persistence` | numpy union–find (H0; H1 by Alexander duality) | implemented |
+| `persistence_landscape` | numpy | implemented |
+| `persistence_image` | numpy + scipy.special.erf | implemented |
 | `mapper` | numpy + sklearn DBSCAN + networkx | implemented (requires sklearn) |
 | `graph_persistence` | scipy.csgraph + ripser | implemented (requires ripser) |
 
 ## Package integrations
 ripser, persim (optional extra `topological`), scikit-learn (Mapper clustering), networkx, scipy.
-gudhi, giotto-tda and kmapper are optional/planned.
+giotto-tda and kmapper are optional/planned. gudhi (alpha and witness complexes) is not added: its wheels
+bundle CGAL modules under the GPL, so adopting it is a licensing decision for the deploying organisation.
 
 ## Inputs
 `points` (rows) or a symmetric zero-diagonal `distance_matrix`; `maxdim ≤ 2` (≤ 3000 points, ≤ 400 for
@@ -58,9 +69,9 @@ O(n² + triangles) plus GF(2) elimination; cubical H0 O(N log N) for N pixels; M
 clustering cost); bottleneck/Wasserstein O(n³).
 
 ## Known limitations
-Cubical persistence is H0 only; the VR complex is the 2-skeleton (b₂ reported is an upper bound);
-Mapper supports a 1-D lens with uniform cover only; no alpha/witness complexes, landscapes or
-multiparameter persistence.
+Cubical persistence covers 2-D images only (no volumes); the VR complex is the 2-skeleton (b₂ reported is an upper bound);
+Mapper supports a 1-D lens with uniform cover only; no alpha/witness complexes or multiparameter
+persistence.
 
 ## Example use cases
 - Detect a cyclic process (e.g. cell cycle, limit cycle) as a dominant H1 feature.
@@ -77,10 +88,13 @@ multiparameter persistence.
 Noisy circle (n = 200, radius 1, noise sd 0.05, seed 0): exactly one dominant H1 bar (lifetime > 1 and
 > 5× the second), Betti (1, 1) at r = 0.5 and one infinite H0 bar; the VR complex of a unit square at
 r = 1.1 has χ = 0, β = (1, 1); cubical H0 of an image with two basins yields the single finite pair
-(2, 5); an 8-cycle graph has β = (1, 1) at scale 1; persim bottleneck matches the hand-computed 0.15
+(2, 5); cubical Betti numbers satisfy `β₀ − β₁ = χ` at every threshold of random integer images for both
+connectivities, with χ from Gray's 2×2 bit-quad counts (independent of the homology code); a ring around
+a plateau gives the H1 bar (1, 4); a single-bar landscape is the tent with L1 = 1 and L2 = √(2/3); a
+persistence image's mass equals its total weight; an 8-cycle graph has β = (1, 1) at scale 1; persim bottleneck matches the hand-computed 0.15
 (`tests/engines/test_topological.py`).
 
 ## Implementation status
-Status PARTIAL: everything above is implemented and tested, but cubical H1 is planned. Also planned:
-alpha/witness complexes (gudhi), persistence landscapes/images, multi-dimensional Mapper lenses,
+Status PARTIAL: everything above is implemented and tested. Planned: alpha/witness complexes (pending the
+gudhi licensing decision), 3-D cubical persistence, multi-dimensional Mapper lenses,
 giotto-tda adapter, zigzag/multiparameter persistence.

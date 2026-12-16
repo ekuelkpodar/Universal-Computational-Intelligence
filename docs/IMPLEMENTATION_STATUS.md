@@ -26,9 +26,9 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 416 (415 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Algorithms registered | 418 (417 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 348 reference tests, 0 failures, 184 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 432 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Full test suite | 445 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -69,7 +69,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 28 | signal_processing | implemented | 11 | |
 | 29 | control_systems | partial | 14 | H∞ synthesis only for the DGKF-normalised problem; no μ-synthesis, adaptive control or nonlinear MPC. Simulation only; never connected to plant hardware. |
 | 30 | game_theory | partial | 11 | Small games for support/vertex enumeration. Perfect-information extensive form only. No nucleolus. |
-| 31 | topological | partial | 8 | Cubical persistence is H0 only. No alpha/witness complexes (gudhi planned) or persistence landscapes. |
+| 31 | topological | partial | 10 | Cubical H0/H1 for 2-D images only. No alpha/witness complexes (gudhi bundles GPL-licensed CGAL code: a licensing decision for the organisation). |
 | 32 | multiscale | partial | 11 | No OpenMM/ASE/MDAnalysis adapters. |
 | 33 | stochastic_processes | implemented | 12 | Scalar SDEs. Direct-method Gillespie only. Discrete-emission HMMs. |
 | 34 | anomaly_detection | implemented | 10 | No deep autoencoders or river online detectors. Matrix-profile discords are quadratic. |
@@ -152,13 +152,22 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    parser conditionals/MIN/MAX/lookups (8), output size policy with `.npy` artifacts (9), and `GraphInput`
    edges that mix `[u, v]` and `[u, v, w]` (the web graph editor already sent these and was rejected) plus
    `node_attributes`/`edge_attributes`.
-5. **Partial engines, by value.** In progress. Done 2026-12-16: system dynamics loop dominance (loops-that-matter
-   scores) and a Vensim `.mdl` importer (pysd was dropped: it executes generated Python), control H∞ synthesis
-   (DGKF), numerical P1/P2 finite elements (scikit-fem), formal verification cvc5 cross-check and MDP max/min
-   reachability, digital twin read-only OPC UA/MQTT connectors (admin allow-list `UCIP_INDUSTRIAL_ENDPOINTS` plus a
-   per-run `external_connection` approval enforced by the engine framework and job manager). Remaining: knowledge
-   graph (Neo4j adapter), topological (alpha/witness complexes: gudhi wheels
-   bundle GPL-licensed CGAL code, so adding it is a licensing decision for the organization, not taken here).
+5. **Partial engines, by value.** Done 2026-12-16, except two items below:
+   - System dynamics: loop dominance (loops-that-matter scores) and a Vensim `.mdl` importer. pysd was dropped
+     because it executes generated Python.
+   - Control: H∞ synthesis (DGKF).
+   - Numerical: P1/P2 finite elements (scikit-fem).
+   - Formal verification: cvc5 cross-check and MDP max/min reachability.
+   - Digital twin: read-only OPC UA/MQTT connectors. They need the admin allow-list `UCIP_INDUSTRIAL_ENDPOINTS`
+     plus a per-run `external_connection` approval, enforced by the engine framework and the job manager.
+   - Topological: cubical H1 (Alexander duality), persistence landscapes and persistence images.
+
+   Open:
+   - **Knowledge graph Neo4j adapter.** Not attempted. No Neo4j server is available here to test against, and
+     an untested adapter would be a placeholder. When one is available, it goes behind the same
+     `external_connection` gate and runs in read-access sessions.
+   - **Topological alpha/witness complexes.** gudhi's wheels bundle GPL-licensed CGAL code, so adding it is a
+     licensing decision for the organization. It is not taken here.
 6. **External validation.** For each engine, add at least one comparison against a published reference
    dataset with citation (14), recorded in `docs/SCIENTIFIC_VALIDATION.md`. Never use fabricated values.
 7. **Discovery scope.** Weak-form SINDy for noisy data, delay embeddings, PDE-FIND (15).

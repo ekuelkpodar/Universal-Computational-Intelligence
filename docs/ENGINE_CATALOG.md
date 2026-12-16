@@ -34,7 +34,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 28 | [Signal Processing Engine](engines/signal_processing.md) (`signal_processing`) | implemented | 11/11 | signals-and-dynamics | Sum of 50 Hz and 120 Hz sinusoids (fs = 1 kHz, 2 s, Gaussian noise sd 0.5): FFT and Welch PSD recover both frequencies within one frequency bin; a 4th-order Butterworth low-pass at 80 Hz removes the 120 Hz component (> 20 dB attenuation); cross-correlation recovers a known 25-sample delay. |
 | 29 | [Control Systems Engine](engines/control_systems.md) (`control_systems`) | partial | 14/14 | dynamical-systems | PID on G(s) = 1/(s^2+2s+1): closed-loop poles in the LHP and steady-state error ≈ 0 with integral action; LQR on the double integrator matches the analytic gain K = [1, √3] and scipy's CARE solution; Routh-Hurwitz sign changes equal the number of RHP roots; ARX recovers known coefficients; H-infinity synthesis reaches the analytic optimum gamma = a + sqrt(a^2 + 2) of a scalar plant. |
 | 30 | [Game Theory Engine](engines/game_theory.md) (`game_theory`) | partial | 11/11 | decision-and-optimization | Matching pennies (1/2, 1/2) with value 0; prisoner's dilemma unique NE (D, D); battle of the sexes three equilibria; rock-paper-scissors uniform; Rubinstein split (1-d2)/(1-d1 d2). |
-| 31 | [Topological Data Analysis Engine](engines/topological.md) (`topological`) | partial | 8/8 | complexity-and-information | Noisy circle (n=200, radius 1, noise 0.05): exactly one dominant H1 feature with lifetime > 1 and > 5x the second; VR complex of a square at r=1.1 has Euler characteristic 0 and Betti (1, 1); cubical H0 of an image with two basins gives one finite pair with the correct birth/death. |
+| 31 | [Topological Data Analysis Engine](engines/topological.md) (`topological`) | partial | 10/10 | complexity-and-information | Noisy circle (n=200, radius 1, noise 0.05): exactly one dominant H1 feature with lifetime > 1 and > 5x the second; VR complex of a square at r=1.1 has Euler characteristic 0 and Betti (1, 1); cubical H0 of an image with two basins gives one finite pair with the correct birth/death; cubical H0/H1 Betti numbers satisfy beta0 - beta1 = chi against Gray's bit-quad Euler characteristic at every threshold of random images (both connectivities); landscape of one bar is the tent with the closed-form L2 norm; persistence-image mass equals the total weight. |
 | 32 | [Multiscale Engine](engines/multiscale.md) (`multiscale`) | partial | 11/11 | complex-systems | Aggregations conserve a known invariant: total particle mass after CIC/NGP coarse-graining, total edge weight after network renormalization, wavelet energy (Parseval) and hierarchical sums all to machine precision; the random-walk diffusion coefficient estimated from the MSD is within tolerance of σ²/(2Δt) and the walker density matches the heat kernel. |
 | 33 | [Stochastic Processes Engine](engines/stochastic_processes.md) (`stochastic_processes`) | implemented | 12/12 | probability | Var[W_t] = sigma^2 t; OU stationary variance sigma^2/(2 theta); Poisson counts mean = variance = lambda T; A -> 0 SSA mean A0 e^{-kt}. |
 | 34 | [Anomaly Detection Engine](engines/anomaly_detection.md) (`anomaly_detection`) | implemented | 10/10 | data-analytics | Injected point anomalies detected with high precision/recall; known change points recovered within a margin; drift detected for shifted distributions. |
@@ -45,7 +45,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 11/12 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 416 algorithms, 415 available in this environment.
+Total: 40 engines, 418 algorithms, 417 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -589,11 +589,12 @@ Persistent homology of point clouds, distance matrices and graphs (ripser), Bett
 - **Optional packages:** gudhi, giotto-tda, kmapper, scikit-learn
 - **Data modalities:** point-clouds, distance-matrices, images, graphs
 
-**Planned (not implemented):** cubical H1 persistence (gudhi adapter); alpha / witness complexes (gudhi); persistence landscapes and images; multi-dimensional Mapper lenses; giotto-tda pipeline adapter; zigzag / multiparameter persistence
+**Planned (not implemented):** 3-D cubical persistence; alpha / witness complexes (gudhi, pending a licensing decision); multi-dimensional Mapper lenses; giotto-tda pipeline adapter; zigzag / multiparameter persistence
 
 **Limitations:**
 - Point clouds up to 3000 points (maxdim 2 limited to 400 points).
-- Cubical persistence covers H0 (sublevel sets) only.
+- Cubical persistence is for 2-D images only (H0 and H1); no 3-D volumes.
+- No alpha or witness complexes: gudhi, which provides them, bundles GPL-licensed CGAL code, so adding it is a licensing decision for the deploying organisation.
 - Mapper uses a 1-D lens with a uniform interval cover.
 
 ## 32. Multiscale Engine (`multiscale`)

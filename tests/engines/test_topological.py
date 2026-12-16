@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 rng = np.random.default_rng(0)
 th = rng.uniform(0, 2 * np.pi, 200)
@@ -62,3 +63,59 @@ def test_invalid_inputs(run):
     assert bad.status.value == "failed"
     bad2 = run("topological", "persistent_homology", expect_success=False, distance_matrix=[[0, 1], [2, 0]])
     assert "symmetric" in bad2.errors[0]
+
+
+def _euler_bitquad(fg: np.ndarray, connectivity: int) -> int:
+    """Euler characteristic of a binary image from 2x2 bit-quad counts (Gray 1971), independent of any homology code."""
+    a = np.pad(fg.astype(int), 1)
+    q = a[:-1, :-1] + a[:-1, 1:] + a[1:, :-1] + a[1:, 1:]
+    diag = ((a[:-1, :-1] == a[1:, 1:]) & (a[:-1, 1:] == a[1:, :-1]) & (a[:-1, :-1] != a[:-1, 1:]))
+    n1, n3, nd = int((q == 1).sum()), int((q == 3).sum()), int(diag.sum())
+    return (n1 - n3 + 2 * nd) // 4 if connectivity == 4 else (n1 - n3 - 2 * nd) // 4
+
+
+def _alive(diagram, t):
+    return sum(1 for b, d in diagram if b <= t and (d is None or t < d))
+
+
+@pytest.mark.parametrize("connectivity", [4, 8])
+@pytest.mark.parametrize("seed", range(5))
+def test_cubical_h0_h1_satisfy_euler_poincare(run, seed, connectivity):
+    img = np.random.default_rng(seed).integers(0, 12, size=(9, 11)).astype(float)
+    o = run("topological", "cubical_persistence", image=img.tolist(), connectivity=connectivity).outputs
+    for t in np.unique(img):
+        chi = _euler_bitquad(img <= t, connectivity)
+        assert _alive(o["diagram_H0"], t) - _alive(o["diagram_H1"], t) == chi, (t, chi)
+
+
+def test_cubical_ring_hole(run):
+    img = np.full((7, 7), 5.0)
+    img[1:6, 1:6] = 1.0      # a ring of value 1 ...
+    img[2:5, 2:5] = 4.0      # ... around a plateau of 4 with a pit of 3 in the middle
+    img[3, 3] = 3.0
+    o = run("topological", "cubical_persistence", image=img.tolist()).outputs
+    assert o["diagram_H1"] == [[1.0, 4.0]]  # the hole opens when the ring appears and closes when the plateau fills
+
+
+def test_landscape_closed_forms(run):
+    o = run("topological", "persistence_landscape", diagram=[[0, 2], [1, 3], [5, None]], n_layers=3, t_min=0, t_max=3,
+            n_points=3001).outputs
+    t, lam = np.array(o["t"]), np.array(o["layers"])
+    assert np.allclose(lam[0], np.maximum(np.maximum(0, np.minimum(t, 2 - t)), np.maximum(0, np.minimum(t - 1, 3 - t))))
+    assert lam[1].max() == pytest.approx(0.5, abs=1e-3) and np.allclose(lam[2], 0)  # bars overlap on [1, 2]
+    assert o["dropped_infinite_bars"] == 1
+    one = run("topological", "persistence_landscape", diagram=[[0, 2]], n_layers=1, n_points=4001).outputs
+    assert one["norms"]["L2"][0] == pytest.approx(np.sqrt(2 / 3), rel=1e-5)  # integral of the unit-height tent squared
+    assert one["norms"]["L1"][0] == pytest.approx(1.0, rel=1e-6)
+
+
+def test_persistence_image_mass_and_weights(run):
+    dg = [[0.0, 1.0], [0.5, 2.5], [1.0, 1.2]]
+    o = run("topological", "persistence_image", diagram=dg, sigma=0.05, resolution=40, birth_range=[-1, 2],
+            persistence_range=[-1, 3]).outputs
+    assert o["total_mass"] == pytest.approx(o["total_weight"], rel=1e-9)
+    assert o["total_weight"] == pytest.approx(1 / 2 + 1 + 0.2 / 2)
+    img = np.array(o["image"])
+    r, c = np.unravel_index(img.argmax(), img.shape)
+    pe, be = np.array(o["persistence_edges"]), np.array(o["birth_edges"])
+    assert pe[r] <= 2.0 <= pe[r + 1] and be[c] <= 0.5 <= be[c + 1]  # the most persistent bar dominates

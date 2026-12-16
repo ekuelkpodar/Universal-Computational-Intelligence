@@ -105,6 +105,71 @@ def _gf2_rank(columns: list[int]) -> int:
     return rank
 
 
+_N4 = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+_N8 = _N4 + [(-1, -1), (-1, 1), (1, -1), (1, 1)]
+
+
+def _sublevel_h0(img: np.ndarray, nb: list[tuple[int, int]], min_persistence: float, ctx) -> list[tuple[float, float]]:
+    """Finite H0 pairs of the sublevel-set filtration of a 2-D array (union-find, elder rule)."""
+    h, w = img.shape
+    flat = img.ravel()
+    order = np.argsort(flat, kind="stable")
+    parent = -np.ones(h * w, dtype=np.int64)
+    birth = np.empty(h * w)
+
+    def find(a):
+        root = a
+        while parent[root] != root:
+            root = parent[root]
+        while parent[a] != root:
+            parent[a], a = root, parent[a]
+        return root
+
+    pairs = []
+    for step, idx in enumerate(order):
+        if step % 200_000 == 0:
+            ctx.check_cancelled()
+        parent[idx] = idx
+        birth[idx] = flat[idx]
+        r, c = divmod(int(idx), w)
+        for dr, dc in nb:
+            rr, cc = r + dr, c + dc
+            if 0 <= rr < h and 0 <= cc < w:
+                j = rr * w + cc
+                if parent[j] < 0:
+                    continue
+                a, b = find(idx), find(j)
+                if a == b:
+                    continue
+                young, old = (a, b) if birth[a] > birth[b] or (birth[a] == birth[b] and a > b) else (b, a)
+                if flat[idx] - birth[young] > min_persistence:
+                    pairs.append((float(birth[young]), float(flat[idx])))
+                parent[young] = old
+    return pairs
+
+
+def cubical_h1(img: np.ndarray, connectivity: int, min_persistence: float, ctx) -> list[tuple[float, float]]:
+    """H1 pairs of the sublevel-set filtration by Alexander duality: a hole of {f <= t} is a bounded component of
+    {f > t} under the dual connectivity, so the pairs are the H0 pairs of -f (padded with a -inf border that stays
+    the oldest component) with birth and death swapped and negated."""
+    g = np.pad(-img, 1, constant_values=-np.inf)
+    dual = _N8 if connectivity == 4 else _N4
+    return sorted(((-d, -b) for b, d in _sublevel_h0(g, dual, min_persistence, ctx) if np.isfinite(b)),
+                  key=lambda t: -(t[1] - t[0]))
+
+
+def landscape(d: np.ndarray, grid: np.ndarray, k: int) -> np.ndarray:
+    """Persistence landscape layers lambda_1..lambda_k on ``grid`` (Bubenik 2015): the j-th largest tent value."""
+    if d.size == 0:
+        return np.zeros((k, grid.size))
+    tents = np.maximum(0.0, np.minimum(grid[None, :] - d[:, :1], d[:, 1:] - grid[None, :]))
+    tents = -np.sort(-tents, axis=0)
+    out = np.zeros((k, grid.size))
+    m = min(k, tents.shape[0])
+    out[:m] = tents[:m]
+    return out
+
+
 class PHInputs(Inputs):
     points: list[list[float]] | None = Field(None, description="point cloud (rows)")
     distance_matrix: list[list[float]] | None = Field(None, description="alternatively a symmetric distance matrix")
@@ -142,6 +207,24 @@ class CubicalInputs(Inputs):
     min_persistence: float = Field(0.0, ge=0)
 
 
+class LandscapeInputs(Inputs):
+    diagram: Diagram = Field(..., max_length=100_000, description="one homology dimension, [[birth, death|null], ...]")
+    n_layers: int = Field(5, ge=1, le=100)
+    t_min: float | None = None
+    t_max: float | None = None
+    n_points: int = Field(200, ge=2, le=20_000)
+    infinite_death: float | None = Field(None, description="replace infinite deaths by this value (default: drop them)")
+
+
+class ImageInputs(Inputs):
+    diagram: Diagram = Field(..., max_length=100_000)
+    sigma: float = Field(..., gt=0, description="Gaussian kernel standard deviation (birth-persistence plane)")
+    resolution: int = Field(20, ge=2, le=200)
+    birth_range: tuple[float, float] | None = None
+    persistence_range: tuple[float, float] | None = None
+    weight: Literal["linear", "constant"] = Field("linear", description="linear: w = persistence / max persistence")
+
+
 class MapperInputs(Inputs):
     points: list[list[float]]
     lens: Literal["pca", "coordinate", "density", "l2norm", "eccentricity"] = "pca"
@@ -174,14 +257,19 @@ class TopologicalEngine(Engine):
                    "Topological features are summaries of the sampled data at the chosen scales; small, short-lived features are "
                    "usually noise."]
     limitations = [f"Point clouds up to {MAX_POINTS} points (maxdim 2 limited to 400 points).",
-                   "Cubical persistence covers H0 (sublevel sets) only.",
+                   "Cubical persistence is for 2-D images only (H0 and H1); no 3-D volumes.",
+                   "No alpha or witness complexes: gudhi, which provides them, bundles GPL-licensed CGAL code, so adding it "
+                   "is a licensing decision for the deploying organisation.",
                    "Mapper uses a 1-D lens with a uniform interval cover."]
-    planned = ["cubical H1 persistence (gudhi adapter)", "alpha / witness complexes (gudhi)", "persistence landscapes and images",
+    planned = ["3-D cubical persistence", "alpha / witness complexes (gudhi, pending a licensing decision)",
                "multi-dimensional Mapper lenses", "giotto-tda pipeline adapter", "zigzag / multiparameter persistence"]
     status = ImplementationStatus.PARTIAL
     benchmark = ("Noisy circle (n=200, radius 1, noise 0.05): exactly one dominant H1 feature with lifetime > 1 and > 5x the second; "
                  "VR complex of a square at r=1.1 has Euler characteristic 0 and Betti (1, 1); cubical H0 of an image with two basins "
-                 "gives one finite pair with the correct birth/death.")
+                 "gives one finite pair with the correct birth/death; cubical H0/H1 Betti numbers satisfy beta0 - beta1 = chi "
+                 "against Gray's bit-quad Euler characteristic at every threshold of random images (both connectivities); "
+                 "landscape of one bar is the tent with the closed-form L2 norm; persistence-image mass equals the "
+                 "total weight.")
 
     def _dm(self, p: PHInputs):
         if (p.points is None) == (p.distance_matrix is None):
@@ -299,54 +387,91 @@ class TopologicalEngine(Engine):
         return out
 
     @algorithm("cubical_persistence", inputs=CubicalInputs, capabilities=["cubical_persistence", "image_topology"],
-               backend="numpy union-find (sublevel-set H0, elder rule)", complexity="O(N log N) for N pixels",
+               backend="numpy union-find (H0, elder rule; H1 by Alexander duality)", complexity="O(N log N) for N pixels",
                assumptions=["Lower-star (sublevel-set) filtration of pixel values"])
     def cubical_persistence(self, p: CubicalInputs, ctx) -> Out:
-        """H0 persistence of the sublevel-set filtration of a 2-D image (connected components of {f <= t})."""
+        """H0 and H1 persistence of the sublevel-set filtration of a 2-D image (components and holes of {f <= t})."""
         img = as_array(p.image, "image", 2)
         h, w = img.shape
         if h * w > 4_000_000:
             raise InputValidationError("image larger than 4e6 pixels")
         flat = img.ravel()
-        order = np.argsort(flat, kind="stable")
-        parent = -np.ones(h * w, dtype=np.int64)
-        birth = np.empty(h * w)
-
-        def find(a):
-            root = a
-            while parent[root] != root:
-                root = parent[root]
-            while parent[a] != root:
-                parent[a], a = root, parent[a]
-            return root
-
-        nb = [(-1, 0), (1, 0), (0, -1), (0, 1)] + ([(-1, -1), (-1, 1), (1, -1), (1, 1)] if p.connectivity == 8 else [])
-        pairs = []
-        for step, idx in enumerate(order):
-            if step % 200_000 == 0:
-                ctx.check_cancelled()
-            parent[idx] = idx
-            birth[idx] = flat[idx]
-            r, c = divmod(int(idx), w)
-            for dr, dc in nb:
-                rr, cc = r + dr, c + dc
-                if 0 <= rr < h and 0 <= cc < w:
-                    j = rr * w + cc
-                    if parent[j] < 0:
-                        continue
-                    a, b = find(idx), find(j)
-                    if a == b:
-                        continue
-                    young, old = (a, b) if birth[a] > birth[b] or (birth[a] == birth[b] and a > b) else (b, a)
-                    if flat[idx] - birth[young] > p.min_persistence:
-                        pairs.append((float(birth[young]), float(flat[idx])))
-                    parent[young] = old
+        pairs = _sublevel_h0(img, _N8 if p.connectivity == 8 else _N4, p.min_persistence, ctx)
+        h1 = cubical_h1(img, p.connectivity, p.min_persistence, ctx)
         pairs.sort(key=lambda t: -(t[1] - t[0]))
         d = np.array(pairs + [(float(flat.min()), np.inf)]).reshape(-1, 2)
         out = Out({"diagram_H0": _diag_out(d), "n_finite_pairs": len(pairs), "global_minimum": float(flat.min()),
                    "persistence_entropy_normalized": persistence_entropy(d), "connectivity": p.connectivity,
-                   "H1": "planned (not computed)"})
-        out.visualizations.extend(_diagram_viz([d], "Cubical H0 persistence diagram")[:1])
+                   "diagram_H1": _diag_out(np.array(h1).reshape(-1, 2)), "n_H1_pairs": len(h1),
+                   "H1_method": "Alexander duality: H0 of the superlevel filtration of the complement, dual connectivity"})
+        out.visualizations.extend(_diagram_viz([d, np.array(h1).reshape(-1, 2)], "Cubical persistence diagram")[:1])
+        return out
+
+    @algorithm("persistence_landscape", inputs=LandscapeInputs, capabilities=["persistence_landscapes",
+               "topological_features", "vectorization"], backend="numpy", complexity="O(n_bars * n_points * log n_bars)",
+               references=["Bubenik 2015, J. Mach. Learn. Res. 16 (Statistical topological data analysis using persistence "
+                           "landscapes)"])
+    def persistence_landscape(self, p: LandscapeInputs, ctx) -> Out:
+        """Persistence landscape layers on a uniform grid, with their L1, L2 and sup norms."""
+        d = _diag_in(p.diagram, "diagram")
+        inf = ~np.isfinite(d[:, 1])
+        if inf.any():
+            if p.infinite_death is None:
+                d = d[~inf]
+            else:
+                if np.any(d[inf, 0] > p.infinite_death):
+                    raise InputValidationError("infinite_death must be >= the births of infinite bars")
+                d = d.copy()
+                d[inf, 1] = p.infinite_death
+        lo = p.t_min if p.t_min is not None else (float(d[:, 0].min()) if d.size else 0.0)
+        hi = p.t_max if p.t_max is not None else (float(d[:, 1].max()) if d.size else 1.0)
+        if hi <= lo:
+            raise InputValidationError("t_max must exceed t_min")
+        grid = np.linspace(lo, hi, p.n_points)
+        lam = landscape(d, grid, p.n_layers)
+        norms = {"L1": [float(np.trapezoid(lay, grid)) for lay in lam],
+                 "L2": [float(np.sqrt(np.trapezoid(lay ** 2, grid))) for lay in lam],
+                 "sup": [float(lay.max()) for lay in lam]}
+        out = Out({"t": grid, "layers": lam, "norms": norms, "n_bars": int(d.shape[0]),
+                   "dropped_infinite_bars": int(inf.sum()) if p.infinite_death is None else 0})
+        out.check("layers_ordered", bool(np.all(np.diff(lam, axis=0) <= 1e-12)), None)
+        out.visualizations.append(viz.line("Persistence landscape", grid.tolist(),
+                                           {f"lambda_{k + 1}": lam[k].tolist() for k in range(min(5, p.n_layers))},
+                                           "t", "lambda"))
+        return out
+
+    @algorithm("persistence_image", inputs=ImageInputs, capabilities=["persistence_images", "topological_features",
+               "vectorization"], backend="numpy + scipy.special.erf (exact pixel integrals)",
+               complexity="O(n_bars * resolution)",
+               references=["Adams et al. 2017, J. Mach. Learn. Res. 18 (Persistence images: a stable vector "
+                           "representation of persistent homology)"])
+    def persistence_image(self, p: ImageInputs, ctx) -> Out:
+        """Persistence image: weighted Gaussians in (birth, persistence) coordinates integrated exactly over each pixel."""
+        from scipy.special import erf
+
+        d = _diag_in(p.diagram, "diagram")
+        d = d[np.isfinite(d[:, 1])]
+        b, pers = d[:, 0], d[:, 1] - d[:, 0]
+        if p.weight == "linear":
+            w = pers / pers.max() if pers.size and pers.max() > 0 else np.zeros_like(pers)
+        else:
+            w = np.ones_like(pers)
+        pad = 3 * p.sigma
+        br = p.birth_range or ((float(b.min()) - pad, float(b.max()) + pad) if b.size else (0.0, 1.0))
+        pr = p.persistence_range or (0.0, (float(pers.max()) + pad) if pers.size else 1.0)
+        if br[1] <= br[0] or pr[1] <= pr[0]:
+            raise InputValidationError("ranges must be increasing")
+        xe = np.linspace(*br, p.resolution + 1)
+        ye = np.linspace(*pr, p.resolution + 1)
+        s2 = p.sigma * np.sqrt(2)
+        cx = 0.5 * (erf((xe[None, 1:] - b[:, None]) / s2) - erf((xe[None, :-1] - b[:, None]) / s2))
+        cy = 0.5 * (erf((ye[None, 1:] - pers[:, None]) / s2) - erf((ye[None, :-1] - pers[:, None]) / s2))
+        img = np.einsum("i,ij,ik->kj", w, cx, cy)  # rows: persistence, columns: birth
+        out = Out({"image": img, "birth_edges": xe, "persistence_edges": ye, "total_mass": float(img.sum()),
+                   "total_weight": float(w.sum()), "n_bars": int(d.shape[0])})
+        out.check("mass_within_weight", bool(img.sum() <= w.sum() + 1e-9), {"mass": img.sum(), "weight": w.sum()})
+        out.visualizations.append(viz.heatmap("Persistence image", img.tolist(), x=(0.5 * (xe[1:] + xe[:-1])).tolist(),
+                                              y=(0.5 * (ye[1:] + ye[:-1])).tolist()))
         return out
 
     @algorithm("mapper", inputs=MapperInputs, capabilities=["mapper", "topological_summaries", "graph_construction"],
