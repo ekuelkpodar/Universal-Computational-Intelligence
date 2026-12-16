@@ -28,7 +28,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 585 passed, 0 failed, 25 skipped on SQLite (the opt-in examples and 5 PostgreSQL-only tests) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 588 passed, 20 skipped (before the last 2 tests were added) | `pytest tests` |
+| Full test suite | 590 passed, 0 failed, 26 skipped on SQLite (the opt-in examples and 6 PostgreSQL-only tests) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 596 passed, 20 skipped | `pytest tests` |
 | External validation | statistical engine vs all 47 NIST StRD datasets (49 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
@@ -106,7 +106,7 @@ limitations.
 | Web workbench (React, 33 routes) | implemented | See `docs/WEB_WORKBENCH.md`. |
 | Domain plugins (11) | implemented | Manifests, synthetic datasets with fixed seeds and workflows. Datasets are synthetic, not real-world data. |
 | Anthropic LLM adapter | optional | Off unless configured. Every call needs the `external_llm` approval. Uses server-side refusal fallbacks (`fallbacks: "default"`). Output is recorded as `origin=llm, status=proposed` and is never evidence. |
-| Storage backends | implemented | Metadata on SQLite or PostgreSQL, artifacts on local files or S3-compatible storage, row-locked updates, heartbeats for several processes on one store (ADR-004). Tested against PostgreSQL 16 and moto's S3 emulation only. No SQLite-to-PostgreSQL migration tool. |
+| Storage backends | implemented | Metadata on SQLite or PostgreSQL, artifacts on local files or S3-compatible storage, row-locked updates, heartbeats for several processes on one store, `ucip migrate-store` with verification (ADR-004). Tested against PostgreSQL 16 and moto's S3 emulation only. |
 | Metrics and tracing | implemented | Prometheus text at `/api/v1/metrics`; OpenTelemetry spans for requests and jobs, linked across the job queue, exported over OTLP when configured (`tests/integration/test_observability.py`). No dashboards or alert rules are shipped. |
 | Docker (`docker/Dockerfile`, `docker-compose.yml`) | implemented | Images not published. Not hardened for production. |
 
@@ -200,8 +200,7 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    fixes, on the same machine, jobs went from 5.9/s to 27.5/s and idle reads from 65/s to 260/s. A py-spy
    profile then showed optional-backend checks, JSON-schema generation and the `@app.middleware` layers
    dominating; caching the first two and moving to plain ASGI middleware took idle reads to 602/s. Remaining:
-   a shared queue and rate limiter (Redis) so jobs can move between replicas; a SQLite-to-PostgreSQL migration
-   tool; load tests on separate client and server machines and with heavier engines; Neo4j.
+   a shared queue and rate limiter (Redis) so jobs can move between replicas; load tests on separate client and server machines and with heavier engines; Neo4j.
    A production-readiness claim needs all of these plus step 2's review.
 
 ## How to re-verify

@@ -22,6 +22,13 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--seed", type=int, default=0)
     sub.add_parser("catalog", help="regenerate docs/ENGINE_CATALOG.md and docs/ALGORITHM_CATALOG.md")
     sub.add_parser("mcp", help="run the MCP server over stdio")
+    m = sub.add_parser("migrate-store", help="copy a store into an empty one (e.g. SQLite to PostgreSQL) and verify it")
+    m.add_argument("--source-home", help="UCIP_HOME of the source (default: UCIP_HOME or ~/.ucip)")
+    m.add_argument("--source-database-url", default="", help="postgresql:// source; default: SQLite in the source home")
+    m.add_argument("--source-artifacts", default="", help="file://<dir> or s3://<bucket>/<prefix>; default: <source home>/artifacts")
+    m.add_argument("--target-database-url", default="", help="postgresql:// target; default: SQLite in --target-home")
+    m.add_argument("--target-home", help="UCIP_HOME for a SQLite target (default: the source home)")
+    m.add_argument("--target-artifacts", default="", help="where artifact bytes go; default: the source's artifact store")
     args = ap.parse_args(argv)
 
     if args.cmd == "serve":
@@ -54,6 +61,28 @@ def main(argv: list[str] | None = None) -> int:
         from ucip.docs_gen import write_catalogs
 
         print("\n".join(write_catalogs()))
+        return 0
+    if args.cmd == "migrate-store":
+        from pathlib import Path
+
+        from ucip.runtime.blobs import blob_store_from_spec
+        from ucip.runtime.migrate import MigrationError, migrate_store
+        from ucip.runtime.store import Store, ucip_home
+
+        src_home = Path(args.source_home).expanduser() if args.source_home else ucip_home()
+        src_blobs = blob_store_from_spec(args.source_artifacts, src_home / "artifacts")
+        dst_home = Path(args.target_home).expanduser() if args.target_home else src_home
+        dst_blobs = blob_store_from_spec(args.target_artifacts, dst_home / "artifacts") if args.target_artifacts else src_blobs
+        if not args.target_database_url and dst_home == src_home and not args.source_database_url:
+            print("error: give --target-database-url or a different --target-home", file=sys.stderr)
+            return 2
+        try:
+            report = migrate_store(Store(src_home, database_url=args.source_database_url, blobs=src_blobs),
+                                   Store(dst_home, database_url=args.target_database_url, blobs=dst_blobs))
+        except MigrationError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(report.summary())
         return 0
     if args.cmd == "mcp":
         from ucip.mcp.server import main as mcp_main

@@ -33,7 +33,9 @@ code runs on two metadata backends and two artifact backends (added 2026-12-16):
 Several server processes can share one PostgreSQL store. Each records a heartbeat; recovery at startup only
 marks another host's jobs interrupted when its heartbeat is older than `UCIP_HEARTBEAT_STALE_S`. There is no
 Redis yet: rate limits and the job queue are still per process, so a job runs on the replica that accepted it.
-There is no migration tool for moving an existing SQLite store into PostgreSQL.
+`ucip migrate-store` (`ucip.runtime.migrate`) copies a stopped store into an empty one (SQLite to PostgreSQL, or
+back for a local backup, and artifact bytes between a directory and S3), keeping ids and timestamps, and
+verifies row counts, per-table digests and each artifact's SHA-256.
 
 ## ADR-005 — Safe expression language instead of code execution
 Users write models as mathematical expressions (ODE right-hand sides, objectives, constraints, conditions).

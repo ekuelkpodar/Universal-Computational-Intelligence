@@ -97,7 +97,7 @@ and jobs in process isolation with resource limits.
 | `UCIP_INDUSTRIAL_ENDPOINTS` | comma-separated `opc.tcp://`, `mqtt://` or `mqtts://` endpoints the read-only digital twin connectors may reach (default: none). Each run also needs the `external_connection` approval |
 | `UCIP_MAX_OUTPUT_ELEMENTS` | arrays in engine outputs larger than this are stored as `.npy` artifacts instead of inline JSON (default 1000000) |
 | `UCIP_MAX_ORCHESTRATIONS`, `UCIP_MAX_ORCHESTRATIONS_PER_OWNER` | concurrent workflow/discovery/research runs in total (8) and per user (4) |
-| `UCIP_DATABASE_URL` | `postgresql://user@host:port/db` to keep metadata in PostgreSQL instead of SQLite (needs the `postgres` extra). Put the password in `PGPASSWORD` or `~/.pgpass` rather than the URL; status pages mask it either way |
+| `UCIP_DATABASE_URL` | `postgresql://user@host:port/db` to keep metadata in PostgreSQL instead of SQLite (needs the `postgres` extra). Put the password in `PGPASSWORD` or `~/.pgpass` rather than the URL; status pages mask it either way. To move an existing SQLite store, stop the server and run `ucip migrate-store --target-database-url postgresql://...` (add `--target-artifacts s3://...` to move artifact bytes too) |
 | `UCIP_DB_POOL_SIZE`, `UCIP_DB_CONNECT_TIMEOUT_S` | PostgreSQL connection pool size per process (10) and connect timeout (15 s) |
 | `UCIP_ARTIFACT_STORE` | `file://<dir>` (default `UCIP_HOME/artifacts`) or `s3://<bucket>/<prefix>` (needs the `s3` extra; credentials come from boto3's standard chain, never from UCIP) |
 | `UCIP_S3_ENDPOINT_URL` | endpoint for MinIO, Ceph or another S3-compatible service |

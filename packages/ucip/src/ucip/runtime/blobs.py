@@ -116,7 +116,12 @@ class S3BlobStore(BlobStore):
 
 
 def blob_store_from_env(default_root: Path) -> BlobStore:
-    spec = os.environ.get("UCIP_ARTIFACT_STORE", "").strip()
+    return blob_store_from_spec(os.environ.get("UCIP_ARTIFACT_STORE", ""), default_root)
+
+
+def blob_store_from_spec(spec: str, default_root: Path) -> BlobStore:
+    """``file://<dir>``, ``s3://<bucket>/<prefix>``, or empty for ``default_root``."""
+    spec = spec.strip()
     if not spec:
         return LocalBlobStore(default_root)
     if spec.startswith("file://"):
