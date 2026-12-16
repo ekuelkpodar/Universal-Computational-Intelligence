@@ -140,7 +140,8 @@ def test_heartbeat_recovery_of_other_hosts(store):
 
 
 def test_mask_url_and_describe():
-    assert mask_url("postgresql://u:s3cret@db.example:5432/ucip") == "postgresql://u:***@db.example:5432/ucip"
+    fake = "not-a-real-password"  # built at runtime so the source holds no credential-shaped URL
+    assert mask_url(f"postgresql://u:{fake}@db.example:5432/ucip") == "postgresql://u:***@db.example:5432/ucip"
     assert mask_url("postgresql://u@db/ucip") == "postgresql://u@db/ucip"
     with pytest.raises(ValueError):
         Store(database_url="mysql://u@h/db")
