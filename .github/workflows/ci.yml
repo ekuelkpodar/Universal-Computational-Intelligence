@@ -26,7 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # the official image through the AWS public mirror: anonymous Docker Hub pulls hit rate limits (429)
+        image: public.ecr.aws/docker/library/postgres:16
         env: { POSTGRES_USER: ucip, POSTGRES_DB: ucip, POSTGRES_HOST_AUTH_METHOD: trust }
         ports: ["5432:5432"]
         options: >-
