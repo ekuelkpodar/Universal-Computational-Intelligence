@@ -42,10 +42,10 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 36 | [Inverse Problems Engine](engines/inverse_problems.md) (`inverse_problems`) | implemented | 8/8 | modeling-and-inference | Logistic growth r=0.5, K=100 recovered from noisy data within 10%; exponential decay rate within 5%; Tikhonov error on a Gaussian-blur Fredholm problem orders of magnitude below the naive inverse. |
 | 37 | [Data Assimilation Engine](engines/data_assimilation.md) (`data_assimilation`) | implemented | 9/9 | modeling-and-inference | Constant-velocity tracking: KF position RMSE below measurement RMSE with chi-square-consistent NEES; EnKF converges to the KF for large ensembles; 3D-Var equals the KF analysis for linear models; 4D-Var initial state equals the RTS smoother with Q = 0. |
 | 38 | [Formal Verification Engine](engines/formal_verification.md) (`formal_verification`) | partial | 12/12 | knowledge-and-reasoning | x > 2 ∧ x < 1 is unsat; a satisfiable system returns a model; a 4-bit signed counter wrap-around violates x >= 0 and BMC returns the 8-step counterexample; k-induction proves a true modular-counter invariant; CTL AG/AF on a mutual-exclusion Kripke structure; DTMC gambler's-ruin reachability against the closed form; MDP Pmax/Pmin equal exhaustive enumeration of memoryless deterministic schedulers on random MDPs; cvc5 agrees with z3 on sat/unsat/prove instances. |
-| 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 11/12 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant. |
+| 39 | [Scientific Discovery Engine](engines/scientific_discovery.md) (`scientific_discovery`) | partial | 14/15 | scientific-discovery | Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz (σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant; weak SINDy finds the Lotka-Volterra support in >= 18 of 20 draws of 5% noise (pointwise finite differences: <= 10); PDE-FIND recovers Burgers (Cole-Hopf), two-soliton KdV and heat from exact solutions; Hankel DMD recovers the eigenvalues of a two-mode signal from one observable to 1e-8. |
 | 40 | [Autonomous Research Engine](engines/autonomous_research.md) (`autonomous_research`) | partial | 3/3 | scientific-discovery | POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% ABC posterior intervals; Pareto ranking recovers the known non-dominated set. |
 
-Total: 40 engines, 418 algorithms, 417 available in this environment.
+Total: 40 engines, 421 algorithms, 420 available in this environment.
 
 ## 01. Mathematical Engine (`mathematical`)
 
@@ -727,7 +727,7 @@ Formal and semi-formal verification: SMT solving and validity proofs with counte
 
 ## 39. Scientific Discovery Engine (`scientific_discovery`)
 
-Data-driven discovery of candidate scientific structure: SINDy (pysindy + independent numpy STLSQ), sparse symbolic regression with Pareto front, DMD and EDMD/Koopman, conservation-law discovery, Buckingham Pi dimensional analysis, scaling laws, latent-space SINDy, hidden-variable heuristics, model comparison with simulation-based validation, and hypothesis generation. Results are candidates validated on held-out data, never proofs.
+Data-driven discovery of candidate scientific structure: SINDy (pysindy + independent numpy STLSQ), weak-form SINDy for noisy data, PDE-FIND for spatio-temporal fields, Hankel (delay-embedding) DMD, sparse symbolic regression with Pareto front, DMD and EDMD/Koopman, conservation-law discovery, Buckingham Pi dimensional analysis, scaling laws, latent-space SINDy, hidden-variable heuristics, model comparison with simulation-based validation, and hypothesis generation. Results are candidates validated on held-out data, never proofs.
 
 - **Status:** partial
 - **Domains:** physics, biology, ecology, chemistry, engineering, climate, neuroscience
@@ -735,10 +735,12 @@ Data-driven discovery of candidate scientific structure: SINDy (pysindy + indepe
 - **Optional packages:** pysr, deepxde, neuraloperator, pykoopman
 - **Data modalities:** time_series, trajectories, tabular, snapshots, dimensions
 
-**Planned (not implemented):** physics-informed neural networks (deepxde); neural operators (neuraloperator); weak-form / PDE-FIND SINDy; SINDy with control inputs; Bayesian / ensemble SINDy uncertainty; pykoopman deep Koopman models
+**Planned (not implemented):** physics-informed neural networks (deepxde); neural operators (neuraloperator); weak-form PDE discovery; HAVOK (forced delay-coordinate models); SINDy with control inputs; Bayesian / ensemble SINDy uncertainty; pykoopman deep Koopman models
 
 **Limitations:**
-- SINDy/regression accuracy depends strongly on derivative estimation; noisy data needs smoothing and more samples.
+- SINDy/regression accuracy depends strongly on derivative estimation; noisy data needs smoothing, the weak form or more samples.
+- PDE-FIND uses finite differences: with 1% noise it already picks the wrong terms, and a high held-out R^2 does not certify the support. No weak-form PDE discovery.
+- Hankel DMD assumes uniform sampling and a (near) finite-dimensional Koopman-invariant subspace.
 - Exhaustive subset search is exponential in max_terms and is capped by max_subsets.
 - Hidden-variable detection is heuristic (delay-embedding gain and false nearest neighbours), not a test with controlled error rates.
 - PySR symbolic regression requires Julia and the pysr package (not bundled); PINNs and neural operators are not implemented.

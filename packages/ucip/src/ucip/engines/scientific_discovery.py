@@ -175,6 +175,39 @@ def _nrmse(Y: np.ndarray, Yhat: np.ndarray) -> float:
     return float(np.sqrt(np.mean((Y - Yhat) ** 2)) / max(np.std(Y), 1e-300))
 
 
+def weak_system(t: np.ndarray, X: np.ndarray, theta, centers: np.ndarray, half: int, power: int) -> tuple[np.ndarray, np.ndarray]:
+    """Weak-form regression system: G[k] = int phi_k Theta(x) dt, b[k] = -int phi_k' x dt (phi_k vanishes at its ends,
+    so int phi_k x' dt = -int phi_k' x dt and no pointwise derivative is needed)."""
+    rows_g, rows_b = [], []
+    for c in centers:
+        sl = slice(c - half, c + half + 1)
+        tt, xx = t[sl], X[sl]
+        a, b = tt[0], tt[-1]
+        s = (tt - a) * (b - tt)
+        phi = s ** power
+        dphi = power * s ** (power - 1) * (a + b - 2 * tt)
+        norm = np.trapezoid(phi, tt)
+        if norm <= 0:
+            continue
+        rows_g.append(np.trapezoid(phi[:, None] * theta(xx), tt, axis=0) / norm)
+        rows_b.append(-np.trapezoid(dphi[:, None] * xx, tt, axis=0) / norm)
+    return np.array(rows_g), np.array(rows_b)
+
+
+def _centers(lo: int, hi: int, half: int, k: int) -> np.ndarray:
+    """Up to k evenly spaced window centres whose windows lie in [lo, hi)."""
+    if hi - lo < 2 * half + 1:
+        return np.array([], dtype=int)
+    return np.unique(np.linspace(lo + half, hi - half - 1, k).round().astype(int))
+
+
+def _fd(u: np.ndarray, h: float, axis: int, order: int) -> np.ndarray:
+    """Repeated second-order central differences (one-sided at the ends) along ``axis``."""
+    for _ in range(order):
+        u = np.gradient(u, h, axis=axis, edge_order=2)
+    return u
+
+
 # ============================================================================= inputs
 class TrajectoryInputs(Inputs):
     t: list[float] = Field(..., min_length=10, max_length=200_000)
@@ -294,6 +327,47 @@ class ComparisonInputs(TrajectoryInputs):
     savgol_window: int = Field(21, ge=5, le=1001)
 
 
+class WeakSINDyInputs(TrajectoryInputs):
+    degree: int = Field(2, ge=1, le=5)
+    include_trig: bool = False
+    threshold: float = Field(0.1, ge=0)
+    alpha: float = Field(1e-6, ge=0, description="ridge penalty in STLSQ")
+    max_iter: int = Field(20, ge=1, le=200)
+    n_test_functions: int = Field(200, ge=10, le=2000)
+    window: int = Field(41, ge=7, le=5001, description="samples covered by each test function (odd)")
+    power: int = Field(4, ge=2, le=12, description="p in phi(t) = ((t-a)(b-t))^p")
+    holdout_fraction: float = Field(0.25, ge=0.05, le=0.6)
+    min_validation_r2: float = Field(0.9, ge=-1, le=1)
+
+
+class HankelDMDInputs(Inputs):
+    t: list[float] = Field(..., min_length=10, max_length=200_000, description="uniform sample times")
+    y: list[float] | list[list[float]] = Field(..., description="observable(s): a series or samples x observables")
+    delays: int = Field(..., ge=2, le=2000, description="rows of the Hankel (delay) matrix per observable")
+    rank: int | None = Field(None, ge=1, le=500)
+    energy: float = Field(0.999999, gt=0, le=1)
+    holdout_fraction: float = Field(0.2, ge=0, le=0.6)
+
+
+class PDEFindInputs(Inputs):
+    x: list[float] = Field(..., min_length=7, max_length=5000, description="uniform spatial grid")
+    t: list[float] = Field(..., min_length=7, max_length=5000, description="uniform time grid")
+    u: list[list[float]] = Field(..., description="field u[t_index][x_index]")
+    max_derivative: int = Field(3, ge=1, le=4, description="highest spatial derivative in the library")
+    degree: int = Field(2, ge=0, le=3, description="highest power of u multiplying each derivative")
+    threshold: float = Field(0.05, ge=0)
+    alpha: float = Field(1e-5, ge=0)
+    max_iter: int = Field(20, ge=1, le=200)
+    smoothing: Literal["none", "savgol"] = Field("none", description="Savitzky-Golay along both axes before differencing")
+    savgol_window: int = Field(9, ge=5, le=101)
+    savgol_polyorder: int = Field(4, ge=2, le=8)
+    trim: int = Field(3, ge=0, le=50, description="grid points dropped at each boundary (one-sided differences there)")
+    holdout_fraction: float = Field(0.25, ge=0.05, le=0.6)
+    max_rows: int = Field(200_000, ge=1000, le=2_000_000, description="regression rows (subsampled uniformly beyond this)")
+    min_validation_r2: float = Field(0.99, ge=-1, le=1, description="held-out u_t R^2 needed to call the model validated "
+                                     "(a high fit does not prove the support is right)")
+
+
 class HypothesisInputs(Inputs):
     equations: dict[str, str] = {}
     invariants: list[str] = []
@@ -309,6 +383,7 @@ class ScientificDiscoveryEngine(Engine):
     number = 39
     name = "Scientific Discovery Engine"
     description = ("Data-driven discovery of candidate scientific structure: SINDy (pysindy + independent numpy STLSQ), "
+                   "weak-form SINDy for noisy data, PDE-FIND for spatio-temporal fields, Hankel (delay-embedding) DMD, "
                    "sparse symbolic regression with Pareto front, DMD and EDMD/Koopman, conservation-law discovery, "
                    "Buckingham Pi dimensional analysis, scaling laws, latent-space SINDy, hidden-variable heuristics, "
                    "model comparison with simulation-based validation, and hypothesis generation. Results are candidates "
@@ -322,18 +397,26 @@ class ScientificDiscoveryEngine(Engine):
                    "necessary but not sufficient evidence of mechanism.",
                    "Library-based methods can only find structure expressible in the chosen candidate library."]
     limitations = [
-        "SINDy/regression accuracy depends strongly on derivative estimation; noisy data needs smoothing and more samples.",
+        "SINDy/regression accuracy depends strongly on derivative estimation; noisy data needs smoothing, the weak form "
+        "or more samples.",
+        "PDE-FIND uses finite differences: with 1% noise it already picks the wrong terms, and a high held-out R^2 does "
+        "not certify the support. No weak-form PDE discovery.",
+        "Hankel DMD assumes uniform sampling and a (near) finite-dimensional Koopman-invariant subspace.",
         "Exhaustive subset search is exponential in max_terms and is capped by max_subsets.",
         "Hidden-variable detection is heuristic (delay-embedding gain and false nearest neighbours), not a test with "
         "controlled error rates.",
         "PySR symbolic regression requires Julia and the pysr package (not bundled); PINNs and neural operators are not implemented.",
     ]
-    planned = ["physics-informed neural networks (deepxde)", "neural operators (neuraloperator)", "weak-form / PDE-FIND SINDy",
+    planned = ["physics-informed neural networks (deepxde)", "neural operators (neuraloperator)", "weak-form PDE discovery",
+               "HAVOK (forced delay-coordinate models)",
                "SINDy with control inputs", "Bayesian / ensemble SINDy uncertainty", "pykoopman deep Koopman models"]
     status = ImplementationStatus.PARTIAL
     benchmark = ("Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz "
                  "(σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum "
-                 "gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant.")
+                 "gives T·sqrt(g/L); harmonic-oscillator energy x²+v² is recovered as an invariant; weak SINDy finds the "
+                 "Lotka-Volterra support in >= 18 of 20 draws of 5% noise (pointwise finite differences: <= 10); PDE-FIND "
+                 "recovers Burgers (Cole-Hopf), two-soliton KdV and heat from exact solutions; Hankel DMD recovers the "
+                 "eigenvalues of a two-mode signal from one observable to 1e-8.")
 
     # ------------------------------------------------------------------ shared
     @staticmethod
@@ -1016,6 +1099,207 @@ class ScientificDiscoveryEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ hypothesis generation
+    # ------------------------------------------------------------------ weak-form SINDy
+    @algorithm("weak_sindy", inputs=WeakSINDyInputs, capabilities=["equation_discovery", "sparse_regression", "sindy",
+               "weak_form", "noise_robust", "model_validation"], backend="numpy (Galerkin weak form + STLSQ)",
+               references=["Messenger & Bortz 2021, Multiscale Model. Simul. 19:1474 (Weak SINDy)",
+                           "Brunton, Proctor, Kutz 2016, PNAS 113:3932"],
+               complexity="O(K * window * n_features + K * n_features^2)",
+               assumptions=["Dynamics are autonomous and sparse in the candidate library",
+                            "Noise is additive and roughly zero-mean, so integrals against smooth test functions average it"])
+    def weak_sindy(self, p: WeakSINDyInputs, ctx) -> Out:
+        """SINDy in weak form: regress -int phi' x on int phi Theta(x) over compactly supported test functions."""
+        t, X = self._traj(p)
+        n = t.size
+        n_tr = int(n * (1 - p.holdout_fraction))
+        half = (p.window if p.window % 2 else p.window + 1) // 2
+        lib = polynomial_library(p.variables, p.degree, include_trig=p.include_trig)
+        c_tr = _centers(0, n_tr, half, p.n_test_functions)
+        c_va = _centers(n_tr, n, half, max(10, int(p.n_test_functions * p.holdout_fraction)))
+        if c_tr.size < len(lib.names):
+            raise InputValidationError(f"only {c_tr.size} test functions fit in the training data for {len(lib.names)} "
+                                       "library terms: lower window or degree, or supply more samples")
+        G, b = weak_system(t, X, lib, c_tr, half, p.power)
+        Xi = stlsq(G, b, p.threshold, p.alpha, p.max_iter)
+        eqs = _equation_strings(Xi, lib.names, p.variables)
+        result: dict[str, Any] = {"label": LABEL, "variables": p.variables, "backend": "numpy weak form",
+                                  "equations": eqs, "sympy": _sympy_forms(eqs), "latex": _latex(eqs),
+                                  "feature_names": lib.names,
+                                  "coefficients": {v: dict(zip(lib.names, Xi[:, j].tolist(), strict=True))
+                                                   for j, v in enumerate(p.variables)},
+                                  "n_active_terms": int(np.count_nonzero(Xi)), "n_test_functions": int(c_tr.size),
+                                  "window_samples": 2 * half + 1, "threshold": p.threshold}
+        val: dict[str, Any] = {"data": f"last {p.holdout_fraction:.0%} of the trajectory"}
+        if c_va.size:
+            Gv, bv = weak_system(t, X, lib, c_va, half, p.power)
+            pred = Gv @ Xi
+            r2s = [r2_score(bv[:, j], pred[:, j]) for j in range(X.shape[1])]
+            val["weak_r2"] = dict(zip(p.variables, r2s, strict=True))
+            val["min_weak_r2"] = float(np.nanmin(r2s))
+        else:
+            val["min_weak_r2"] = float("nan")
+            val["note"] = "holdout too short for one test function"
+        tv, Xv = t[n_tr:], X[n_tr:]
+        x0 = np.mean(X[n_tr:n_tr + 3], axis=0)  # a short average, so the start point is not a single noisy sample
+        Ysim, ok = _simulate(lambda y: (lib(y[None]) @ Xi)[0], x0, tv, float(np.max(np.abs(X)) + 1e-12))
+        val.update({"simulation_nrmse": _nrmse(Xv, Ysim), "simulation_completed": ok})
+        passed = bool(np.isfinite(val["min_weak_r2"]) and val["min_weak_r2"] >= p.min_validation_r2 and np.count_nonzero(Xi))
+        val.update({"passed": passed, "criterion": f"min held-out weak-form R^2 >= {p.min_validation_r2}"})
+        result["validation"] = val
+        result["strong_model"] = passed
+        out = Out(result)
+        out.check("model_found", np.count_nonzero(Xi) > 0, None, severity="warning")
+        out.check("held_out_validation", passed, val, severity="warning")
+        if not passed:
+            out.warnings.append("No candidate model passed held-out validation: treat any equations as unsupported.")
+        out.warnings.append("Discovered equations are candidates (library-limited, data-dependent), not established laws.")
+        out.visualizations.append(viz.latex("Candidate equations (weak SINDy)", list(result["latex"].values())))
+        td, *ys = downsample(tv, *Xv.T, *np.nan_to_num(Ysim).T)
+        k = X.shape[1]
+        series = ({f"{v} (data)": ys[j] for j, v in enumerate(p.variables)}
+                  | {f"{v} (model)": ys[k + j] for j, v in enumerate(p.variables)})
+        out.visualizations.append(viz.line("Held-out validation: data vs simulated candidate", td, series, "t", "state"))
+        return out
+
+    # ------------------------------------------------------------------ delay-embedding (Hankel) DMD
+    @algorithm("hankel_dmd", inputs=HankelDMDInputs, capabilities=["delay_embedding", "dynamic_mode_decomposition",
+               "koopman_operator", "spectral_analysis", "forecasting"], backend="numpy exact DMD on a Hankel matrix",
+               references=["Arbabi & Mezic 2017, SIAM J. Appl. Dyn. Syst. 16:2096 (Hankel DMD)",
+                           "Tu et al. 2014, J. Comput. Dyn. 1:391 (exact DMD)"],
+               complexity="O(delays * d * n * r)",
+               assumptions=["Uniform sampling", "The observable lies (approximately) in a finite Koopman-invariant subspace "
+                            "spanned by the delay coordinates"])
+    def hankel_dmd(self, p: HankelDMDInputs, ctx) -> Out:
+        """Koopman eigenvalues and forecasts from delay coordinates of measured observables (no full state needed)."""
+        t = as_array(p.t, "t", 1)
+        Y = as_array(p.y, "y", 1 if p.y and not isinstance(p.y[0], list) else 2)
+        Y = Y.reshape(-1, 1) if Y.ndim == 1 else Y
+        if Y.shape[0] != t.size:
+            raise InputValidationError("y must have one row per time")
+        dt = np.diff(t)
+        if np.any(dt <= 0) or not np.allclose(dt, dt[0], rtol=1e-6):
+            raise InputValidationError("t must be uniform and increasing")
+        h = float(dt[0])
+        n = t.size
+        n_fit = n - int(round(p.holdout_fraction * n))
+        if n_fit - p.delays < 3:
+            raise InputValidationError("not enough samples for this many delays")
+        d = Y.shape[1]
+
+        def hankel(Z: np.ndarray) -> np.ndarray:
+            cols = Z.shape[0] - p.delays + 1
+            return np.vstack([Z[i:i + cols].T for i in range(p.delays)])  # (delays*d) x cols
+
+        H = hankel(Y[:n_fit])
+        X1, X2 = H[:, :-1], H[:, 1:]
+        U, s, Vh = np.linalg.svd(X1, full_matrices=False)
+        r = p.rank or int(np.searchsorted(np.cumsum(s ** 2) / np.sum(s ** 2), p.energy) + 1)
+        r = max(1, min(r, int(np.sum(s > s[0] * 1e-12))))
+        Ur, sr, Vr = U[:, :r], s[:r], Vh[:r].conj().T
+        lam, W = np.linalg.eig(Ur.conj().T @ X2 @ Vr / sr)
+        Phi = X2 @ Vr / sr @ W
+        b = np.linalg.lstsq(Phi, H[:, 0], rcond=None)[0]
+        order = np.argsort(-np.abs(b))
+        lam, Phi, b = lam[order], Phi[:, order], b[order]
+        omega = np.log(lam.astype(complex)) / h
+
+        def series(k_idx: np.ndarray) -> np.ndarray:  # first block of the Hankel state = the observables at step k
+            return np.real(Phi[:d] @ (b[:, None] * lam[:, None] ** k_idx[None, :])).T
+
+        R = series(np.arange(n_fit))
+        rec = float(np.linalg.norm(R - Y[:n_fit]) / max(np.linalg.norm(Y[:n_fit]), 1e-300))
+        res: dict[str, Any] = {"label": LABEL, "rank": r, "delays": p.delays, "singular_values": s[: min(50, s.size)],
+                               "eigenvalues": lam, "continuous_eigenvalues": omega, "growth_rates": omega.real,
+                               "frequencies_hz": omega.imag / (2 * np.pi), "amplitudes": np.abs(b),
+                               "reconstruction_relative_error": rec}
+        val: dict[str, Any] = {"data": "held-out future samples" if n_fit < n else "none (holdout_fraction=0)"}
+        if n_fit < n:
+            F = series(np.arange(n_fit, n))
+            val["forecast_relative_error"] = float(np.linalg.norm(F - Y[n_fit:]) / max(np.linalg.norm(Y[n_fit:]), 1e-300))
+            val["passed"] = val["forecast_relative_error"] < 0.1
+            res["forecast"] = F
+        res["validation"] = val
+        out = Out(res)
+        out.check("reconstruction_accurate", rec < 0.05, rec, severity="warning")
+        if n_fit < n:
+            out.check("forecast_validated", val["passed"], val["forecast_relative_error"], severity="warning")
+        out.visualizations.append(viz.scatter("Continuous-time eigenvalues", omega.real, omega.imag, name="λ",
+                                              xlabel="growth rate", ylabel="angular frequency"))
+        return out
+
+    # ------------------------------------------------------------------ PDE-FIND
+    @algorithm("pde_find", inputs=PDEFindInputs, capabilities=["equation_discovery", "pde_discovery", "sparse_regression"],
+               backend="numpy finite differences + STRidge", references=["Rudy, Brunton, Proctor, Kutz 2017, Sci. Adv. "
+                                                                          "3:e1602614 (PDE-FIND)"],
+               complexity="O(rows * n_features^2 * iters)",
+               assumptions=["u_t is a sparse combination of u^k * d^j u / dx^j", "Uniform grids; derivatives by finite "
+                            "differences, so noise must be small or smoothed"])
+    def pde_find(self, p: PDEFindInputs, ctx) -> Out:
+        """Discover u_t = sum_k c_k u^a d^j u/dx^j by sparse regression over a library of products."""
+        x, t = as_array(p.x, "x", 1), as_array(p.t, "t", 1)
+        U = as_array(p.u, "u", 2)
+        if U.shape != (t.size, x.size):
+            raise InputValidationError(f"u must have shape (len(t), len(x)) = {(t.size, x.size)}, got {U.shape}")
+        for nm, g in (("x", x), ("t", t)):
+            dg = np.diff(g)
+            if np.any(dg <= 0) or not np.allclose(dg, dg[0], rtol=1e-6):
+                raise InputValidationError(f"{nm} must be uniform and increasing")
+        dx, dt = float(x[1] - x[0]), float(t[1] - t[0])
+        if p.smoothing == "savgol":
+            for ax, m in ((0, t.size), (1, x.size)):
+                w = min(p.savgol_window if p.savgol_window % 2 else p.savgol_window + 1, m if m % 2 else m - 1)
+                if w <= p.savgol_polyorder:
+                    raise InputValidationError("savgol window too small for this grid")
+                U = signal.savgol_filter(U, w, p.savgol_polyorder, axis=ax, mode="interp")
+        Ut = _fd(U, dt, 0, 1)
+        derivs = {0: U}
+        for j in range(1, p.max_derivative + 1):
+            derivs[j] = _fd(derivs[j - 1], dx, 1, 1)
+        dname = {0: "", 1: "u_x", 2: "u_xx", 3: "u_xxx", 4: "u_xxxx"}
+        def pw(a: int) -> str:
+            return "" if a == 0 else ("u" if a == 1 else f"u^{a}")
+
+        names, cols = ["1"], [np.ones_like(U)]
+        for a in range(1, p.degree + 1):
+            names.append(pw(a))
+            cols.append(U ** a)
+        for j in range(1, p.max_derivative + 1):
+            for a in range(p.degree + 1):
+                names.append(dname[j] if a == 0 else f"{pw(a)}*{dname[j]}")
+                cols.append(U ** a * derivs[j])
+        k = p.trim
+        inner = (slice(k, t.size - k or None), slice(k, x.size - k or None))
+        n_t_in = t.size - 2 * k
+        n_tr = int(n_t_in * (1 - p.holdout_fraction))
+        if n_tr < 3 or n_t_in - n_tr < 1:
+            raise InputValidationError("time grid too short after trimming for a training/holdout split")
+        Theta_all = np.stack([c[inner] for c in cols], axis=-1)  # (t, x, features)
+        Ut_in = Ut[inner]
+        A_tr, y_tr = Theta_all[:n_tr].reshape(-1, len(names)), Ut_in[:n_tr].reshape(-1, 1)
+        A_va, y_va = Theta_all[n_tr:].reshape(-1, len(names)), Ut_in[n_tr:].reshape(-1, 1)
+        if A_tr.shape[0] > p.max_rows:
+            idx = np.linspace(0, A_tr.shape[0] - 1, p.max_rows).round().astype(int)
+            A_tr, y_tr = A_tr[idx], y_tr[idx]
+        Xi = stlsq(A_tr, y_tr, p.threshold, p.alpha, p.max_iter)
+        eq = _equation_strings(Xi, names, ["u_t"])["u_t"]
+        r2_tr = r2_score(y_tr[:, 0], (A_tr @ Xi)[:, 0])
+        r2_va = r2_score(y_va[:, 0], (A_va @ Xi)[:, 0])
+        passed = bool(np.isfinite(r2_va) and r2_va >= p.min_validation_r2 and np.count_nonzero(Xi))
+        res = {"label": LABEL, "equation": "u_t = " + eq, "terms": dict(zip(names, Xi[:, 0].tolist(), strict=True)),
+               "library": names, "n_active_terms": int(np.count_nonzero(Xi)), "dx": dx, "dt": dt,
+               "smoothing": p.smoothing, "rows_used": int(A_tr.shape[0]),
+               "validation": {"data": f"last {p.holdout_fraction:.0%} of the time grid", "train_r2": r2_tr,
+                              "holdout_r2": r2_va, "passed": passed,
+                              "criterion": f"held-out u_t R^2 >= {p.min_validation_r2}"},
+               "strong_model": passed}
+        out = Out(res)
+        out.check("model_found", np.count_nonzero(Xi) > 0, None, severity="warning")
+        out.check("held_out_validation", passed, res["validation"], severity="warning")
+        if not passed:
+            out.warnings.append("The candidate PDE did not pass held-out validation: treat it as unsupported.")
+        out.warnings.append("Discovered equations are candidates (library-limited, data-dependent), not established laws.")
+        return out
+
     @algorithm("generate_hypotheses", inputs=HypothesisInputs, capabilities=["hypothesis_generation"],
                backend="rule-based templates over discovered structure",
                assumptions=["Generated hypotheses are proposals that require independent testing"])

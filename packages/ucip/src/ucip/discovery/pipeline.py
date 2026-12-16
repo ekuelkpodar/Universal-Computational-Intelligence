@@ -250,6 +250,22 @@ class DiscoveryPipeline:
                     if c["complexity"] and key not in seen:
                         seen.add(key)
                         cands.append(c)
+            # weak-form SINDy needs no pointwise derivatives, so it is the more robust variant on noisy data
+            window = min(41, (n_train // 5) | 1)
+            if n_train >= 60 and window >= 7:
+                for deg in range(1, req.max_polynomial_degree + 1):
+                    for thr in (0.01, 0.05, 0.2):
+                        res = self._call(doc, "mechanism", "scientific_discovery", "weak_sindy",
+                                         {"X": X, "t": tt, "variables": states, "degree": deg, "threshold": thr,
+                                          "window": window})
+                        if not res:
+                            continue
+                        c = self._candidate_from_sindy(res, f"Weak SINDy degree {deg}, threshold {thr}", states, deg)
+                        c["threshold"], c["source_job"], c["variant"] = thr, doc["jobs"][-1], "weak_form"
+                        key = repr(sorted(c["equations"].items()))
+                        if c["complexity"] and key not in seen:
+                            seen.add(key)
+                            cands.append(c)
             dt = float(np.median(np.diff(np.asarray(tt, float))))
             dmd = self._call(doc, "mechanism", "scientific_discovery", "dmd", {"snapshots": X, "dt": dt})
             if dmd:
@@ -436,9 +452,12 @@ class DiscoveryPipeline:
             promising = [c for c in ctx["candidates"] if c["family"] == "sindy"
                          and (c.get("validation", {}).get("skill_vs_baseline") or 0) > 0.5]
             for c in sorted(promising, key=lambda c: c["validation"]["holdout_rmse"])[:6]:
-                res = self._call(doc, "validation", "scientific_discovery", "sindy",
-                                 {"X": Xn, "t": tr[t].tolist(), "variables": states, "degree": c["degree"],
-                                  "threshold": c.get("threshold", 0.05)})
+                weak = c.get("variant") == "weak_form"
+                args = {"X": Xn, "t": tr[t].tolist(), "variables": states, "degree": c["degree"],
+                        "threshold": c.get("threshold", 0.05)}
+                if weak:
+                    args["window"] = min(41, (len(Xn) // 5) | 1)
+                res = self._call(doc, "validation", "scientific_discovery", "weak_sindy" if weak else "sindy", args)
                 if res:
                     alt = self._candidate_from_sindy(res, "perturbed", states, c["degree"])
                     same = all(_support(alt["equations"][s]) == _support(c["equations"][s]) for s in states)
@@ -505,7 +524,8 @@ class DiscoveryPipeline:
         holdout, keep = self._holdout_record(ctx)
         doc["holdout"] = holdout
         doc["candidates"] = [{**{k: c.get(k) for k in ("name", "family", "kind", "equations", "calibrated_equations", "expression",
-                                                        "complexity", "validation", "status", "hypothesis_id", "latex")},
+                                                        "complexity", "validation", "status", "hypothesis_id", "latex",
+                                                        "variant")},
                               "holdout_prediction": ({v: [c["prediction"][v][i] for i in keep] for v in c["prediction"]}
                                                      if c.get("prediction") and keep is not None else None)}
                              for c in ctx["candidates"]]

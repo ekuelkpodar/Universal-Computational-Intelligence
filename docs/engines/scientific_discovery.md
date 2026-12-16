@@ -20,6 +20,13 @@ law.
   variable isolated with exponent 1.
 - **Scaling laws**: OLS in log–log space with t confidence intervals for exponents; comparison with
   expected exponents.
+- **Weak-form SINDy** (Messenger & Bortz 2021): multiply `ẋ = Θ(x)ξ` by compactly supported test
+  functions `φ_k(t) = ((t−a)(b−t))^p` and integrate by parts, `−∫φ_k' x dt = ∫φ_k Θ(x) dt · ξ`, so no pointwise
+  derivative is formed. The same STLSQ solves the resulting Galerkin system.
+- **PDE-FIND** (Rudy et al. 2017): `u_t = Θ(u, u_x, u_xx, …) ξ` with a library of products `u^a ∂ʲu/∂xʲ`,
+  finite-difference derivatives (optional Savitzky–Golay smoothing), STLSQ, and a held-out time block.
+- **Hankel DMD** (Arbabi & Mezić 2017): exact DMD on a Hankel matrix of delayed observables, which gives
+  Koopman eigenvalues from a single measured signal when the full state is not observed.
 - **Latent SINDy**: PCA/SVD reduction to an energy-selected latent space followed by SINDy.
 - **Hidden-variable test**: improvement from delay augmentation and false-nearest-neighbour embedding
   dimension (heuristic indicators).
@@ -37,6 +44,9 @@ law.
 | `buckingham_pi` | sympy exact rational null space | implemented |
 | `scaling_law` | OLS in log space (numpy/scipy) | implemented |
 | `latent_sindy` | numpy SVD/PCA + numpy STLSQ | implemented |
+| `weak_sindy` | numpy Galerkin weak form + STLSQ | implemented |
+| `pde_find` | numpy finite differences + STLSQ | implemented |
+| `hankel_dmd` | numpy exact DMD on delay coordinates | implemented |
 | `hidden_variable_test` | numpy (delay-augmented regression + false nearest neighbours) | implemented |
 | `model_comparison` | scipy least_squares + AIC/BIC + solve_ivp out-of-sample simulation | implemented |
 | `generate_hypotheses` | rule-based templates over discovered structure | implemented |
@@ -65,9 +75,11 @@ SINDy O(iterations × n·p²) for p library terms; subset search O(C(p, k)) capp
 DMD O(n m r); Buckingham π O(variables³).
 
 ## Known limitations
-Library-bound discovery (cannot find terms outside the library); derivative estimation amplifies noise;
-no weak-form SINDy, control inputs (SINDYc), ensembles or PDE discovery; hidden-variable test is
-heuristic; PySR requires a Julia installation.
+Library-bound discovery (cannot find terms outside the library); derivative estimation amplifies noise
+(the weak form helps for ODEs; on the Lotka–Volterra benchmark Savitzky–Golay-smoothed SINDy does about as
+well at 5% noise and better at 10%); PDE-FIND uses finite differences and already chooses wrong terms at 1%
+noise, and a high held-out R² does not certify the support; no weak-form PDE discovery, control inputs
+(SINDYc) or ensembles; hidden-variable test is heuristic; PySR requires a Julia installation.
 
 ## Example use cases
 - Recover Lotka–Volterra equations from population time series.
@@ -82,8 +94,13 @@ heuristic; PySR requires a Julia installation.
 ## Validation benchmark
 Noise-free Lotka–Volterra coefficients recovered within 5%, correct support with 1% noise (Savitzky–Golay);
 Lorenz support recovered; pure noise flagged as having no structure; pendulum π group `T·√(g/L)`;
-harmonic-oscillator energy found as an invariant.
+harmonic-oscillator energy found as an invariant. Weak SINDy finds the Lotka–Volterra support in at least
+18 of 20 draws of 5% noise, against at most 10 for pointwise finite-difference SINDy. PDE-FIND recovers
+Burgers (`−u u_x + 0.1 u_xx`, exact Cole–Hopf solution), KdV (`−6 u u_x − u_xxx`, exact two-soliton; a single
+soliton is a travelling wave and only identifies `u_t = −c u_x`) and the heat equation, each within 2%, and
+fails validation on 1%-noise data. Hankel DMD recovers `−0.1 ± 3i` and `±7i` from one observable to 1e-8.
 
 ## Implementation status
-**Partial.** 11 algorithms implemented and tested plus the optional PySR adapter (14 tests). Planned:
-DeepXDE PINNs, neural operators, weak-form SINDy, SINDYc, ensemble SINDy, PyKoopman, PDE-FIND.
+**Partial.** 14 algorithms implemented and tested plus the optional PySR adapter. The discovery pipeline
+fits weak-form SINDy candidates next to the pointwise ones. Planned: DeepXDE PINNs, neural operators,
+weak-form PDE discovery, HAVOK, SINDYc, ensemble SINDy, PyKoopman.

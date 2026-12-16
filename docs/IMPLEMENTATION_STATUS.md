@@ -26,9 +26,9 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Item | Value | Source |
 |---|---|---|
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
-| Algorithms registered | 418 (417 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
+| Algorithms registered | 421 (420 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 348 reference tests, 0 failures, 184 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 445 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
+| Full test suite | 451 passed, 0 failed, 20 skipped (the examples, which are opt-in) | `pytest tests` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -77,7 +77,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 36 | inverse_problems | implemented | 8 | Dense linear algebra (≤ 3000 unknowns). Local identifiability only. |
 | 37 | data_assimilation | implemented | 9 | Dense covariances, no localisation. Strong-constraint 4D-Var. |
 | 38 | formal_verification | partial | 12 | No stormpy adapter (MDP reachability is unbounded max/min only, no rewards), IC3/PDR or full LTL liveness. cvc5 cross-check is optional. |
-| 39 | scientific_discovery | partial | 12 (11 available) | PySR adapter optional (needs Julia). |
+| 39 | scientific_discovery | partial | 15 (14 available) | PySR adapter optional (needs Julia). PDE-FIND is finite-difference only (no weak-form PDE); no SINDYc or ensembles. |
 | 40 | autonomous_research | partial | 3 | POM/ABC, candidate ranking and planning only. The multi-agent loop lives in `ucip.discovery.research`. |
 
 Each engine's own page under `docs/engines/` lists its algorithms, assumptions, references, benchmark and full
@@ -132,7 +132,7 @@ Security (see `docs/SECURITY_MODEL.md`):
 Science:
 14. Validation uses synthetic benchmarks with known answers. There are no comparisons on external reference
     datasets yet, and no claims are made about real-world performance.
-15. Discovery supports polynomial-library ODEs. Delay, PDE and stochastic model discovery are not covered.
+15. ~~Discovery supports polynomial-library ODEs only.~~ Partly fixed: weak-form SINDy (also used by the discovery pipeline), PDE-FIND and Hankel (delay-embedding) DMD. Noisy-PDE (weak-form) and stochastic model discovery are not covered.
 
 ## Continuation plan
 
@@ -170,7 +170,7 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
      licensing decision for the organization. It is not taken here.
 6. **External validation.** For each engine, add at least one comparison against a published reference
    dataset with citation (14), recorded in `docs/SCIENTIFIC_VALIDATION.md`. Never use fabricated values.
-7. **Discovery scope.** Weak-form SINDy for noisy data, delay embeddings, PDE-FIND (15).
+7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
 8. **Operations.** Postgres store option, object storage for artifacts, metrics/tracing, load tests. A
    production-readiness claim needs all of these plus step 2's review.
 

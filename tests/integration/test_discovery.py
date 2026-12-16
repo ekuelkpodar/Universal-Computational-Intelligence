@@ -157,3 +157,27 @@ def test_allowed_engines_is_enforced(plat):
     assert any(c.get("status") == "not_allowed" for c in calls)
     for jid in res["jobs"]:
         assert plat.jobs.get(jid)["engine_id"] in allowed
+
+
+def test_dynamics_investigation_includes_weak_form_candidates(plat):
+    from ucip.engines.scientific_discovery import lotka_volterra_data
+
+    t = np.linspace(0, 20, 801)
+    X = lotka_volterra_data(t)
+    X = X + 0.03 * X.std(axis=0) * np.random.default_rng(3).standard_normal(X.shape)
+    ds = plat.datasets.register_dataframe(pd.DataFrame({"t": t, "x": X[:, 0], "y": X[:, 1]}), name="lv-noisy")
+    inv = plat.discovery.create(InvestigationRequest(question="What dynamics govern x and y?", dataset_id=ds["id"],
+                                                     max_polynomial_degree=2))
+    res = plat.discovery.run(inv["id"])
+    assert res["status"] == "succeeded", res.get("error")
+    cands = res["candidates"]
+    weak = [c for c in cands if c.get("variant") == "weak_form"]
+    assert weak, [c["name"] for c in cands]
+    true_support = {"x": ["x", "x*y"], "y": ["x*y", "y"]}
+    import re
+
+    def support(eqs):
+        return {v: sorted(re.findall(r"\*([\w^*]+)", e)) + (["c"] if re.match(r"^-?[\d.]+( |$)", e) else [])
+                for v, e in eqs.items()}
+
+    assert any(support(c["equations"]) == true_support for c in weak)

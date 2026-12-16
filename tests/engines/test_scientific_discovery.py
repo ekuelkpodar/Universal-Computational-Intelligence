@@ -155,3 +155,111 @@ def test_invalid_inputs(run, bad):
 def test_unsafe_dimension_string(run):
     r = run(E, "buckingham_pi", expect_success=False, variables={"a": "__import__('os')", "b": "L"})
     assert r.status.value == "failed"
+
+
+# --------------------------------------------------------------------------- weak SINDy, Hankel DMD, PDE-FIND
+def _support(eqs: dict) -> dict:
+    """Active library terms per equation ('c' for a constant)."""
+    import re
+
+    return {v: sorted(re.findall(r"\*([\w^*]+)", rhs)) + (["c"] if re.match(r"^-?[\d.]+( |$)", rhs) else [])
+            for v, rhs in eqs.items()}
+
+
+LV_SUPPORT = {"x": ["x", "x*y"], "y": ["x*y", "y"]}
+
+
+def test_weak_sindy_support_recovery_rate_under_noise(run):
+    """Over 20 draws of 5% noise, the weak form finds the Lotka-Volterra support far more often than pointwise
+    finite-difference SINDy. (Savitzky-Golay-smoothed SINDy does as well on this benchmark; the claim is only about
+    unsmoothed derivatives.)"""
+    t = np.linspace(0, 30, 3001)
+    X = lotka_volterra_data(t)
+    weak = fd = 0
+    for seed in range(20):
+        Xn = X + 0.05 * np.std(X, axis=0) * np.random.default_rng(seed).standard_normal(X.shape)
+        common = dict(t=t.tolist(), X=Xn.tolist(), variables=["x", "y"], threshold=0.1)
+        w = run("scientific_discovery", "weak_sindy", window=201, **common).outputs
+        weak += _support(w["equations"]) == LV_SUPPORT
+        fd += _support(run("scientific_discovery", "sindy", backend="numpy", **common).outputs["equations"]) == LV_SUPPORT
+        if seed == 0:
+            c = w["coefficients"]
+            for (v, term), true in {("x", "x"): 1.0, ("x", "x*y"): -0.5, ("y", "y"): -1.0, ("y", "x*y"): 0.2}.items():
+                assert c[v][term] == pytest.approx(true, rel=0.03)
+            assert w["validation"]["passed"]
+    assert weak >= 18 and fd <= 10, (weak, fd)
+
+
+def test_weak_sindy_rejects_too_few_test_functions(run):
+    t = np.linspace(0, 1, 40)
+    r = run("scientific_discovery", "weak_sindy", expect_success=False, t=t.tolist(),
+            X=np.column_stack([t, t]).tolist(), variables=["a", "b"], window=41, degree=3)
+    assert "test functions" in r.errors[0]
+
+
+def test_hankel_dmd_recovers_eigenvalues_from_one_observable(run):
+    t = np.arange(0, 20, 0.01)
+    y = 2 * np.exp(-0.1 * t) * np.cos(3 * t) + 0.5 * np.cos(7 * t + 1)
+    o = run("scientific_discovery", "hankel_dmd", t=t.tolist(), y=y.tolist(), delays=40, rank=4).outputs
+    lam = np.array(o["continuous_eigenvalues"]["real"]) + 1j * np.array(o["continuous_eigenvalues"]["imag"])
+    for true in (-0.1 + 3j, -0.1 - 3j, 7j, -7j):
+        assert np.min(np.abs(lam - true)) < 1e-8
+    assert o["validation"]["forecast_relative_error"] < 1e-8
+    # with a single delay row the state is one number, so only one real eigenvalue fits: forecasting then fails
+    bad = run("scientific_discovery", "hankel_dmd", t=t.tolist(), y=y.tolist(), delays=2, rank=1).outputs
+    assert not bad["validation"]["passed"]
+
+
+def _kdv_two_soliton(x, t, k1=1.6, k2=1.0, d1=-4.0, d2=0.0):
+    """Exact 2-soliton of u_t + 6 u u_x + u_xxx = 0 (Hirota): u = 2 (log F)_xx."""
+    T, Xg = np.meshgrid(t, x, indexing="ij")
+    A = ((k1 - k2) / (k1 + k2)) ** 2
+    e1, e2 = np.exp(k1 * Xg - k1 ** 3 * T + d1), np.exp(k2 * Xg - k2 ** 3 * T + d2)
+    e12 = A * e1 * e2
+    F = 1 + e1 + e2 + e12
+    Fx = k1 * e1 + k2 * e2 + (k1 + k2) * e12
+    Fxx = k1 ** 2 * e1 + k2 ** 2 * e2 + (k1 + k2) ** 2 * e12
+    return 2 * (F * Fxx - Fx ** 2) / F ** 2
+
+
+def _burgers_cole_hopf(x, t, nu):
+    """Exact Burgers solution u = -2 nu phi_x / phi with phi a positive solution of the heat equation."""
+    T, Xg = np.meshgrid(t, x, indexing="ij")
+    phi = 2 + np.exp(-nu * T) * np.cos(Xg) + 0.5 * np.exp(-4 * nu * T) * np.cos(2 * Xg + 0.3)
+    phix = -np.exp(-nu * T) * np.sin(Xg) - np.exp(-4 * nu * T) * np.sin(2 * Xg + 0.3)
+    return -2 * nu * phix / phi
+
+
+def test_pde_find_burgers_kdv_heat(run):
+    x = np.linspace(-np.pi, np.pi, 256, endpoint=False)
+    t = np.linspace(0, 2, 201)
+    o = run("scientific_discovery", "pde_find", x=x.tolist(), t=t.tolist(), u=_burgers_cole_hopf(x, t, 0.1).tolist(),
+            threshold=0.01).outputs
+    active = {k: v for k, v in o["terms"].items() if v}
+    assert set(active) == {"u*u_x", "u_xx"} and o["validation"]["passed"]
+    assert active["u*u_x"] == pytest.approx(-1.0, rel=0.01) and active["u_xx"] == pytest.approx(0.1, rel=0.01)
+
+    x = np.linspace(-15, 15, 512)
+    t = np.linspace(-3, 3, 301)
+    o = run("scientific_discovery", "pde_find", x=x.tolist(), t=t.tolist(), u=_kdv_two_soliton(x, t).tolist(),
+            threshold=0.1).outputs
+    active = {k: v for k, v in o["terms"].items() if v}
+    assert set(active) == {"u*u_x", "u_xxx"}
+    assert active["u*u_x"] == pytest.approx(-6.0, rel=0.02) and active["u_xxx"] == pytest.approx(-1.0, rel=0.02)
+
+    x = np.linspace(0, 2 * np.pi, 128, endpoint=False)
+    t = np.linspace(0, 1, 201)
+    T, Xg = np.meshgrid(t, x, indexing="ij")
+    U = np.exp(-0.5 * T) * np.sin(Xg) + 0.3 * np.exp(-4.5 * T) * np.cos(3 * Xg)
+    o = run("scientific_discovery", "pde_find", x=x.tolist(), t=t.tolist(), u=U.tolist(), threshold=0.01).outputs
+    assert {k for k, v in o["terms"].items() if v} == {"u_xx"} and o["terms"]["u_xx"] == pytest.approx(0.5, rel=0.01)
+
+
+def test_pde_find_flags_noisy_data(run):
+    x = np.linspace(-np.pi, np.pi, 256, endpoint=False)
+    t = np.linspace(0, 2, 201)
+    U = _burgers_cole_hopf(x, t, 0.1)
+    Un = U + 0.01 * np.std(U) * np.random.default_rng(1).standard_normal(U.shape)
+    r = run("scientific_discovery", "pde_find", x=x.tolist(), t=t.tolist(), u=Un.tolist(), threshold=0.01)
+    assert not r.outputs["validation"]["passed"] and not r.outputs["strong_model"]
+    assert any("did not pass" in w for w in r.warnings)
