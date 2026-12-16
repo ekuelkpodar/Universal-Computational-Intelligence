@@ -18,18 +18,10 @@ export async function runJob(engineId: string, algorithmId: string, inputs: Dict
 }
 
 /** Re-submit a finished job's exact request (same inputs, parameters and seed) with the result cache disabled. */
+/** Re-run a job with the cache off through the server, which links the new job to the original
+ *  (`reproduction_of`, `reproductions`) and records a hash-based `reproduction` verdict. */
 export async function reproduceJob(job: Job): Promise<Job> {
-  const req = job.request ?? {}
-  const body: Dict = {
-    algorithm_id: job.algorithm_id,
-    inputs: req.inputs ?? {},
-    parameters: req.parameters ?? {},
-    use_cache: false,
-  }
-  if (req.seed !== undefined && req.seed !== null) body.seed = req.seed
-  if (req.experiment_id) body.experiment_id = req.experiment_id
-  if (req.timeout_s) body.timeout_s = req.timeout_s
-  let next = await post<Job>(`/engines/${encodeURIComponent(job.engine_id)}/execute`, body, { wait: 30 })
+  let next = await post<Job>(`/jobs/${encodeURIComponent(job.id)}/reproduce`, {}, { wait: 30 })
   const started = Date.now()
   while (!TERMINAL.has(next.status) && Date.now() - started < 600_000) {
     await new Promise((r) => setTimeout(r, 800))

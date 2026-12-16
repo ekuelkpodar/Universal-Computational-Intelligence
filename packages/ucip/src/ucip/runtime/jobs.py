@@ -195,7 +195,7 @@ class JobManager:
 
     # --------------------------------------------------------------- public
     def submit(self, request: EngineRequest, *, owner: str | None = None, priority: int = 5, project_id: str | None = None,
-               memory_mb: int | None = None, parent: str | None = None) -> dict[str, Any]:
+               memory_mb: int | None = None, parent: str | None = None, reproduction_of: str | None = None) -> dict[str, Any]:
         engine = self.registry.get(request.engine_id)
         if not engine.enabled:
             raise PermissionError(f"engine '{request.engine_id}' is disabled")
@@ -215,13 +215,14 @@ class JobManager:
                "progress": 0.0, "message": "queued", "request": request.model_dump(mode="json"), "owner": owner,
                "priority": priority, "experiment_id": request.experiment_id, "project_id": project_id,
                "cache_key": cache_key, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
-               "supervisor": supervisor_tag(),
+               "supervisor": supervisor_tag(), "reproduction_of": reproduction_of,
                "resources": engine.estimate_resources(request.algorithm_id, {**inputs, **params}).model_dump()}
         cacheable = request.use_cache and (algo_md.deterministic or request.seed is not None)
         if cacheable and (hit := self.store.cache_get(cache_key)):
             prev = self.store.jobs.get(hit)
             if prev and prev.get("status") == "succeeded":
                 job.update(status="succeeded", progress=1.0, message="cache hit", result=prev["result"], cached_from=hit,
+                           outputs_hash=prev.get("outputs_hash"),
                            started_at=job["created_at"], ended_at=utcnow().isoformat())
                 job["result"]["cached"] = True
                 self.store.jobs.put(job)
@@ -252,6 +253,33 @@ class JobManager:
                                        message="failed", ended_at=utcnow().isoformat())
                 n += 1
         return n
+
+    def reproduce(self, job_id: str, *, owner: str | None = None) -> dict[str, Any]:
+        """Re-run a finished job from its recorded request with the cache off.
+
+        The new job carries ``reproduction_of``. When it finishes it gets a ``reproduction`` verdict
+        (identical output hash or not), and the original job lists it under ``reproductions``.
+        """
+        orig = self.get(job_id)
+        if orig["status"] != ExecutionStatus.SUCCEEDED.value:
+            raise ValueError(f"only succeeded jobs can be reproduced (job {job_id} is {orig['status']})")
+        req = EngineRequest.model_validate({**orig["request"], "use_cache": False})
+        return self.submit(req, owner=owner, priority=orig.get("priority", 5), reproduction_of=job_id,
+                           memory_mb=(orig.get("limits") or {}).get("memory_mb"))
+
+    def _record_reproduction(self, job_id: str, orig_id: str, status: ExecutionStatus, outputs_hash: str | None) -> None:
+        orig = self.store.jobs.get(orig_id)
+        if orig is None:
+            return
+        original_hash = orig.get("outputs_hash") or stable_hash((orig.get("result") or {}).get("outputs"))
+        identical = status == ExecutionStatus.SUCCEEDED and outputs_hash == original_hash
+        verdict = {"of": orig_id, "identical_outputs": identical, "original_hash": original_hash, "new_hash": outputs_hash,
+                   "status": status.value, "checked_at": utcnow().isoformat()}
+        self.store.jobs.update(job_id, reproduction=verdict)
+        with self.store.lock:
+            reps = list((self.store.jobs.get(orig_id) or {}).get("reproductions") or [])
+            reps.append({"job_id": job_id, "identical_outputs": identical, "checked_at": verdict["checked_at"]})
+            self.store.jobs.update(orig_id, reproductions=reps)
 
     def run_sync(self, request: EngineRequest, **kw: Any) -> dict[str, Any]:
         job = self.submit(request, **kw)
@@ -332,8 +360,14 @@ class JobManager:
                 else:
                     status, result, err = self._run_thread(job_id, req, timeout)
                     kind = _result_failure_kind(status, result)
+                outputs_hash = None
                 if result is not None:
+                    # hash before large outputs move to artifacts, so reproductions compare the actual values
+                    outputs_hash = stable_hash(result.get("outputs"))
+                    self.store.jobs.update(job_id, outputs_hash=outputs_hash)
                     result = self._externalize_large(result, job.get("owner"))
+                if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
+                    self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash)
                 self._finish(job_id, status, result, err, failure_kind=kind)
                 if status == ExecutionStatus.SUCCEEDED and cacheable:
                     self.store.cache_put(job["cache_key"], job_id)

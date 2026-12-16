@@ -276,3 +276,16 @@ def test_worker_loads_engines_before_memory_limit_when_forkserver_started_cold(t
     script.write_text(COLD_FORKSERVER)
     r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=300, cwd=tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr[-2000:]
+
+
+def test_job_reproduction_is_recorded(thread_jobs):
+    orig = thread_jobs.run_sync(req("stochastic_processes", "brownian_motion", seed=11, n_paths=20, n_steps=10))
+    assert orig["outputs_hash"]
+    again = thread_jobs.wait(thread_jobs.reproduce(orig["id"], owner="bob")["id"], timeout=60)
+    assert again["reproduction_of"] == orig["id"] and again["message"] != "cache hit"
+    assert again["reproduction"]["identical_outputs"] is True
+    assert again["reproduction"]["original_hash"] == again["reproduction"]["new_hash"] == orig["outputs_hash"]
+    assert [r["job_id"] for r in thread_jobs.get(orig["id"])["reproductions"]] == [again["id"]]
+    failed = thread_jobs.run_sync(req("numerical", "quad", expression="nope(", lower=0, upper=1))
+    with pytest.raises(ValueError):
+        thread_jobs.reproduce(failed["id"])

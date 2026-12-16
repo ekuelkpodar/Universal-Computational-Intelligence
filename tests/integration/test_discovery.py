@@ -35,6 +35,7 @@ def test_relationship_investigation_supports_true_law_and_never_proves(plat):
     assert "proven" not in statuses and statuses <= {"provisionally_supported", "inconclusive", "contradicted"}
     assert "Limitations" in res["report_markdown"]
     assert len(res["jobs"]) >= 3
+    _assert_stored_predictions_match_validation(res)
 
 
 def test_noise_only_is_not_supported(plat):
@@ -120,3 +121,39 @@ def test_dynamics_investigation_recovers_lotka_volterra(plat):
     assert _support(eqs["predator"]) == {"predator", "prey*predator"}
     # baseline-only / degree-1 linear candidates must not be supported (residual structure)
     assert all(c["family"] != "baseline" for c in supported)
+    _assert_stored_predictions_match_validation(res)
+
+
+def _assert_stored_predictions_match_validation(res):
+    """The stored held-out record reproduces every candidate's reported RMSE exactly (no re-simulation needed)."""
+    ho = res["holdout"]
+    assert ho and not ho["downsampled"] and ho["stored_points"] == ho["n_points"] == len(ho["x"])
+    checked = 0
+    for c in res["candidates"]:
+        pred, rmse = c.get("holdout_prediction"), (c.get("validation") or {}).get("holdout_rmse")
+        if pred is None or rmse is None:
+            continue
+        per_var = [np.sqrt(np.mean((np.asarray(ho["observed"][v]) - np.asarray(pred[v])) ** 2)) for v in ho["variables"]]
+        assert np.mean(per_var) == pytest.approx(rmse, rel=1e-9), c["name"]
+        checked += 1
+    assert checked >= 2
+
+
+def test_allowed_engines_is_enforced(plat):
+    from ucip.core.errors import InputValidationError
+
+    ds = plat.datasets.register_dataframe(_linear(4), name="linear-allow")
+    with pytest.raises(InputValidationError):
+        plat.discovery.create(InvestigationRequest(question="What is y?", dataset_id=ds["id"], allowed_engines=["no_such_engine"]))
+    with pytest.raises(InputValidationError):
+        plat.research.create(ResearchRequest(question="What is y?", dataset_ids=[ds["id"]], allowed_engines=["no_such_engine"]))
+    allowed = ["statistical", "machine_learning"]
+    inv = plat.discovery.create(InvestigationRequest(question="What determines y?", dataset_id=ds["id"],
+                                                     target_columns=["y"], allowed_engines=allowed))
+    res = plat.discovery.run(inv["id"])
+    calls = [c for s in res["stages"].values() for c in s.get("calls", [])]
+    ran = {c["engine"] for c in calls if c.get("status") != "not_allowed"}
+    assert ran <= set(allowed)
+    assert any(c.get("status") == "not_allowed" for c in calls)
+    for jid in res["jobs"]:
+        assert plat.jobs.get(jid)["engine_id"] in allowed

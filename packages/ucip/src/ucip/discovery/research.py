@@ -79,6 +79,9 @@ class ResearchRequest(BaseModel):
     use_llm: bool = Field(False, description="allow the configured LLM provider to draft narrative and propose hypotheses")
     reproduce_top_k: int = Field(2, ge=0, le=20)
     seed: int = 0
+    allowed_engines: list[str] | None = Field(
+        None, description="restrict the engines this run may use (None = any registered engine); calls to others are "
+                          "skipped and logged")
 
 
 class _Budget(Exception):
@@ -96,8 +99,11 @@ class ResearchOrchestrator:
 
     # ---------------------------------------------------------------- records
     def create(self, req: ResearchRequest, owner: str | None = None) -> dict[str, Any]:
+        from ucip.discovery.pipeline import check_allowed_engines
+
         for d in req.dataset_ids:
             self.p.datasets.get(d)  # raises if unknown
+        check_allowed_engines(self.p.registry, req.allowed_engines)
         doc = {"id": new_id("rp"), "kind": "research", "question": req.question, "request": req.model_dump(mode="json"),
                "owner": owner, "status": "queued", "budget": req.budget.model_dump(), "usage": {"jobs": 0, "seconds": 0.0,
                "investigations": 0}, "steps": [], "completed_steps": [], "approvals": {}, "pending_approval": None,
@@ -165,6 +171,10 @@ class ResearchOrchestrator:
 
     def _job(self, doc, role: str, engine_id: str, algorithm_id: str, inputs: dict[str, Any], use_cache: bool = True,
              seed: int = 0) -> dict[str, Any] | None:
+        allowed = (doc.get("request") or {}).get("allowed_engines")
+        if allowed is not None and engine_id not in allowed:
+            self._log(doc, role, f"skip {engine_id}.{algorithm_id}", reason="engine not in this run's allowed_engines")
+            return None
         try:
             eng = self.p.registry.get(engine_id)
             if not eng.algorithm_metadata(eng._algo(algorithm_id)).available:
@@ -319,6 +329,7 @@ class ResearchOrchestrator:
             ir = InvestigationRequest(question=req.question, dataset_id=ds, domain=req.domain, objective=req.objective,
                                       target_columns=req.target_columns, time_column=req.time_column,
                                       known_constraints=req.known_constraints, literature=req.literature, seed=req.seed,
+                                      allowed_engines=req.allowed_engines,
                                       budget_s=max(1.0, req.budget.max_seconds - doc["usage"]["seconds"]))
             inv = self.p.discovery.create(ir, owner=doc.get("owner"))
             doc["investigation_ids"].append(inv["id"])

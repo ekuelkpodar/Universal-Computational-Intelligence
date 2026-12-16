@@ -99,6 +99,7 @@ export default function Research() {
         use_llm: f.useLlm,
         reproduce_top_k: Number(f.reproduce),
         seed: Number(f.seed) || 0,
+        allowed_engines: permitted,
       }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['research'] })
@@ -186,9 +187,14 @@ export default function Research() {
                 </div>
               </Card>
               <Card title="Permitted engines" subtitle="Engines the orchestrator may call">
-                <Notice tone="warn" className="mb-2">
-                  The current API (<code className="font-mono">ResearchRequest</code>) has no permitted-engines field, so this selection is not sent and cannot be enforced server-side yet. The orchestrator only calls engines through its fixed role steps.
+                <Notice tone="info" className="mb-2">
+                  Sent as <code className="font-mono">allowed_engines</code> and enforced server-side: calls to unchecked engines are skipped and logged as <code className="font-mono">not_allowed</code>, which can leave stages without results. Leave everything checked to allow all engines.
                 </Notice>
+                {permitted && (
+                  <button type="button" className="mb-1 text-xs underline" onClick={() => setPermitted(null)}>
+                    reset to all engines
+                  </button>
+                )}
                 <div className="grid max-h-48 grid-cols-2 gap-x-2 overflow-y-auto">
                   {allEngines.map((e) => (
                     <Checkbox key={e} label={<span className="font-mono text-[11px]">{e}</span>} checked={perm.includes(e)} onChange={(b) => setPermitted(b ? [...perm, e] : perm.filter((x) => x !== e))} />

@@ -109,12 +109,10 @@ limitations.
 ## Known gaps and defects (open)
 
 API and runtime:
-1. Discovery runs do not store each candidate's predictions. The web workbench re-simulates candidates for the
-   observed-vs-predicted chart.
-2. `ResearchRequest` has no field restricting which engines the research agents may use. The UI checklist is
-   marked "not enforced".
+1. ~~Discovery runs do not store each candidate's predictions.~~ Fixed: hold-out window and per-candidate predictions are stored (at most 2,000 points, downsampling recorded).
+2. ~~`ResearchRequest` has no engine allow-list.~~ Fixed: `allowed_engines` on research and investigation requests, enforced in the orchestrator and pipeline.
 3. ~~`POST /workflow-runs/{id}/replay` runs synchronously inside the request.~~ Fixed: replay returns 202 and runs on the orchestration pool.
-4. Jobs do not record that they are reproductions of another job. The reproduction result is only returned to the caller.
+4. ~~Jobs do not record reproductions.~~ Fixed: `reproduction_of`, a stored verdict on the new job, and a `reproductions` list on the original.
 5. ~~Execution defaults changed in Administration are lost on restart.~~ Fixed: defaults and engine switches are persisted in the store.
 6. Uploaded datasets do not return their `domain` in the list endpoint, so the domain page cannot show
    "already registered".
@@ -148,9 +146,9 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
 2. ~~**Security hardening.**~~ Done 2026-12-16: defusedxml for all untrusted XML, knowledge graph filtered per
    reader, administration settings persisted, CI gates on pip-audit/npm audit/bandit/detect-secrets (and the
    invalid CI workflow file fixed). Still open: an independent review before any deployment claims (gap 13).
-3. **Provenance completeness.** Store candidate predictions in discovery results (1). Add `reproduction_of`
-   to job records (4). Add an engine allow-list to `ResearchRequest` and enforce it in the selector and
-   orchestrator (2).
+3. ~~**Provenance completeness.**~~ Done 2026-12-16: stored hold-out predictions (1), recorded job
+   reproductions with output-hash verdicts (4), and an enforced engine allow-list (2). Every job records
+   its `outputs_hash`, so reproductions are compared on hashes rather than on externalized artifacts.
 4. **Framework cleanup.** Shared `ucip.engines._shared` module and `ExecutionContext.child(seed)` (7).
    Parser whitelist extensions (8). Output size policy (9). `GraphInput` per-edge weight unions and node attributes.
 5. **Partial engines, by value.** System dynamics (pysd import, lookups, loop dominance), numerical (FEM

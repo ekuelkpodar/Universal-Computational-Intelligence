@@ -27,6 +27,9 @@ STAGES = ["question", "profiling", "structure", "patterns", "mechanism", "calibr
           "comparison", "report"]
 
 
+MAX_STORED_POINTS = 2000  # per variable, for held-out observations and each candidate's predictions
+
+
 class InvestigationRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000)
     dataset_id: str | None = None
@@ -43,6 +46,18 @@ class InvestigationRequest(BaseModel):
     max_polynomial_degree: int = Field(2, ge=1, le=4)
     budget_s: float = Field(600, gt=0, le=86_400)
     seed: int = 0
+    allowed_engines: list[str] | None = Field(
+        None, description="restrict the engines this run may use (None = any registered engine); calls to others are "
+                          "skipped and logged")
+
+
+def check_allowed_engines(registry, allowed: list[str] | None) -> None:
+    """Reject allow-lists naming engines that are not registered (a typo would silently disable everything)."""
+    if allowed is None:
+        return
+    unknown = sorted(set(allowed) - set(registry.ids()))
+    if unknown:
+        raise InputValidationError(f"allowed_engines names unknown engines: {unknown}")
 
 
 class DiscoveryPipeline:
@@ -53,6 +68,7 @@ class DiscoveryPipeline:
     def create(self, req: InvestigationRequest, owner: str | None = None) -> dict[str, Any]:
         if not req.dataset_id and not req.data:
             raise InputValidationError("provide dataset_id or inline data")
+        check_allowed_engines(self.p.registry, req.allowed_engines)
         doc = {"id": new_id("inv"), "kind": "investigation", "status": "queued", "stage": None, "question": req.question,
                "request": req.model_dump(mode="json"), "owner": owner, "dataset_id": req.dataset_id,
                "stages": {s: {"status": "pending"} for s in STAGES}, "jobs": [], "hypothesis_ids": [], "candidates": []}
@@ -66,6 +82,11 @@ class DiscoveryPipeline:
               seed: int = 0, timeout_s: float = 300) -> dict[str, Any] | None:
         """Run an engine job; record it in the stage log. Returns the result dict or None if unavailable/failed."""
         log = doc["stages"][stage].setdefault("calls", [])
+        allowed = (doc.get("request") or {}).get("allowed_engines")
+        if allowed is not None and engine_id not in allowed:
+            log.append({"engine": engine_id, "algorithm": algorithm_id, "status": "not_allowed",
+                        "reason": "engine not in this run's allowed_engines"})
+            return None
         try:
             eng = self.p.registry.get(engine_id)
             md = eng.algorithm_metadata(eng._algo(algorithm_id))
@@ -389,6 +410,7 @@ class DiscoveryPipeline:
                     f = compile_numeric(parse_expression(c["expression"], feats), feats)
                     yh = np.broadcast_to(np.asarray(f(*[te[x].to_numpy(float) for x in feats]), float), (len(te),))
                     y = te[target].to_numpy(float)
+                    c["prediction"] = {target: yh.tolist()}
                     ss = float(np.sum((y - y.mean()) ** 2))
                     v.update(holdout_rmse=float(np.sqrt(np.mean((y - yh) ** 2))),
                              holdout_r2=1 - float(np.sum((y - yh) ** 2)) / ss if ss > 0 else None)
@@ -480,14 +502,44 @@ class DiscoveryPipeline:
                                         "limitations": ["Validated only on a held-out split of one dataset; needs independent replication"],
                                         "intended_use": "Research hypothesis; not for operational decisions"}, owner=doc.get("owner"))
         doc["hypothesis_ids"] = hyps
-        doc["candidates"] = [{k: c.get(k) for k in ("name", "family", "kind", "equations", "calibrated_equations", "expression",
-                                                     "complexity", "validation", "status", "hypothesis_id", "latex")} for c in ctx["candidates"]]
+        holdout, keep = self._holdout_record(ctx)
+        doc["holdout"] = holdout
+        doc["candidates"] = [{**{k: c.get(k) for k in ("name", "family", "kind", "equations", "calibrated_equations", "expression",
+                                                        "complexity", "validation", "status", "hypothesis_id", "latex")},
+                              "holdout_prediction": ({v: [c["prediction"][v][i] for i in keep] for v in c["prediction"]}
+                                                     if c.get("prediction") and keep is not None else None)}
+                             for c in ctx["candidates"]]
         table = [{"rank": i + 1, "name": c["name"], "holdout_rmse": c["validation"]["holdout_rmse"],
                   "holdout_r2": c["validation"].get("holdout_r2"), "skill_vs_baseline": c["validation"].get("skill_vs_baseline"),
                   "complexity": c.get("complexity"), "status": c.get("status", "baseline")} for i, c in enumerate(ranked)]
         ctx["ranking"] = table
         return {"ranking": table, "hypotheses": hyps,
                 "note": "Criteria are reported separately (predictive skill, complexity, stability); no single confidence percentage is computed."}
+
+    @staticmethod
+    def _holdout_record(ctx: dict[str, Any], max_points: int = MAX_STORED_POINTS) -> tuple[dict[str, Any] | None, list[int] | None]:
+        """The held-out observations every candidate was scored on, and which points are stored.
+
+        Predictions are stored at the same (uniformly downsampled) indices, so the record shows exactly
+        what validation compared, without re-simulating.
+        """
+        d = ctx.get("d")
+        if d is None:
+            return None, None
+        if ctx.get("objective") == "dynamics" and ctx.get("test_times") is not None:
+            te = d.iloc[ctx["n_train"] - 1:]
+            x, x_label, variables = list(ctx["test_times"]), ctx["time_column"], ctx["states"]
+        elif ctx.get("objective") == "relationship" and ctx.get("test_idx") is not None:
+            te = d.iloc[ctx["test_idx"]]
+            x, x_label, variables = [int(i) for i in te.index], "row", [ctx["target"]]
+        else:
+            return None, None
+        n = len(te)
+        keep = list(range(n)) if n <= max_points else np.linspace(0, n - 1, max_points).round().astype(int).tolist()
+        record = {"x_label": x_label, "x": [x[i] for i in keep], "variables": variables, "n_points": n,
+                  "stored_points": len(keep), "downsampled": n > max_points,
+                  "observed": {v: [float(te[v].iloc[i]) for i in keep] for v in variables}}
+        return record, keep
 
     def _stage_report(self, doc, req, ctx) -> dict[str, Any]:
         from ucip.discovery.report import investigation_report

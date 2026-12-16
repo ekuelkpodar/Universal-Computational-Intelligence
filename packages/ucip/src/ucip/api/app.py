@@ -229,6 +229,17 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
             job = plat.jobs.wait(job["id"], timeout=wait)
         return job
 
+    @app.post(f"{API}/jobs/{{job_id}}/reproduce", status_code=202)
+    def reproduce_job(job_id: str, wait: float = Query(0, ge=0, le=60), p: Principal = Depends(researcher)):
+        """Re-run a job without cache; the new job records ``reproduction_of`` and a ``reproduction`` verdict."""
+        owned(plat.store.jobs.get(job_id), p, "job")
+        try:
+            job = plat.jobs.reproduce(job_id, owner=p.name)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        audit(p, "job_reproduce", job_id, {"job_id": job["id"]})
+        return plat.jobs.wait(job["id"], timeout=wait) if wait else job
+
     @app.get(f"{API}/engines/{{engine_id}}/health")
     def engine_health(engine_id: str, p: Principal = Depends(viewer)):
         return plat.registry.get(engine_id).health_check()

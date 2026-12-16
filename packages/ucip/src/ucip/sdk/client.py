@@ -168,17 +168,17 @@ class UCIP:
     def cancel(self, job_id: str) -> dict[str, Any]:
         return self._b.cancel(job_id)
 
-    def reproduce(self, job_id: str) -> dict[str, Any]:
-        """Re-run a job without cache and compare outputs (hash) with the original."""
-        from ucip.core.serialization import stable_hash
+    def reproduce(self, job_id: str, timeout: float = 3600) -> dict[str, Any]:
+        """Re-run a job without cache and compare output hashes with the original.
 
-        orig = self._b.job(job_id)
-        req = orig["request"]
-        again = self.run(req["engine_id"], req["algorithm_id"], seed=req.get("seed"), parameters=req.get("parameters"),
-                         use_cache=False, **req.get("inputs", {}))
-        a, b = stable_hash((orig.get("result") or {}).get("outputs")), stable_hash(again.outputs)
-        return {"original_job": job_id, "new_job": again.job["id"], "identical_outputs": a == b,
-                "original_hash": a, "new_hash": b}
+        The new job is linked to the original (``reproduction_of``), and the original lists it under
+        ``reproductions``, so the check is part of the provenance record.
+        """
+        new = self.wait(self._b.reproduce(job_id)["id"], timeout=timeout)
+        verdict = new.get("reproduction") or {}
+        return {"original_job": job_id, "new_job": new["id"], "status": new["status"],
+                "identical_outputs": bool(verdict.get("identical_outputs")),
+                "original_hash": verdict.get("original_hash"), "new_hash": verdict.get("new_hash")}
 
     # data
     def upload(self, data: str | Path | Any, name: str | None = None, **meta: Any) -> dict[str, Any]:
@@ -258,6 +258,9 @@ class _Local:
 
     def job(self, jid):
         return self.p.jobs.get(jid)
+
+    def reproduce(self, jid):
+        return self.p.jobs.reproduce(jid, owner="local")
 
     def cancel(self, jid):
         return self.p.jobs.cancel(jid)
@@ -342,6 +345,9 @@ class _Remote:
 
     def job(self, jid):
         return self._j(self.c.get(f"/jobs/{jid}"))
+
+    def reproduce(self, jid):
+        return self._j(self.c.post(f"/jobs/{jid}/reproduce"))
 
     def cancel(self, jid):
         return self._j(self.c.post(f"/jobs/{jid}/cancel"))

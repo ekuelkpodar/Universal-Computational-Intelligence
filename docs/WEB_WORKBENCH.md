@@ -44,7 +44,7 @@ full job result; each also has an "all algorithms" launcher for the engines it t
 * **Causal** — causal discovery/inference launcher with DAG rendering of discovered structure.
 * **Optimization** — optimization, decision, control, game-theory and inverse-problem launchers; Pareto-front detection and plotting for multi-objective results.
 * **Complexity** — complexity analysis, information theory, temporal, signal processing, topological and synchronisation launchers.
-* **Discovery** (`/labs/discovery`, `?inv=<id>` preselects a run) — question-driven investigations (`POST /discovery/investigate`, `GET /discovery/runs[/{id}]`): stage stepper with per-stage summaries and jobs, candidate models with KaTeX equations, complexity-vs-hold-out-error plot, observed-vs-predicted overlay (re-simulated with `numerical.ode_solve`, see gaps), linked hypotheses, Markdown report.
+* **Discovery** (`/labs/discovery`, `?inv=<id>` preselects a run) — question-driven investigations (`POST /discovery/investigate`, `GET /discovery/runs[/{id}]`): stage stepper with per-stage summaries and jobs, candidate models with KaTeX equations, complexity-vs-hold-out-error plot, observed-vs-predicted overlay from the stored hold-out predictions, linked hypotheses, Markdown report.
 * **Digital Twin** — digital-twin, forecasting, temporal, anomaly and control launchers with time-series replay.
 
 ### Knowledge & research
@@ -78,11 +78,11 @@ and runs the experiment reproducibility check (all runs reproduced bit-for-bit).
 ## Known gaps (API side)
 
 * `POST /engines/{id}/validate` does not resolve `$ref` dataset/node references (execution does), so validating a form that contains references reports spurious type errors. The form shows a hint when this happens. (`packages/ucip/src/ucip/api/app.py`, `validate_input`.)
-* Discovery runs do not persist per-candidate predictions on the held-out window, so the *Observed vs predicted* chart re-simulates candidate equations with `numerical.ode_solve` from the first observed state (an approximation of what the pipeline validated). (`packages/ucip/src/ucip/discovery/pipeline.py`, candidate serialization.)
-* `ResearchRequest` has no field restricting which engines the agents may use; the "permitted engines" checklist in the Research form is recorded only in the browser and is clearly marked as not enforced. (`packages/ucip/src/ucip/discovery/research.py`.)
+* ~~Discovery runs do not persist per-candidate predictions.~~ Fixed: runs store the hold-out window (`holdout`, downsampled to at most 2,000 points) and each candidate's `holdout_prediction`; the chart plots exactly what was validated. Runs recorded before this change fall back to re-simulation, labelled as such.
+* ~~`ResearchRequest` has no engine allow-list.~~ Fixed: the "permitted engines" checklist is sent as `allowed_engines` and enforced by the orchestrator and the discovery pipeline.
 * ~~`POST /workflow-runs/{id}/replay` executes synchronously.~~ Fixed: it returns 202 with the new run id; the builder polls the run and shows the reproducibility verdict when it finishes.
 * `POST /recommend` accepts unknown objective names silently (returns no recommendations instead of a 422). (`packages/ucip/src/ucip/runtime/selector.py`.)
-* Experiment runs do not record that a job is a reproduction of another job; after a reload, reproductions appear as ordinary runs.
+* ~~Experiment runs do not record reproductions.~~ Fixed: `POST /jobs/{id}/reproduce` creates a job with `reproduction_of` and a `reproduction` verdict (output hashes compared), and appends it to the original job's `reproductions`.
 * ~~Execution defaults changed under Administration are not persisted across API restarts.~~ Fixed: defaults and engine switches are saved in the store.
 * The FastAPI SPA handler only mounts `/assets`; other root-level static files (e.g. `favicon.ico`, `robots.txt`) cannot be served, so the favicon is inlined.
 * Domain manifests reference engines that are not registered on every server (e.g. `stochastic_processes`, `anomaly_detection`); the UI flags them, and workflows using them fail validation until those engines exist.

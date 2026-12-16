@@ -32,6 +32,17 @@ interface Candidate {
   status?: string | null
   hypothesis_id?: string | null
   latex?: unknown
+  holdout_prediction?: Record<string, number[]> | null
+}
+
+interface Holdout {
+  x_label: string
+  x: number[]
+  variables: string[]
+  observed: Record<string, number[]>
+  n_points: number
+  stored_points: number
+  downsampled: boolean
 }
 
 interface Investigation {
@@ -43,6 +54,7 @@ interface Investigation {
   jobs: string[]
   hypothesis_ids: string[]
   candidates: Candidate[]
+  holdout?: Holdout | null
   request: Dict
   dataset_id?: string | null
   report_markdown?: string
@@ -120,7 +132,46 @@ function StageStepper({ inv }: { inv: Investigation }) {
   )
 }
 
+const COLORS = ['#3b82c4', '#e07b39', '#3aa676', '#c9485b']
+
 function ObservedVsPredicted({ inv, cands }: { inv: Investigation; cands: Candidate[] }) {
+  // investigations store the held-out data each candidate was scored on; older records fall back to re-simulation
+  return inv.holdout ? <StoredHoldoutFit holdout={inv.holdout} cands={cands} /> : <ResimulatedFit inv={inv} cands={cands} />
+}
+
+function StoredHoldoutFit({ holdout, cands }: { holdout: Holdout; cands: Candidate[] }) {
+  const withPred = cands.filter((c) => c.holdout_prediction)
+  const [sel, setSel] = useState(withPred.find((c) => c.family !== 'baseline')?.name ?? withPred[0]?.name ?? '')
+  const c = withPred.find((x) => x.name === sel)
+  const traces = useMemo(() => {
+    if (!c?.holdout_prediction) return []
+    const tr: Dict[] = []
+    holdout.variables.forEach((v, i) => {
+      const color = COLORS[i % COLORS.length]
+      tr.push({ type: 'scatter', mode: 'markers', name: `${v} observed`, x: holdout.x, y: holdout.observed[v], marker: { size: 4, color } })
+      tr.push({ type: 'scatter', mode: holdout.x_label === 'row' ? 'markers' : 'lines', name: `${v} predicted`, x: holdout.x, y: c.holdout_prediction![v], line: { color }, marker: { symbol: 'x', size: 5, color } })
+    })
+    return tr
+  }, [c, holdout])
+  if (!withPred.length) return <div className="text-xs text-muted">No candidate produced held-out predictions.</div>
+  const v = (c?.validation ?? {}) as Dict
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select className="w-80" value={sel} onChange={(e) => setSel(e.target.value)}>
+          {withPred.map((x) => <option key={x.name}>{x.name}</option>)}
+        </Select>
+        <span className="text-[11px] text-muted">
+          held-out window exactly as validated (RMSE {typeof v.holdout_rmse === 'number' ? v.holdout_rmse.toPrecision(4) : '–'})
+          {holdout.downsampled ? ` · ${holdout.stored_points} of ${holdout.n_points} points shown` : ''}
+        </span>
+      </div>
+      <Plot data={traces} layout={{ title: { text: `Held-out observed vs predicted — ${sel}` }, xaxis: { title: { text: holdout.x_label } } }} height={360} />
+    </div>
+  )
+}
+
+function ResimulatedFit({ inv, cands }: { inv: Investigation; cands: Candidate[] }) {
   const req = inv.request ?? {}
   const timeCol = (req.time_column as string | null) ?? null
   const dsId = inv.dataset_id ?? (req.dataset_id as string | undefined)
@@ -188,7 +239,7 @@ function ObservedVsPredicted({ inv, cands }: { inv: Investigation; cands: Candid
         <Button variant="outline" loading={busy} onClick={() => void simulate()}>
           Simulate from first observation
         </Button>
-        <span className="text-[11px] text-muted">re-simulated with numerical.ode_solve from the recorded (calibrated) equations</span>
+        <span className="text-[11px] text-muted">older record without stored predictions: re-simulated with numerical.ode_solve from the recorded (calibrated) equations</span>
       </div>
       <ErrorBox error={err} />
       {traces && <Plot data={traces} layout={layout} height={360} />}
