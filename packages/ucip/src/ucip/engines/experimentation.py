@@ -174,6 +174,15 @@ def fractional_factorial(names: list[str], generators: dict[str, str]) -> tuple[
                 sign *= sg
             relation[s] = sign
     resolution = min((len(w) for w in relation), default=None)
+    fi_aliases = {}
+    for a, b in itertools.combinations(names, 2):
+        al = []
+        for w, sg in relation.items():
+            x = w ^ {a, b}
+            if 0 < len(x) <= 2:
+                al.append(("-" if sg < 0 else "") + "*".join(sorted(x)))
+        if al:
+            fi_aliases[f"{a}*{b}"] = sorted(al)
     aliases = {}
     for n in names:
         al = []
@@ -186,7 +195,8 @@ def fractional_factorial(names: list[str], generators: dict[str, str]) -> tuple[
     if len({tuple(r) for r in X}) != len(X):
         raise InputValidationError("generators produce duplicate runs")
     return X, {"defining_relation": ["I = " + ("-" if sg < 0 else "") + "*".join(sorted(w)) for w, sg in relation.items()],
-               "resolution": resolution, "main_effect_aliases_up_to_2fi": aliases}
+               "resolution": resolution, "main_effect_aliases_up_to_2fi": aliases,
+               "two_factor_interaction_aliases": fi_aliases}
 
 
 def make_design(factors: dict[str, list[Any]], design: str, rng: np.random.Generator, n_samples: int = 20,
@@ -638,14 +648,14 @@ class ExperimentationEngine(Engine):
     def _report(ex: ExperimentDefinition, design: str, meta: dict[str, Any], summary: list[dict[str, Any]],
                 o: dict[str, Any], fnames: list[str], p: RunExperimentInputs) -> str:
         def fmt(v: Any) -> str:
-            if v is None:
+            if v is None or (isinstance(v, float) and not math.isfinite(v)):
                 return "–"
             if isinstance(v, float):
                 return f"{v:.6g}"
             return str(v)
 
         env = o["environment"]
-        L = [f"# Experiment report: {ex.name}", "", ex.description or "", "",
+        L = [f"# Experiment report: {ex.name}", "", *([ex.description, ""] if ex.description else []),
              "## Setup", f"- Target: `{ex.engine_id}.{ex.algorithm_id}`", f"- Design: {design}"
              + (f" (resolution {meta['resolution']})" if meta.get("resolution") else ""),
              f"- Factors: {', '.join(fnames) or 'none'}", f"- Repetitions: {ex.repetitions}; base seed: {ex.seed}; "
