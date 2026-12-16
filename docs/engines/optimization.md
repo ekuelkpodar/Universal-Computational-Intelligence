@@ -8,7 +8,7 @@ Finds the best decision subject to constraints: linear and mixed-integer program
 
 ## Scientific & mathematical foundations
 
-- **Linear / mixed-integer programming**: `min c^T x s.t. A_ub x <= b_ub, A_eq x = b_eq, l <= x <= u`, solved by HiGHS (dual simplex / interior point; branch-and-cut for integers). LP duality gives shadow prices (duals) and reduced costs; the MILP gap bounds sub-optimality.
+- **Linear / mixed-integer programming**: `min c^T x s.t. A_ub x <= b_ub, A_eq x = b_eq, l <= x <= u`, solved by HiGHS (dual simplex / interior point; branch-and-cut for integers). In matrix form the constraint matrices can be given dense or as sparse COO (`A_ub_coo`, `A_eq_coo`), with an optional `objective_constant`. LP duality gives shadow prices (duals) and reduced costs; the MILP gap bounds sub-optimality.
 - **Constraint programming**: CP-SAT combines clause learning SAT search with propagation of global constraints (`all_different`, no-overlap intervals).
 - **Convex programming**: disciplined convex programming (DCP) rules guarantee that a problem built from convex atoms is convex, so any local optimum is global (cvxpy + Clarabel/SCS/OSQP).
 - **Nonlinear programming**: KKT conditions; SLSQP / trust-region methods with exact symbolic gradients (sympy); multi-start to reduce sensitivity to the starting point.
@@ -123,6 +123,11 @@ Example request:
 LP max 3x+5y s.t. x<=4, 2y<=12, 3x+2y<=18 -> 36 at (2,6); OR-Tools 3x3 job-shop makespan 11; newsvendor SAA approaches the critical-fractile quantile; NSGA-II front of Schaffer N.1 on [0,2].
 
 `tests/engines/test_optimization.py` (14 tests): textbook LP optimum 36 at (2, 6) with duals (0, 1.5, 1); MILP; infeasibility detection; non-linear objective rejected; CP-SAT; convex QP and non-DCP rejection; Rosenbrock / Rastrigin; exact vs heuristic TSP; knapsack 220; NSGA-II Schaffer N.1 hypervolume within 0.1 of 16 - 8/3; Bayesian optimization / GA; robust LP and newsvendor critical fractile (q ~ 66.7); 3x3 job-shop makespan 11; assignment cost 5; max-flow 15 / min-cost flow 14; unsafe expressions rejected.
+
+**External:** `linear_program` is scored against the optimal values in netlib's `lp/data/readme` on 41 Netlib LP
+problems (up to 1000 columns; data from the SuiteSparse LPnetlib group). 40 agree with at least one of the readme's
+values (MINOS on VAX, CPLEX, MINOS on MIPS) to 10 or more digits; FINNIS agrees with the only value given (MINOS) to
+6.2 digits, an open discrepancy. Results in `docs/EXTERNAL_VALIDATION.md`; the files are fetched, not committed.
 
 ## Implementation status
 

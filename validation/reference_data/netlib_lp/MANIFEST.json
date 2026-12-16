@@ -1,0 +1,217 @@
+{
+  "source": "netlib lp/data and SuiteSparse Matrix Collection LPnetlib",
+  "license": "Problem data: SuiteSparse Matrix Collection (LPnetlib group), CC-BY 4.0, https://sparse.tamu.edu/about; cite Davis & Hu (2011), ACM TOMS 38(1). Optimal values: netlib lp/data/readme (D. M. Gay), no licence stated. Not stored in this repository.",
+  "fetched": "2026-12-16",
+  "files": {
+    "readme": {
+      "url": "https://netlib.org/lp/data/readme",
+      "sha256": "3e88f372892982e84ab41a65e005ecf1b4fbf19f3e8ada9fcb59a5ae87dd003c",
+      "bytes": 31854
+    },
+    "lp_adlittle.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_adlittle.tar.gz",
+      "sha256": "1c1d6a923b42a2d8cb3e27022ed42d2af3ee330bea6f2a2afef7b1aeb2edbfb3",
+      "bytes": 3826
+    },
+    "lp_afiro.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_afiro.tar.gz",
+      "sha256": "817d9f1ca5ecb483aded3da0003175b77ccfe62c851a13a13743b2cd5eab9707",
+      "bytes": 2247
+    },
+    "lp_agg.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_agg.tar.gz",
+      "sha256": "cbe2c7341e802f54a8483daabcf8ce022e6e694b1438d54a36e32a4e539aa638",
+      "bytes": 15616
+    },
+    "lp_agg2.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_agg2.tar.gz",
+      "sha256": "2e3d42ab193e5c6f96c2cbb18647ec3c1d9322400d70e79f3c5361b8621175b6",
+      "bytes": 23851
+    },
+    "lp_agg3.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_agg3.tar.gz",
+      "sha256": "b6afe3951d455de8b996142daf523b2de7b886b099025e6fc70cca0f160478e3",
+      "bytes": 23832
+    },
+    "lp_bandm.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_bandm.tar.gz",
+      "sha256": "d00b843318981e91b942a253bb9844ecfb816cbbf8a6657e1ea3b0733167ed44",
+      "bytes": 13867
+    },
+    "lp_beaconfd.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_beaconfd.tar.gz",
+      "sha256": "2b995988dd1dafe24b50f9db33cfc884b121c6dc8d89c6f2444c8ed6279df437",
+      "bytes": 14501
+    },
+    "lp_blend.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_blend.tar.gz",
+      "sha256": "b9a73da3ddd4cb3e2d5fc3a8e0396f789187c89dd1f110c30141058a90ec43f3",
+      "bytes": 3741
+    },
+    "lp_bore3d.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_bore3d.tar.gz",
+      "sha256": "0abeab301d4e800c2f2d3ac0e9c15bf143c0ed1e1706e351291565ef432ef93d",
+      "bytes": 8227
+    },
+    "lp_brandy.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_brandy.tar.gz",
+      "sha256": "6a5517ece5c851653acd5dfda5c454c7b2861f312baaa8c4ccc87558b05b9172",
+      "bytes": 10688
+    },
+    "lp_capri.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_capri.tar.gz",
+      "sha256": "e5179e6eea15dff313a8b078b04ec2de125a58fb7dff3c6ba0cc1e4fbf6e9121",
+      "bytes": 11352
+    },
+    "lp_degen2.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_degen2.tar.gz",
+      "sha256": "cbd6a2da143419ce5e08954657d7c8ff9f7e99fd65f0e6bf2c0118caacc8f86b",
+      "bytes": 15063
+    },
+    "lp_e226.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_e226.tar.gz",
+      "sha256": "dfdc5651d4962f10f186bb0b497f9bbde53f1ad42531f2711327db57b03c43ea",
+      "bytes": 14636
+    },
+    "lp_etamacro.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_etamacro.tar.gz",
+      "sha256": "e50c3d1c8fadd35ceb00b41f8a8aa450b370df98d8477f0bbf1eb645ab6e7e6f",
+      "bytes": 13121
+    },
+    "lp_fffff800.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_fffff800.tar.gz",
+      "sha256": "cb22b1f018784435609429deed97958627541fc6e0e0dd522fedbc1f36fc3399",
+      "bytes": 25605
+    },
+    "lp_finnis.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_finnis.tar.gz",
+      "sha256": "0c4516508bd191b4ec128e9b0b71aeed87ee557510172d68a08dfdfd56e922b0",
+      "bytes": 16156
+    },
+    "lp_grow15.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_grow15.tar.gz",
+      "sha256": "cd26a1de4be9b1a798884563c977000e151280640934620f65ef0d4cdec4ea3a",
+      "bytes": 30135
+    },
+    "lp_grow22.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_grow22.tar.gz",
+      "sha256": "3b58292ac617e1b47e85b6decd0311a2799cd161d888e76731845f161198225f",
+      "bytes": 42966
+    },
+    "lp_grow7.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_grow7.tar.gz",
+      "sha256": "2951955baf73d85a4f7b9c23613700d505392daaf6eb2bbd298e30b6a280bd52",
+      "bytes": 15295
+    },
+    "lp_israel.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_israel.tar.gz",
+      "sha256": "88946d6afd2c80bd198dd4f07ffba4c79d2c45f417f62846b00da6c6890b5de0",
+      "bytes": 10747
+    },
+    "lp_kb2.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_kb2.tar.gz",
+      "sha256": "be9830588e66f2ddfd56a268a89a505cd444e873a4029c88b3864d2af6f5be7c",
+      "bytes": 3129
+    },
+    "lp_lotfi.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_lotfi.tar.gz",
+      "sha256": "3ed90a3927be844332692497bf2d578b251685d06e4325bbed258a68e9186ea3",
+      "bytes": 5686
+    },
+    "lp_pilot4.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_pilot4.tar.gz",
+      "sha256": "c9c386bb3bbab19b7026f870b2ec89716922e60362f70f03441676e29269680c",
+      "bytes": 29916
+    },
+    "lp_recipe.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_recipe.tar.gz",
+      "sha256": "c2665c56700a91289a44b921eb59a3867e8fd433e3e519fab15578a87b8bd591",
+      "bytes": 4173
+    },
+    "lp_sc105.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_sc105.tar.gz",
+      "sha256": "4908608ae6c7906d8e8fc5094de1bbdd6017b246ba51cd705312241c3d75bd69",
+      "bytes": 2655
+    },
+    "lp_sc205.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_sc205.tar.gz",
+      "sha256": "3d6b063c58781c39d68c4064842669c66a4228a38000aa6acc0c5267dc30cd60",
+      "bytes": 3759
+    },
+    "lp_sc50a.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_sc50a.tar.gz",
+      "sha256": "0cf237fb2f53db7e4c9d07598fd93c6470c5c32e5b9b0c81b79c9ec021492001",
+      "bytes": 2018
+    },
+    "lp_sc50b.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_sc50b.tar.gz",
+      "sha256": "5e8aa79b6a6aa05fd75f0996a7f31d823415a8665fa96918d298043c9f633189",
+      "bytes": 1980
+    },
+    "lp_scagr25.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_scagr25.tar.gz",
+      "sha256": "57a7abf62368c5364d403cb17440d54b87af0ae653916f7c39355419e70f9384",
+      "bytes": 7658
+    },
+    "lp_scagr7.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_scagr7.tar.gz",
+      "sha256": "699b76eef9da2b5c3e5f2bbed473f573ab11d63421b71bc56acd3b3b8897422f",
+      "bytes": 3403
+    },
+    "lp_scfxm1.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_scfxm1.tar.gz",
+      "sha256": "1f0502ab4ad8e6350cee593bc05936fa72675aadf2720b5696a84c2798657511",
+      "bytes": 13265
+    },
+    "lp_scfxm2.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_scfxm2.tar.gz",
+      "sha256": "2c6df1e22b1bab524e49877edb917f8fa999ac984e8464da67a6142fdf212954",
+      "bytes": 24844
+    },
+    "lp_scorpion.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_scorpion.tar.gz",
+      "sha256": "bddd9c79a76f8b3940b566c35b04cce53fa0886651ee8e06fde955d6a21a7e02",
+      "bytes": 7829
+    },
+    "lp_scsd1.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_scsd1.tar.gz",
+      "sha256": "9125316d631045fbe561409b5d7066fb8d8e9cb80ef93849a27c70074a8cfcc8",
+      "bytes": 10513
+    },
+    "lp_sctap1.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_sctap1.tar.gz",
+      "sha256": "7326d7eff8f883b1221835d2ddff14d1ec83dc015f3b09eca57dee6c7b34f483",
+      "bytes": 7898
+    },
+    "lp_share1b.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_share1b.tar.gz",
+      "sha256": "b000de31a76008b18b46420f0abd8d07c1857ca4ee4b6d4a3b856df4655d19dd",
+      "bytes": 6840
+    },
+    "lp_share2b.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_share2b.tar.gz",
+      "sha256": "20311a7b78c66724032a847c7fc168c0296492b13ac254592252dbbb967170d0",
+      "bytes": 5098
+    },
+    "lp_stair.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_stair.tar.gz",
+      "sha256": "957973453fc94b81fdb072053b7c4bc71bf087d5cf3dc74c6c04e203bc4c075e",
+      "bytes": 23055
+    },
+    "lp_stocfor1.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_stocfor1.tar.gz",
+      "sha256": "cf716e515d769f5fadc42a7d168e487fa6638cb8622c335af22264fd8da89af1",
+      "bytes": 4067
+    },
+    "lp_tuff.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_tuff.tar.gz",
+      "sha256": "75723bcb77a0f765211f246a12adad944d1c7e98722a3e473253f3e46fbf2e2f",
+      "bytes": 20484
+    },
+    "lp_vtp_base.tar.gz": {
+      "url": "https://sparse.tamu.edu/MM/LPnetlib/lp_vtp_base.tar.gz",
+      "sha256": "7d2787a62bd8e55394f6a5341f08f4a64a69ec98058de46b58a9fb745a6f14e4",
+      "bytes": 5604
+    }
+  }
+}

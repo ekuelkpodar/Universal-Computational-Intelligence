@@ -151,3 +151,28 @@ def test_job_shop_assignment_flow(run):
 def test_unsafe_objective(run, bad):
     r = run("optimization", "nonlinear_minimize", expect_success=False, variables=[{"name": "x"}], objective=bad)
     assert r.status.value == "failed"
+
+
+def test_lp_sparse_coo_matches_dense_and_constant(run):
+    rng = np.random.default_rng(3)
+    A = rng.uniform(0, 1, (6, 9)) * (rng.uniform(size=(6, 9)) < 0.5)
+    b = A @ rng.uniform(1, 2, 9)
+    c = rng.uniform(1, 3, 9)
+    rows, cols = np.nonzero(A)
+    coo = {"row": rows.tolist(), "col": cols.tolist(), "data": A[rows, cols].tolist(), "shape": [6, 9]}
+    dense = run("optimization", "linear_program", c=c.tolist(), A_ub=(-A).tolist(), b_ub=(-b).tolist())
+    sp = run("optimization", "linear_program", c=c.tolist(), A_ub_coo={**coo, "data": (-A[rows, cols]).tolist()},
+             b_ub=(-b).tolist(), objective_constant=2.5)
+    assert sp.outputs["status"] == "optimal"
+    assert sp.outputs["objective"] == pytest.approx(dense.outputs["objective"] + 2.5, rel=1e-10)
+    eq = run("optimization", "linear_program", c=c.tolist(), A_eq_coo=coo, b_eq=b.tolist())
+    assert eq.outputs["feasible"] and eq.outputs["max_constraint_violation"] < 1e-9
+
+
+@pytest.mark.parametrize("bad", [{"row": [0], "col": [5], "data": [1.0], "shape": [1, 2]},
+                                 {"row": [0], "col": [0], "data": [1.0], "shape": [1, 3]},
+                                 {"row": [0, 1], "col": [0], "data": [1.0], "shape": [2, 2]},
+                                 {"row": [0], "col": [0], "data": [1.0]}])
+def test_lp_coo_validation(run, bad):
+    r = run("optimization", "linear_program", expect_success=False, c=[1, 1], A_eq_coo=bad, b_eq=[1.0] * bad.get("shape", [1])[0])
+    assert r.status.value == "failed"

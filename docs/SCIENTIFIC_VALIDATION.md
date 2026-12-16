@@ -23,10 +23,12 @@ enforced and tested.
 `validation/run_external_validation.py` scores engines against published reference data with certified
 values and writes `docs/EXTERNAL_VALIDATION.md`. So far this covers the statistical engine against the 47 NIST
 Statistical Reference Datasets (univariate summaries, linear and nonlinear least squares), and the numerical
-engine's `ode_solve` against six stiff problems of the Test Set for IVP Solvers. The NIST files are stored
+engine's `ode_solve` against six stiff problems of the Test Set for IVP Solvers, and the optimization engine's
+`linear_program` against the optimal values of 41 Netlib LP problems. The NIST files are stored
 unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. The IVP test set files are
-licensed for research use only, so they are not committed: `scripts/fetch_ivp_testset.py` caches them and checks
-them against committed hashes, and their tests skip when the cache is absent. Agreement is the
+licensed for research use only, and the Netlib readme states no licence, so neither is committed:
+`scripts/fetch_ivp_testset.py` and `scripts/fetch_netlib_lp.py` cache them and check them against committed hashes,
+and their tests skip when the cache is absent. Agreement is the
 log relative error (correct significant digits) against the certified values. `tests/validation/` holds
 floors about one digit below the measured scores. Weak cases are listed in the report, not removed.
 
@@ -70,6 +72,7 @@ pytest tests/engines -q                      # reference-solution tests per engi
 python benchmarks/run_benchmarks.py --output benchmark-report.md
 pytest tests/integration -q                  # cross-engine workflows, domains, discovery, research
 python scripts/fetch_ivp_testset.py          # optional: cache the IVP test set files
+python scripts/fetch_netlib_lp.py            # optional: cache the Netlib LP files
 pytest tests/validation -q                   # NIST StRD and IVP test set comparisons
 python validation/run_external_validation.py # regenerates docs/EXTERNAL_VALIDATION.md
 ```

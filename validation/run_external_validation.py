@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ivp_testset as IVP  # noqa: E402
+import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
 
 
@@ -40,6 +41,59 @@ def _rss(name: str) -> str:
 
 def _g(v) -> str:
     return "—" if v is None else ("∞" if v == float("inf") else f"{v:.1f}")
+
+
+def _lp_section(reg) -> list[str]:
+    head = ["## Linear programming (`optimization.linear_program`)", ""]
+    bad = LP.missing_or_changed()
+    if bad:
+        return [*head, f"Not run: the Netlib LP files are not cached or differ from the manifest ({len(bad)} files). "
+                "Run `python scripts/fetch_netlib_lp.py` first.", ""]
+    opt = LP.optimal_values()
+    rows = [LP.run(reg, n, opt[n]) for n in LP.problems()]
+
+    def cell(r, k):
+        return _f(r.get(f"lre_{k}")) if r.get(k) else ""
+
+    table = [f"| {r['problem']} | {r['rows']} × {r['cols']} | {r['nnz']} | {r['objective']:.11e} | {cell(r, 'minos')} | "
+             f"{cell(r, 'cplex')} | {cell(r, 'minos_mips')} | {r['max_violation']:.0e} | {r['seconds']:.2f} |"
+             if r["status"] == "optimal" else f"| {r['problem']} | | | {r['status']} | | | | | |" for r in rows]
+    best = {r["problem"]: max(v for k, v in r.items() if k.startswith("lre_")) for r in rows if r["status"] == "optimal"}
+    low = sorted((v, p) for p, v in best.items() if v < 10)
+    single_low = [p for v, p in low if sum(1 for k in ("cplex", "minos_mips") if
+                                          next(r for r in rows if r["problem"] == p).get(k)) == 0]
+    ipm = {p: LP.ipm_objective(next(n for n in LP.problems() if n[3:].upper().replace("_BASE", ".BASE") == p))
+           for p in single_low}
+    z0 = [r for r in rows if r["z0"]]
+    return [
+        *head,
+        "Reference optima: netlib `lp/data/readme` (D. M. Gay). Problem data: the SuiteSparse Matrix Collection's "
+        "LPnetlib group (CC-BY 4.0; Davis & Hu 2011, *ACM TOMS* 38(1)), which states each problem as "
+        "`minimize c'x + z0, Ax = b, lo <= x <= hi`. Neither is committed: `scripts/fetch_netlib_lp.py` caches them "
+        "and the run checks the hashes in `validation/reference_data/netlib_lp/MANIFEST.json`. Problems: every one in "
+        "the readme's summary table with at most 1000 columns and 10000 nonzeros and a plain optimal value, except "
+        "BOEING1, BOEING2 and FORPLAN, which SuiteSparse does not carry.",
+        "",
+        "The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver settings, version and machine "
+        "can change them, and for some problems lists the values CPLEX (Sparc) and MINOS 5.3 (MIPS) found. Each "
+        "available value is scored separately (LRE, capped at the 11 digits printed). The objective scored is c'x: "
+        + (", ".join(f"{r['problem']} has z0 = {r['z0']:g}" for r in z0) or "no problem here has a nonzero z0")
+        + ", and the readme value matches c'x without it.",
+        "",
+        "| problem | rows × cols | nonzeros | objective c'x | LRE vs MINOS (VAX) | vs CPLEX | vs MINOS (MIPS) | "
+        "max violation | seconds |",
+        "|---|---|---|---|---|---|---|---|---|",
+        *table,
+        "",
+        f"Findings: {sum(1 for v in best.values() if v >= 10)} of {len(best)} problems agree with at least one of the "
+        "readme's values to 10 or more digits. Below 10: "
+        + "; ".join(f"{p} ({v:.1f})" for v, p in low) + ". "
+        + " ".join(f"{p} has only the MINOS (VAX) value; HiGHS interior point gives c'x = {ipm[p]:.11e}, "
+                   f"{LP.lre(ipm[p], next(r['objective'] for r in rows if r['problem'] == p)):.1f} digits from the "
+                   "simplex answer above, so the two HiGHS methods agree with each other but not with MINOS; this is "
+                   "an open discrepancy (no independent third value here)." for p in single_low if ipm[p] is not None),
+        "",
+    ]
 
 
 def _ivp_section(reg) -> list[str]:
@@ -130,6 +184,7 @@ def main() -> int:
     nls = [N.run_nls(reg, ds, s) for p in N.datasets("nls") for ds in [N.parse(p)] for s in (0, 1)]
     univ = [N.run_univ(reg, N.parse(p)) for p in N.datasets("univ")]
     ivp_lines = _ivp_section(reg)
+    lp_lines = _lp_section(reg)
 
     lines = [
         "# External validation",
@@ -176,6 +231,7 @@ def main() -> int:
           for r in nls],
         "",
         *ivp_lines,
+        *lp_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -186,7 +242,8 @@ def main() -> int:
         f"certified residual sum of squares is {_rss('Lanczos1')}, so its standard errors sit at the limit of double "
         "precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.",
         "- Scope: these datasets validate the statistical engine's descriptive statistics, OLS and nonlinear least "
-        "squares, and the IVP test set problems validate `numerical.ode_solve` on stiff problems. Other engines are "
+        "squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, and the Netlib LP problems "
+        "validate `optimization.linear_program`. Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",
         "",

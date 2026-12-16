@@ -28,8 +28,8 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 521 passed, 0 failed, 20 skipped (the examples, which are opt-in) with the IVP test set cached; without it 8 more skip | `pytest tests` |
-| External validation | statistical engine vs all 47 NIST StRD datasets (49 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved) | `docs/EXTERNAL_VALIDATION.md` |
+| Full test suite | 570 passed, 0 failed, 20 skipped (the examples, which are opt-in) with the IVP test set and Netlib LP files cached; without them (as in CI) 50 more skip | `pytest tests` |
+| External validation | statistical engine vs all 47 NIST StRD datasets (49 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -50,7 +50,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 08 | simulation | implemented | 8 | Single-station queues. No FMI. Thread-based sweeps. |
 | 09 | agent_based | implemented | 8 | Mesa backend for Schelling only. Simulated individuals, not LLM agents. |
 | 10 | system_dynamics | partial | 7 | No arrays, SMOOTH-family functions or macros; loop dominance without material delays. Vensim import is a native subset, not compared against Vensim. |
-| 11 | optimization | implemented | 15 | Nonlinear global methods are heuristic (no certificate). DCP atom whitelist. |
+| 11 | optimization | implemented | 15 | Nonlinear global methods are heuristic (no certificate). DCP atom whitelist. `linear_program` checked against 41 Netlib LP optima (`docs/EXTERNAL_VALIDATION.md`). |
 | 12 | decision | implemented | 10 | POMDP up to 8 states. No ELECTRE family. |
 | 13 | causal | implemented | 14 | Backdoor/frontdoor/IV identification only (no full ID algorithm). No staggered DiD. |
 | 14 | forecasting | implemented | 11 | Small AIC grid for ARIMA orders. GARCH(1,1) only. Two-level reconciliation. |
@@ -133,8 +133,8 @@ Security (see `docs/SECURITY_MODEL.md`):
 Science:
 14. Validation mostly uses synthetic benchmarks with known answers. Partly fixed: the statistical engine
     (descriptive, OLS, nonlinear least squares) is scored against all 47 NIST StRD datasets, and the numerical
-    engine's `ode_solve` against six stiff problems of the IVP test set (`docs/EXTERNAL_VALIDATION.md`). The other
-    38 engines have no external reference-dataset comparison yet, and no
+    engine's `ode_solve` against six stiff problems of the IVP test set, and `linear_program` against 41 Netlib LP
+    optima (`docs/EXTERNAL_VALIDATION.md`). The other 37 engines have no external reference-dataset comparison yet, and no
     claims are made about real-world performance.
 15. ~~Discovery supports polynomial-library ODEs only.~~ Partly fixed: weak-form SINDy (also used by the discovery pipeline), PDE-FIND and Hankel (delay-embedding) DMD. Noisy-PDE (weak-form) and stochastic model discovery are not covered.
 
@@ -181,7 +181,10 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    their hashes are committed). It found that the engine raised IndexError when LSODA failed (fixed), that BDF and
    LSODA can report success with ROBER wrong by orders of magnitude at loose tolerances (added the opt-in
    `global_error_check`), and that no scipy integrator solves E5 (documented, not fixed). Whether research-use
-   files may be used in the organization's validation is a licensing question for the organization. Remaining: a
+   files may be used in the organization's validation is a licensing question for the organization. Also done:
+   `linear_program` against the netlib readme's optimal values on 41 Netlib LP problems (data from SuiteSparse,
+   fetched by `scripts/fetch_netlib_lp.py`, not committed); this added sparse COO constraint input. 40 of 41 agree
+   with one of the readme's values to 10+ digits; FINNIS (6.2 digits, one reference) is open. Remaining: a
    published reference for each of the other engines (14), recorded in `docs/EXTERNAL_VALIDATION.md` by
    `validation/run_external_validation.py`. Never use fabricated values.
 7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
@@ -197,7 +200,8 @@ UCIP_RUN_EXAMPLES=1 pytest tests/integration/test_examples.py
 python benchmarks/run_benchmarks.py --output docs/BENCHMARK_REPORT.md
 ucip catalog                                   # regenerates the three catalogs
 python scripts/fetch_ivp_testset.py            # caches the IVP test set files (not committed; research-use licence)
-python validation/run_external_validation.py   # NIST StRD + IVP test set -> docs/EXTERNAL_VALIDATION.md
+python scripts/fetch_netlib_lp.py              # caches the Netlib LP files (not committed)
+python validation/run_external_validation.py   # NIST StRD + IVP test set + Netlib LP -> docs/EXTERNAL_VALIDATION.md
 ruff check packages tests scripts benchmarks examples
 (cd apps/web && npm ci && npm run build)
 ```

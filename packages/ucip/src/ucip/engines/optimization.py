@@ -14,7 +14,7 @@ from typing import Any, Literal
 import numpy as np
 import sympy as sp
 from pydantic import BaseModel, ConfigDict, Field
-from scipy import optimize, stats
+from scipy import optimize, sparse, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
@@ -97,6 +97,24 @@ def _finite_bounds(vars_: list[VarSpec]) -> np.ndarray:
     return b
 
 
+def _coo(spec: dict[str, list[float]], n: int, name: str) -> sparse.csr_matrix:
+    """A COO dict {'row', 'col', 'data', 'shape'} -> CSR, with index and shape checks."""
+    try:
+        shape = tuple(int(v) for v in spec["shape"])
+        rows = np.asarray(spec["row"], dtype=np.int64)
+        cols = np.asarray(spec["col"], dtype=np.int64)
+        data = as_array(spec["data"], f"{name}.data", 1)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InputValidationError(f"{name}: needs 'row', 'col', 'data' and 'shape' ({exc})") from None
+    if len(shape) != 2 or shape[1] != n or shape[0] < 0:
+        raise InputValidationError(f"{name}: shape must be [m, {n}]")
+    if not (len(rows) == len(cols) == len(data)):
+        raise InputValidationError(f"{name}: row, col and data must have equal length")
+    if len(rows) and (rows.min() < 0 or rows.max() >= shape[0] or cols.min() < 0 or cols.max() >= n):
+        raise InputValidationError(f"{name}: index out of range for shape {list(shape)}")
+    return sparse.coo_matrix((data, (rows, cols)), shape=shape).tocsr()
+
+
 def _names(vars_: list[VarSpec]) -> list[str]:
     names = [v.name for v in vars_]
     if len(set(names)) != len(names):
@@ -157,6 +175,10 @@ class LPInputs(Inputs):
     b_ub: list[float] | None = None
     A_eq: list[list[float]] | None = None
     b_eq: list[float] | None = None
+    A_ub_coo: dict[str, list[float]] | None = Field(None, description="matrix form, sparse alternative to A_ub: "
+                                                    "{'row': [...], 'col': [...], 'data': [...], 'shape': [m, n]}")
+    A_eq_coo: dict[str, list[float]] | None = Field(None, description="matrix form, sparse alternative to A_eq")
+    objective_constant: float = Field(0.0, description="matrix form: constant added to c'x")
     bounds: list[tuple[float | None, float | None]] | None = Field(None, description="matrix form bounds (default x >= 0)")
     integrality: list[int] | None = Field(None, description="matrix form: 1 = integer variable")
     sense: Literal["minimize", "maximize"] = "minimize"
@@ -498,12 +520,16 @@ class OptimizationEngine(Engine):
             bounds = _bounds(p.variables)
             integ = np.array([1 if v.integer else 0 for v in p.variables])
         elif p.c is not None:
-            c, c0 = as_array(p.c, "c", 1), 0.0
+            c, c0 = as_array(p.c, "c", 1), float(p.objective_constant)
             n = len(c)
             names = [f"x{i}" for i in range(n)]
-            A_ub = as_array(p.A_ub, "A_ub", 2) if p.A_ub else np.zeros((0, n))
+            if (p.A_ub and p.A_ub_coo) or (p.A_eq and p.A_eq_coo):
+                raise InputValidationError("give each constraint matrix either dense or as COO, not both")
+            A_ub = (_coo(p.A_ub_coo, n, "A_ub_coo") if p.A_ub_coo else
+                    as_array(p.A_ub, "A_ub", 2) if p.A_ub else np.zeros((0, n)))
             b_ub = as_array(p.b_ub, "b_ub", 1) if p.b_ub else np.zeros(0)
-            A_eq = as_array(p.A_eq, "A_eq", 2) if p.A_eq else np.zeros((0, n))
+            A_eq = (_coo(p.A_eq_coo, n, "A_eq_coo") if p.A_eq_coo else
+                    as_array(p.A_eq, "A_eq", 2) if p.A_eq else np.zeros((0, n)))
             b_eq = as_array(p.b_eq, "b_eq", 1) if p.b_eq else np.zeros(0)
             ub_txt = [f"row {i} (ub)" for i in range(len(b_ub))]
             eq_txt = [f"row {i} (eq)" for i in range(len(b_eq))]
@@ -516,8 +542,10 @@ class OptimizationEngine(Engine):
         else:
             raise InputValidationError("give either an 'objective' expression with 'variables', or matrix form 'c'")
         n = len(c)
-        A_ub = np.asarray(A_ub, float).reshape(-1, n)
-        A_eq = np.asarray(A_eq, float).reshape(-1, n)
+        if not sparse.issparse(A_ub):
+            A_ub = np.asarray(A_ub, float).reshape(-1, n)
+        if not sparse.issparse(A_eq):
+            A_eq = np.asarray(A_eq, float).reshape(-1, n)
         b_ub, b_eq = np.asarray(b_ub, float), np.asarray(b_eq, float)
         if A_ub.shape[0] != len(b_ub) or A_eq.shape[0] != len(b_eq):
             raise InputValidationError("constraint matrix rows must match right-hand-side length")

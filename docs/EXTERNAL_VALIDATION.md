@@ -1,6 +1,6 @@
 # External validation
 
-Generated 2026-12-16T18:54:50+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
+Generated 2026-12-16T19:02:21+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
 
 Reference data: the NIST Statistical Reference Datasets (StRD), https://www.itl.nist.gov/div898/strd/ (public domain). The files are stored unmodified in `validation/reference_data/nist_strd/` and checked against the SHA-256 hashes in its `MANIFEST.json` before every run. Certified values, data and (for nonlinear problems) the model formula are read from those files.
 
@@ -180,7 +180,59 @@ Findings, from the rows above:
 - E5 is not solved: with atol = rtol the stiff solvers stop early or return noise, and with atol = 1e-24 the absolute errors are tiny but the ~1e-22 components have at best 0.5 correct digits. This is reported as a limitation of the scipy integrators behind `ode_solve`, not hidden.
 - LSODA stops with 'Unexpected istate' on POLLU at loose tolerances; the engine used to raise an IndexError there and now reports the failure.
 
+## Linear programming (`optimization.linear_program`)
+
+Reference optima: netlib `lp/data/readme` (D. M. Gay). Problem data: the SuiteSparse Matrix Collection's LPnetlib group (CC-BY 4.0; Davis & Hu 2011, *ACM TOMS* 38(1)), which states each problem as `minimize c'x + z0, Ax = b, lo <= x <= hi`. Neither is committed: `scripts/fetch_netlib_lp.py` caches them and the run checks the hashes in `validation/reference_data/netlib_lp/MANIFEST.json`. Problems: every one in the readme's summary table with at most 1000 columns and 10000 nonzeros and a plain optimal value, except BOEING1, BOEING2 and FORPLAN, which SuiteSparse does not carry.
+
+The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver settings, version and machine can change them, and for some problems lists the values CPLEX (Sparc) and MINOS 5.3 (MIPS) found. Each available value is scored separately (LRE, capped at the 11 digits printed). The objective scored is c'x: E226 has z0 = -7.113, and the readme value matches c'x without it.
+
+| problem | rows × cols | nonzeros | objective c'x | LRE vs MINOS (VAX) | vs CPLEX | vs MINOS (MIPS) | max violation | seconds |
+|---|---|---|---|---|---|---|---|---|
+| ADLITTLE | 56 × 138 | 424 | 2.25494963162e+05 | 11.0 |  |  | 2e-13 | 0.01 |
+| AFIRO | 27 × 51 | 102 | -4.64753142857e+02 | 11.0 |  |  | 1e-14 | 0.01 |
+| AGG | 488 × 615 | 2862 | -3.59917672866e+07 | 10.9 |  |  | 3e-10 | 0.02 |
+| AGG2 | 516 × 758 | 4740 | -2.02392523560e+07 | 11.0 |  |  | 6e-11 | 0.02 |
+| AGG3 | 516 × 758 | 4756 | 1.03121159351e+07 | 11.0 |  |  | 1e-10 | 0.02 |
+| BANDM | 305 × 472 | 2494 | -1.58628018450e+02 | 11.0 |  |  | 9e-13 | 0.02 |
+| BEACONFD | 173 × 295 | 3408 | 3.35924858072e+04 | 11.0 |  |  | 8e-12 | 0.01 |
+| BLEND | 74 × 114 | 522 | -3.08121498458e+01 | 11.0 |  |  | 1e-13 | 0.01 |
+| BORE3D | 233 × 334 | 1448 | 1.37308039421e+03 | 11.0 |  |  | 2e-13 | 0.01 |
+| BRANDY | 220 × 303 | 2202 | 1.51850989649e+03 | 11.0 |  |  | 7e-13 | 0.01 |
+| CAPRI | 271 × 482 | 1896 | 2.69001291377e+03 | 10.9 |  |  | 7e-13 | 0.01 |
+| DEGEN2 | 444 × 757 | 4201 | -1.43517800000e+03 | 11.0 |  |  | 4e-15 | 0.02 |
+| E226 | 223 × 472 | 2768 | -1.87519290664e+01 | 10.7 |  |  | 8e-14 | 0.01 |
+| ETAMACRO | 400 × 816 | 2537 | -7.55715233301e+02 | 7.7 | 10.0 | 7.8 | 2e-12 | 0.02 |
+| FFFFF800 | 524 × 1028 | 6401 | 5.55679564817e+05 | 7.1 | 11.0 | 7.5 | 2e-11 | 0.02 |
+| FINNIS | 497 × 1064 | 2760 | 1.72791065596e+05 | 6.2 |  |  | 2e-12 | 0.02 |
+| GROW15 | 300 × 645 | 5620 | -1.06870941294e+08 | 10.5 |  |  | 5e-09 | 0.04 |
+| GROW22 | 440 × 946 | 8252 | -1.60834336483e+08 | 10.8 |  |  | 4e-09 | 0.08 |
+| GROW7 | 140 × 301 | 2612 | -4.77878118147e+07 | 11.0 |  |  | 4e-09 | 0.02 |
+| ISRAEL | 174 × 316 | 2443 | -8.96644821863e+05 | 11.0 |  |  | 5e-10 | 0.01 |
+| KB2 | 43 × 68 | 313 | -1.74990012991e+03 | 11.0 |  |  | 2e-12 | 0.01 |
+| LOTFI | 153 × 366 | 1136 | -2.52647060619e+01 | 11.0 |  |  | 9e-10 | 0.01 |
+| PILOT4 | 410 × 1123 | 5264 | -2.58113925888e+03 | 8.7 | 11.0 | 8.9 | 2e-09 | 0.04 |
+| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.01 |
+| SC105 | 105 × 163 | 340 | -5.22020612117e+01 | 11.0 |  |  | 8e-13 | 0.01 |
+| SC205 | 205 × 317 | 665 | -5.22020612117e+01 | 11.0 |  |  | 9e-12 | 0.01 |
+| SC50A | 50 × 78 | 160 | -6.45750770586e+01 | 11.0 |  |  | 6e-14 | 0.01 |
+| SC50B | 50 × 78 | 148 | -7.00000000000e+01 | 11.0 |  |  | 6e-14 | 0.01 |
+| SCAGR25 | 471 × 671 | 1725 | -1.47534330608e+07 | 10.8 |  |  | 2e-12 | 0.01 |
+| SCAGR7 | 129 × 185 | 465 | -2.33138982433e+06 | 6.6 | 10.9 | 7.5 | 1e-12 | 0.01 |
+| SCFXM1 | 330 × 600 | 2732 | 1.84167590283e+04 | 10.7 |  |  | 5e-12 | 0.02 |
+| SCFXM2 | 660 × 1200 | 5469 | 3.66602615650e+04 | 11.0 |  |  | 5e-12 | 0.03 |
+| SCORPION | 388 × 466 | 1534 | 1.87812482274e+03 | 10.7 |  |  | 3e-16 | 0.01 |
+| SCSD1 | 77 × 760 | 2388 | 8.66666667433e+00 | 11.0 |  |  | 2e-16 | 0.01 |
+| SCTAP1 | 300 × 660 | 1872 | 1.41225000000e+03 | 11.0 |  |  | 6e-15 | 0.01 |
+| SHARE1B | 117 × 253 | 1179 | -7.65893185792e+04 | 11.0 |  |  | 3e-10 | 0.01 |
+| SHARE2B | 96 × 162 | 777 | -4.15732240741e+02 | 11.0 |  |  | 9e-13 | 0.01 |
+| STAIR | 356 × 614 | 4003 | -2.51266951193e+02 | 10.9 |  |  | 6e-12 | 0.02 |
+| STOCFOR1 | 117 × 165 | 501 | -4.11319762194e+04 | 11.0 |  |  | 7e-15 | 0.01 |
+| TUFF | 333 × 628 | 4561 | 2.92147765094e-01 | 10.9 |  |  | 9e-13 | 0.02 |
+| VTP.BASE | 198 × 346 | 1051 | 1.29831462461e+05 | 11.0 |  |  | 2e-11 | 0.01 |
+
+Findings: 40 of 41 problems agree with at least one of the readme's values to 10 or more digits. Below 10: FINNIS (6.2). FINNIS has only the MINOS (VAX) value; HiGHS interior point gives c'x = 1.72791065596e+05, 11.0 digits from the simplex answer above, so the two HiGHS methods agree with each other but not with MINOS; this is an open discrepancy (no independent third value here).
+
 ## Reading the results
 
 - Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary representation of values such as 1000000.2. Wampler1-5 share one quintic design (identical x, condition number 6.4e+06 computed here); their certified residual standard deviations are 0.000000000000000, 0.000000000000000, 2360.14502379268, 236014.502379268, 23601450.2379268; for Wampler3-5, where it is nonzero, the estimate scores fall as it grows. Lanczos1's certified residual sum of squares is 1.4307867721E-25, so its standard errors sit at the limit of double precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.
-- Scope: these datasets validate the statistical engine's descriptive statistics, OLS and nonlinear least squares, and the IVP test set problems validate `numerical.ode_solve` on stiff problems. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
+- Scope: these datasets validate the statistical engine's descriptive statistics, OLS and nonlinear least squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, and the Netlib LP problems validate `optimization.linear_program`. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
