@@ -1,6 +1,6 @@
 # External validation
 
-Generated 2026-12-17T00:15:57+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
+Generated 2026-12-17T02:51:47+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
 
 Reference data: the NIST Statistical Reference Datasets (StRD), https://www.itl.nist.gov/div898/strd/ (public domain). The files are stored unmodified in `validation/reference_data/nist_strd/` and checked against the SHA-256 hashes in its `MANIFEST.json` before every run. Certified values, data and (for nonlinear problems) the model formula are read from those files.
 
@@ -246,14 +246,14 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 
 | problem | rows × cols | nonzeros | objective c'x | LRE vs MINOS (VAX) | vs CPLEX | vs MINOS (MIPS) | max violation | seconds |
 |---|---|---|---|---|---|---|---|---|
-| ADLITTLE | 56 × 138 | 424 | 2.25494963162e+05 | 11.0 |  |  | 2e-13 | 0.21 |
+| ADLITTLE | 56 × 138 | 424 | 2.25494963162e+05 | 11.0 |  |  | 2e-13 | 0.01 |
 | AFIRO | 27 × 51 | 102 | -4.64753142857e+02 | 11.0 |  |  | 1e-14 | 0.00 |
 | AGG | 488 × 615 | 2862 | -3.59917672866e+07 | 10.9 |  |  | 3e-10 | 0.01 |
 | AGG2 | 516 × 758 | 4740 | -2.02392523560e+07 | 11.0 |  |  | 6e-11 | 0.02 |
 | AGG3 | 516 × 758 | 4756 | 1.03121159351e+07 | 11.0 |  |  | 1e-10 | 0.02 |
 | BANDM | 305 × 472 | 2494 | -1.58628018450e+02 | 11.0 |  |  | 9e-13 | 0.01 |
 | BEACONFD | 173 × 295 | 3408 | 3.35924858072e+04 | 11.0 |  |  | 8e-12 | 0.01 |
-| BLEND | 74 × 114 | 522 | -3.08121498458e+01 | 11.0 |  |  | 1e-13 | 0.01 |
+| BLEND | 74 × 114 | 522 | -3.08121498458e+01 | 11.0 |  |  | 1e-13 | 0.00 |
 | BORE3D | 233 × 334 | 1448 | 1.37308039421e+03 | 11.0 |  |  | 2e-13 | 0.01 |
 | BRANDY | 220 × 303 | 2202 | 1.51850989649e+03 | 11.0 |  |  | 7e-13 | 0.01 |
 | CAPRI | 271 × 482 | 1896 | 2.69001291377e+03 | 10.9 |  |  | 7e-13 | 0.01 |
@@ -262,14 +262,14 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 | ETAMACRO | 400 × 816 | 2537 | -7.55715233301e+02 | 7.7 | 10.0 | 7.8 | 2e-12 | 0.02 |
 | FFFFF800 | 524 × 1028 | 6401 | 5.55679564817e+05 | 7.1 | 11.0 | 7.5 | 2e-11 | 0.02 |
 | FINNIS | 497 × 1064 | 2760 | 1.72791065596e+05 | 6.2 |  |  | 2e-12 | 0.02 |
-| GROW15 | 300 × 645 | 5620 | -1.06870941294e+08 | 10.5 |  |  | 5e-09 | 0.05 |
+| GROW15 | 300 × 645 | 5620 | -1.06870941294e+08 | 10.5 |  |  | 5e-09 | 0.04 |
 | GROW22 | 440 × 946 | 8252 | -1.60834336483e+08 | 10.8 |  |  | 4e-09 | 0.08 |
 | GROW7 | 140 × 301 | 2612 | -4.77878118147e+07 | 11.0 |  |  | 4e-09 | 0.02 |
 | ISRAEL | 174 × 316 | 2443 | -8.96644821863e+05 | 11.0 |  |  | 5e-10 | 0.01 |
 | KB2 | 43 × 68 | 313 | -1.74990012991e+03 | 11.0 |  |  | 2e-12 | 0.00 |
 | LOTFI | 153 × 366 | 1136 | -2.52647060619e+01 | 11.0 |  |  | 9e-10 | 0.01 |
 | PILOT4 | 410 × 1123 | 5264 | -2.58113925888e+03 | 8.7 | 11.0 | 8.9 | 2e-09 | 0.04 |
-| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.01 |
+| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.00 |
 | SC105 | 105 × 163 | 340 | -5.22020612117e+01 | 11.0 |  |  | 8e-13 | 0.00 |
 | SC205 | 205 × 317 | 665 | -5.22020612117e+01 | 11.0 |  |  | 9e-12 | 0.01 |
 | SC50A | 50 × 78 | 160 | -6.45750770586e+01 | 11.0 |  |  | 6e-14 | 0.00 |
@@ -284,7 +284,7 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 | SHARE1B | 117 × 253 | 1179 | -7.65893185792e+04 | 11.0 |  |  | 3e-10 | 0.01 |
 | SHARE2B | 96 × 162 | 777 | -4.15732240741e+02 | 11.0 |  |  | 9e-13 | 0.01 |
 | STAIR | 356 × 614 | 4003 | -2.51266951193e+02 | 10.9 |  |  | 6e-12 | 0.02 |
-| STOCFOR1 | 117 × 165 | 501 | -4.11319762194e+04 | 11.0 |  |  | 7e-15 | 0.00 |
+| STOCFOR1 | 117 × 165 | 501 | -4.11319762194e+04 | 11.0 |  |  | 7e-15 | 0.01 |
 | TUFF | 333 × 628 | 4561 | 2.92147765094e-01 | 10.9 |  |  | 9e-13 | 0.02 |
 | VTP.BASE | 198 × 346 | 1051 | 1.29831462461e+05 | 11.0 |  |  | 2e-11 | 0.01 |
 
@@ -299,60 +299,60 @@ Reference optima: the `=opt=` entries of MIPLIB 2017's `miplib2017-v38.solu` (Gl
 | instance | variables | constraints | nonzeros | published optimum | objective found | LRE | proven bound | gap | status | seconds |
 |---|---|---|---|---|---|---|---|---|---|---|
 | noswot | 128 (75/25/28) | 182 | 735 | -41.00000885 | -41 | 6.7 | -43 | 4.9e-02 | time limit | 60.0 |
-| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4829.847696 | 1.3e-02 | time limit | 60.0 |
-| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.349405 | 9.9e-03 | time limit | 60.0 |
-| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.729885 | 4.6e-03 | time limit | 60.0 |
+| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4829.596673 | 1.3e-02 | time limit | 60.0 |
+| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.417521 | 9.9e-03 | time limit | 60.0 |
+| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.681111 | 4.6e-03 | time limit | 60.0 |
 | gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6870.286191 | 2.4 | 6775.099449 | 1.4e-02 | time limit | 60.0 |
-| gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.777591 | 5.2e-03 | time limit | 60.0 |
-| pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.249963861 | 8.4e-01 | time limit | 60.0 |
+| gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.76042 | 5.2e-03 | time limit | 60.0 |
+| pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.254707037 | 8.4e-01 | time limit | 60.0 |
 | neos-1425699 | 105 (5/80/20) | 89 | 430 | 3179698976.996124 | 3179698977 | 9.0 | 3179698977 | 0.0e+00 | optimal | 0.1 |
 | blend2 | 353 (239/25/89) | 274 | 1409 | 7.598985 | 7.598985 | 7.0 | 7.598985 | 0.0e+00 | optimal | 2.6 |
 | gr4x6 | 48 (24/0/24) | 34 | 96 | 202.3499999999979 | 202.35 | 9.0 | 202.35 | 0.0e+00 | optimal | 0.0 |
-| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.6 |
+| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.5 |
 | p0201 | 201 (201/0/0) | 133 | 1923 | 7614.999999999997 | 7615 | 9.0 | 7615 | 0.0e+00 | optimal | 0.6 |
 | nsa | 388 (36/0/352) | 1297 | 4204 | 120 | 126 | 1.3 | 95.05040338 | 2.5e-01 | time limit | 60.0 |
 | markshare1 | 62 (50/0/12) | 6 | 312 | 0.9999999999990905 | 25 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
-| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10765.39806 | 1.1e-01 | time limit | 60.0 |
-| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 56.8 |
+| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10776.85647 | 1.1e-01 | time limit | 60.0 |
+| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 53.9 |
 | nexp-50-20-1-1 | 490 (245/0/245) | 540 | 1225 | 28.99999999999999 | 29 | 9.0 | 29 | 0.0e+00 | optimal | 0.1 |
 | k16x240b | 480 (240/0/240) | 256 | 960 | 11392.99999884458 | 11666 | 1.6 | 10422.94619 | 1.1e-01 | time limit | 60.0 |
-| 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.1 |
-| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 24.0 |
-| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39374.30062 | 1.6e-02 | time limit | 60.0 |
+| 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.0 |
+| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 22.9 |
+| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39385.92137 | 1.5e-02 | time limit | 60.0 |
 | gt2 | 188 (24/164/0) | 29 | 376 | 21165.99999999978 | 21166 | 9.0 | 21166 | 0.0e+00 | optimal | 0.1 |
-| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 8.8 |
-| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 11.3 |
+| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 8.7 |
+| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 10.4 |
 | rlp1 | 461 (450/0/11) | 68 | 836 | 14.99999999990919 | 15 | 9.0 | 15 | 0.0e+00 | optimal | 0.5 |
 | neos5 | 63 (53/0/10) | 63 | 2016 | 15 | 15 | 9.0 | 14.25862069 | 4.9e-02 | time limit | 60.0 |
 | flugpl | 18 (0/11/7) | 18 | 46 | 1201500 | 1201500 | 9.0 | 1201500 | 0.0e+00 | optimal | 0.1 |
-| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 16.0 |
-| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 51.0 |
+| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 15.2 |
+| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 50.3 |
 | beavma | 390 (195/0/195) | 372 | 975 | 383285 | 383285 | 9.0 | 383285 | 0.0e+00 | optimal | 0.3 |
 | markshare_5_0 | 45 (40/0/5) | 5 | 203 | 1 | 9 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
-| neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.4 |
-| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1482 | 1.8 | 342 | 7.7e-01 | time limit | 60.0 |
+| neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.3 |
+| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1477 | 1.9 | 342 | 7.7e-01 | time limit | 60.0 |
 | neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.5 |
-| neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.4 |
+| neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.3 |
 | neos-5192052-neckar | 180 (24/0/156) | 57 | 545 | -11670000 | -11670000 | 9.0 | -11670000 | 0.0e+00 | optimal | 0.0 |
-| neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11234 | 2.2e-01 | time limit | 60.0 |
+| neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11251 | 2.2e-01 | time limit | 60.0 |
 | neos-3046615-murg | 274 (240/16/18) | 498 | 1266 | 1600 | 1602 | 2.9 | 370 | 7.7e-01 | time limit | 60.0 |
-| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -828762.0855 | 5.8e+01 | time limit | 60.0 |
+| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -787035.4844 | 5.5e+01 | time limit | 60.0 |
 | neos16 | 377 (336/41/0) | 1018 | 2801 | 446 | 446 | 9.0 | 432 | 3.1e-02 | time limit | 60.0 |
 | b-ball | 100 (88/0/12) | 30 | 209 | -1.50000000000001 | -1.500001 | 6.2 | -1.500001 | 0.0e+00 | optimal | 0.1 |
 | mad | 220 (200/0/20) | 51 | 2808 | 0.0268 | 0.1712 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
 | bppc8-02 | 232 (229/1/2) | 59 | 4387 | 506.9999999999998 | 507 | 9.0 | 507 | 0.0e+00 | optimal | 0.4 |
-| glass4 | 322 (302/0/20) | 396 | 1815 | 1200012599.972384 | 1833350367 | 0.3 | 847746867.7 | 5.4e-01 | time limit | 60.0 |
+| glass4 | 322 (302/0/20) | 396 | 1815 | 1200012599.972384 | 1833350367 | 0.3 | 847753827.5 | 5.4e-01 | time limit | 60.0 |
 | supportcase16 | 319 (319/0/0) | 130 | 1076 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.0 |
 | supportcase14 | 304 (304/0/0) | 234 | 1129 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.1 |
-| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1466.884573 | 1.7e-01 | time limit | 60.0 |
+| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1471.073224 | 1.6e-01 | time limit | 60.0 |
 | f2gap40400 | 400 (400/0/0) | 40 | 800 | 20771.99999999983 | 20772 | 9.0 | 20772 | 0.0e+00 | optimal | 0.0 |
-| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14001.26816 | 3.1e-01 | time limit | 60.0 |
-| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5281.908843 | 2.6e-01 | time limit | 60.0 |
-| gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 10.2 |
-| timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 701732.5113 | 8.2e-02 | time limit | 60.0 |
-| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1045 | 9.6e-01 | time limit | 60.0 |
+| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14028.11175 | 3.1e-01 | time limit | 60.0 |
+| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5309.729353 | 2.5e-01 | time limit | 60.0 |
+| gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 9.3 |
+| timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 704487.8745 | 7.9e-02 | time limit | 60.0 |
+| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1049 | 9.6e-01 | time limit | 60.0 |
 | assign1-5-8 | 156 (130/0/26) | 161 | 3720 | 211.999999999998 | 212 | 9.0 | 197 | 7.1e-02 | time limit | 60.0 |
-| control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | 0.0 | -6526067.44 | 2.2e+06 | time limit | 60.0 |
+| control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | 0.0 | -6343522.42 | 2.1e+06 | time limit | 60.0 |
 
 Findings, from the rows above:
 
@@ -403,7 +403,42 @@ Findings:
 - Further out, PROJ's transverse Mercator loses accuracy while its forward and inverse stay consistent, so the engine's round-trip check passes on points that are off by millimetres. The engine now also warns when points lie more than 60 degrees from a transverse Mercator central meridian (`within_transverse_mercator_accuracy_domain`), the threshold taken from this table. No band has points off by more than 1 mm without a warning or a failed check.
 - Near 90 degrees PROJ returns non-finite values and the engine rejects the request.
 
+## Variance-based sensitivity indices (`sensitivity_analysis`)
+
+Reference values: the exact Sobol' indices of two standard test functions, with the parameter values listed by the Virtual Library of Simulation Experiments (Surjanovic & Bingham, https://www.sfu.ca/~ssurjano/): the Ishigami function (Ishigami & Homma 1990) with a = 7, b = 0.1 (Crestaux et al. 2007; Marrel et al. 2009), and the Sobol' G-function (Saltelli & Sobol' 1995) with a_i = (i - 1)/2, d = 8 (Crestaux et al. 2007) and with a_i = 6.52, d = 10 (Kucherenko et al. 2011). Both have closed-form partial variances (in `validation/sensitivity_refs.py`); recomputed by SciPy quadrature they agree with the closed forms to 2e-15. Nothing is downloaded. Each function goes to the engine as a safe expression, once per seed for seeds 1 to 20; each cell is the worst over the parameters and the seeds.
+
+### Sobol' (`sobol`, Saltelli sampling)
+
+`coverage` is how often the exact S1 or ST lies inside the engine's 95% bootstrap interval.
+
+| function | settings | evaluations | runs | max error S1 | max error ST | max error S2 | widest half-interval | coverage |
+|---|---|---|---|---|---|---|---|---|
+| Ishigami (a = 7, b = 0.1), d = 3 | n_base = 1024, second_order = True | 8192 | 20/20 | 0.022 | 0.025 | 0.046 | 0.092 | 100% |
+| G-function, a_i = (i - 1)/2, d = 8 | n_base = 1024, second_order = True | 18432 | 20/20 | 0.036 | 0.055 | 0.077 | 0.104 | 97% |
+| G-function, a_i = 6.52, d = 10 | n_base = 1024, second_order = False | 12288 | 20/20 | 0.021 | 0.008 | — | 0.031 | 100% |
+
+### Extended FAST (`fast`)
+
+The engine runs FAST twice with independent random phases, reports the mean, and flags the result (`fast_phase_replicates_agree`, warning) when the two disagree by more than 0.01.
+
+| function | settings | evaluations | max error S1 | max error ST | replicate spread | flagged |
+|---|---|---|---|---|---|---|
+| Ishigami (a = 7, b = 0.1), d = 3 | n_samples = 3000 | 18000 | 0.006 | 0.021 | 6.4e-06 to 9.2e-05 | 0/20 |
+| G-function, a_i = (i - 1)/2, d = 8 | n_samples = 1000 | 16000 | 0.151 | 0.103 | 1.3e-02 to 1.6e-01 | 20/20 |
+| G-function, a_i = 6.52, d = 10 | n_samples = 1000 | 20000 | 0.037 | 0.033 | 4.3e-02 to 6.2e-02 | 20/20 |
+
+### Morris and local derivatives
+
+- `morris` on the d = 8 G-function, 200 trajectories, 20 seeds: Spearman rank correlation between mu* and the exact total indices at least 0.976 (mean 0.995); the three most important inputs ranked exactly in 20 of 20 runs. Morris has no exact target values, so only the ranking is scored.
+- `local_derivative` on the Ishigami function at x = (1.0, -0.5, 2.0): largest relative error of the gradient against the analytic one 1.0e-08.
+
+Findings, from the rows above:
+
+- Sobol' recovers the exact first-order and total indices within 0.036 and 0.055 on all three functions, and its bootstrap intervals cover the exact values 97% of the time or more, close to the stated 95%.
+- FAST is accurate on the Ishigami function but not on the G-function, where its S1 is off by up to 0.15. Calling SALib directly without the engine's evaluation cap (d = 8 G-function, M = 4, one seed), the largest S1 error is 0.079 at N = 1001, 0.068 at N = 4001, 0.069 at N = 20001, 0.110 at N = 50001 samples per curve: it does not shrink with N, so it is not sampling error (interference between search-curve frequencies is the likely cause; this was not isolated). The engine used to report SALib's bootstrap intervals for FAST; on the G-function they were exactly zero, because the function is symmetric about the centre of each range, so every half-length bootstrap window sees the same values. The engine now reports the spread of two random-phase replicates instead, and flags every G-function run here and no Ishigami run (largest error in an unflagged run: 0.021). This is a heuristic: two replicates can agree and both be wrong.
+- Building the replicates found a second problem: `ctx.rng()` returns a new generator from the request seed on every call, so the two replicates first drew the same phase. `test_fast_replicates_use_different_phases` keeps it fixed.
+
 ## Reading the results
 
 - Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary representation of values such as 1000000.2. Wampler1-5 share one quintic design (identical x, condition number 6.4e+06 computed here); their certified residual standard deviations are 0.000000000000000, 0.000000000000000, 2360.14502379268, 236014.502379268, 23601450.2379268; for Wampler3-5, where it is nonzero, the estimate scores fall as it grows. Lanczos1's certified residual sum of squares is 1.4307867721E-25, so its standard errors sit at the limit of double precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.
-- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator). Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
+- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
