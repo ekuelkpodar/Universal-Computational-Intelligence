@@ -1,6 +1,6 @@
 # External validation
 
-Generated 2026-12-16T23:10:14+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
+Generated 2026-12-17T00:15:57+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
 
 Reference data: the NIST Statistical Reference Datasets (StRD), https://www.itl.nist.gov/div898/strd/ (public domain). The files are stored unmodified in `validation/reference_data/nist_strd/` and checked against the SHA-256 hashes in its `MANIFEST.json` before every run. Certified values, data and (for nonlinear problems) the model formula are read from those files.
 
@@ -39,6 +39,46 @@ Scored against the certified ANOVA table (between- and within-group sums of squa
 | SmLs07 | higher | 189 | 9 | 4.0 | 4.0 | 4.4 | match |
 | SmLs08 | higher | 1809 | 9 | 3.9 | 3.9 | 4.2 | match |
 | SmLs09 | higher | 18009 | 9 | 3.9 | 3.9 | 4.2 | match |
+
+## Markov chain Monte Carlo (`probability.metropolis_hastings`, `probability.mcmc_emcee`)
+
+The six NIST StRD MCMC datasets (same files and manifest as above) give 11 observations of y_i = mu + e_i, e_i ~ N(0, sigma^2), with prior proportional to 1/sigma, and certify the posterior mean, standard deviation and 2.5/50/97.5% quantiles of mu and sigma. The datasets differ only in the number of constant leading digits (9 to 14). Each sampler gets that log-density in the engine's expression language, starts at the sample mean and standard deviation, and uses the engine's default proposals, seed 1: `metropolis_hastings`: n_steps = 20000, burn_in = 4000, n_chains = 4; `mcmc_emcee`: n_steps = 5000, burn_in = 1000, n_walkers = 32.
+
+LRE would mostly count the constant leading digits here, so the columns give each error in units of the certified posterior standard deviation of that parameter. `z` is the error of the posterior mean divided by its Monte Carlo standard error (certified SD / sqrt(ESS)): sampling noise alone keeps it within about +-3.
+
+| dataset | constant digits | sampler | parameter | mean | SD | 2.5% | 50% | 97.5% | z | ESS | split R-hat |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| mcmc01 | 9 | mcmc_emcee | mu | +0.007 | +0.001 | +0.007 | +0.002 | +0.024 | +0.43 | 3386 | 1.010 |
+| mcmc01 | 9 | mcmc_emcee | sigma | -0.007 | -0.011 | +0.011 | -0.010 | -0.006 | -0.41 | 3161 | 1.008 |
+| mcmc02 | 10 | mcmc_emcee | mu | +0.001 | +0.002 | -0.007 | +0.003 | -0.001 | +0.07 | 3721 | 1.010 |
+| mcmc02 | 10 | mcmc_emcee | sigma | -0.014 | -0.033 | +0.006 | -0.005 | -0.092 | -0.82 | 3579 | 1.010 |
+| mcmc03 | 11 | mcmc_emcee | mu | -0.027 | -0.002 | -0.047 | -0.026 | -0.054 | -1.66 | 3752 | 1.007 |
+| mcmc03 | 11 | mcmc_emcee | sigma | -0.008 | +0.003 | -0.003 | -0.012 | -0.015 | -0.44 | 3164 | 1.010 |
+| mcmc04 | 12 | mcmc_emcee | mu | +0.008 | -0.003 | +0.041 | -0.003 | +0.002 | +0.47 | 3752 | 1.009 |
+| mcmc04 | 12 | mcmc_emcee | sigma | -0.023 | -0.002 | -0.006 | -0.020 | -0.021 | -1.36 | 3479 | 1.008 |
+| mcmc05 | 13 | mcmc_emcee | mu | +0.000 | -0.004 | -0.004 | -0.007 | -0.036 | +0.00 | 3599 | 1.008 |
+| mcmc05 | 13 | mcmc_emcee | sigma | +0.005 | +0.008 | -0.003 | -0.000 | +0.078 | +0.28 | 3277 | 1.009 |
+| mcmc06 | 14 | mcmc_emcee | mu | +0.000 | +0.000 | -0.058 | +0.058 | -0.058 | +0.00 | 3579 | 1.008 |
+| mcmc06 | 14 | mcmc_emcee | sigma | +0.043 | +0.033 | +0.016 | +0.040 | +0.105 | +2.43 | 3254 | 1.010 |
+| mcmc01 | 9 | metropolis_hastings | mu | -0.005 | +0.019 | -0.053 | -0.013 | +0.040 | -0.41 | 6807 | 1.001 |
+| mcmc01 | 9 | metropolis_hastings | sigma | +0.019 | +0.016 | +0.011 | +0.000 | +0.038 | +1.32 | 4612 | 1.001 |
+| mcmc02 | 10 | metropolis_hastings | mu | -0.010 | +0.001 | -0.034 | -0.006 | -0.033 | -0.86 | 7065 | 1.001 |
+| mcmc02 | 10 | metropolis_hastings | sigma | +0.001 | +0.002 | -0.013 | -0.003 | -0.001 | +0.10 | 5161 | 1.001 |
+| mcmc03 | 11 | metropolis_hastings | mu | +0.010 | +0.031 | -0.026 | +0.011 | +0.107 | +0.77 | 5472 | 1.002 |
+| mcmc03 | 11 | metropolis_hastings | sigma | +0.030 | +0.028 | +0.021 | +0.006 | +0.130 | +2.07 | 4834 | 1.000 |
+| mcmc04 | 12 | metropolis_hastings | mu | +0.004 | +0.016 | -0.004 | -0.001 | +0.063 | +0.25 | 4855 | 1.001 |
+| mcmc04 | 12 | metropolis_hastings | sigma | +0.021 | +0.002 | -0.008 | +0.015 | +0.093 | +1.62 | 5699 | 1.001 |
+| mcmc05 | 13 | metropolis_hastings | mu | +0.007 | +0.017 | -0.029 | +0.007 | +0.062 | +0.64 | 7728 | 1.000 |
+| mcmc05 | 13 | metropolis_hastings | sigma | +0.011 | +0.001 | -0.002 | +0.014 | +0.046 | +0.72 | 4234 | 1.000 |
+| mcmc06 | 14 | metropolis_hastings | mu | +0.000 | +0.018 | +0.000 | +0.000 | +0.058 | +0.00 | 9458 | 1.000 |
+| mcmc06 | 14 | metropolis_hastings | sigma | +0.012 | +0.008 | +0.010 | +0.016 | +0.017 | +0.52 | 1771 | 1.002 |
+
+Findings, from the rows above:
+
+- Every certified value is recovered within 0.13 posterior standard deviations, and every |z| is at most 2.4, on all six datasets with both samplers.
+- On mcmc06 the float64 spacing at mu = 10000000000000.2 is 0.058 posterior SDs, so mu can only take values on that grid; quantile errors of that size are a representation limit, not sampler error.
+- This comparison found a bug: in the first run (3000 steps), the ESS reported by `mcmc_emcee` for mu was 204 on mcmc05 and 33 on mcmc06 although the draws were fine. The diagnostics took chain means of draws like 10000000000000.2 along a non-contiguous axis, where NumPy's summation rounding was larger than the posterior spread. They now centre the draws first; `test_ess_and_rhat_do_not_depend_on_location` keeps it fixed.
+- `mcmc_emcee` starts its walkers in a ball of relative size 1e-3 around the initial point, which for mu near 1e13 is far wider than the posterior; the burn-in contracts it here, but on stiff problems a user should centre the data or check the trace.
 
 ## Linear least squares (`statistical.regression`, OLS)
 
@@ -206,30 +246,30 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 
 | problem | rows × cols | nonzeros | objective c'x | LRE vs MINOS (VAX) | vs CPLEX | vs MINOS (MIPS) | max violation | seconds |
 |---|---|---|---|---|---|---|---|---|
-| ADLITTLE | 56 × 138 | 424 | 2.25494963162e+05 | 11.0 |  |  | 2e-13 | 0.01 |
+| ADLITTLE | 56 × 138 | 424 | 2.25494963162e+05 | 11.0 |  |  | 2e-13 | 0.21 |
 | AFIRO | 27 × 51 | 102 | -4.64753142857e+02 | 11.0 |  |  | 1e-14 | 0.00 |
 | AGG | 488 × 615 | 2862 | -3.59917672866e+07 | 10.9 |  |  | 3e-10 | 0.01 |
 | AGG2 | 516 × 758 | 4740 | -2.02392523560e+07 | 11.0 |  |  | 6e-11 | 0.02 |
 | AGG3 | 516 × 758 | 4756 | 1.03121159351e+07 | 11.0 |  |  | 1e-10 | 0.02 |
 | BANDM | 305 × 472 | 2494 | -1.58628018450e+02 | 11.0 |  |  | 9e-13 | 0.01 |
 | BEACONFD | 173 × 295 | 3408 | 3.35924858072e+04 | 11.0 |  |  | 8e-12 | 0.01 |
-| BLEND | 74 × 114 | 522 | -3.08121498458e+01 | 11.0 |  |  | 1e-13 | 0.00 |
+| BLEND | 74 × 114 | 522 | -3.08121498458e+01 | 11.0 |  |  | 1e-13 | 0.01 |
 | BORE3D | 233 × 334 | 1448 | 1.37308039421e+03 | 11.0 |  |  | 2e-13 | 0.01 |
 | BRANDY | 220 × 303 | 2202 | 1.51850989649e+03 | 11.0 |  |  | 7e-13 | 0.01 |
 | CAPRI | 271 × 482 | 1896 | 2.69001291377e+03 | 10.9 |  |  | 7e-13 | 0.01 |
 | DEGEN2 | 444 × 757 | 4201 | -1.43517800000e+03 | 11.0 |  |  | 4e-15 | 0.02 |
 | E226 | 223 × 472 | 2768 | -1.87519290664e+01 | 10.7 |  |  | 8e-14 | 0.01 |
 | ETAMACRO | 400 × 816 | 2537 | -7.55715233301e+02 | 7.7 | 10.0 | 7.8 | 2e-12 | 0.02 |
-| FFFFF800 | 524 × 1028 | 6401 | 5.55679564817e+05 | 7.1 | 11.0 | 7.5 | 2e-11 | 0.03 |
+| FFFFF800 | 524 × 1028 | 6401 | 5.55679564817e+05 | 7.1 | 11.0 | 7.5 | 2e-11 | 0.02 |
 | FINNIS | 497 × 1064 | 2760 | 1.72791065596e+05 | 6.2 |  |  | 2e-12 | 0.02 |
-| GROW15 | 300 × 645 | 5620 | -1.06870941294e+08 | 10.5 |  |  | 5e-09 | 0.04 |
+| GROW15 | 300 × 645 | 5620 | -1.06870941294e+08 | 10.5 |  |  | 5e-09 | 0.05 |
 | GROW22 | 440 × 946 | 8252 | -1.60834336483e+08 | 10.8 |  |  | 4e-09 | 0.08 |
 | GROW7 | 140 × 301 | 2612 | -4.77878118147e+07 | 11.0 |  |  | 4e-09 | 0.02 |
 | ISRAEL | 174 × 316 | 2443 | -8.96644821863e+05 | 11.0 |  |  | 5e-10 | 0.01 |
 | KB2 | 43 × 68 | 313 | -1.74990012991e+03 | 11.0 |  |  | 2e-12 | 0.00 |
 | LOTFI | 153 × 366 | 1136 | -2.52647060619e+01 | 11.0 |  |  | 9e-10 | 0.01 |
 | PILOT4 | 410 × 1123 | 5264 | -2.58113925888e+03 | 8.7 | 11.0 | 8.9 | 2e-09 | 0.04 |
-| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.00 |
+| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.01 |
 | SC105 | 105 × 163 | 340 | -5.22020612117e+01 | 11.0 |  |  | 8e-13 | 0.00 |
 | SC205 | 205 × 317 | 665 | -5.22020612117e+01 | 11.0 |  |  | 9e-12 | 0.01 |
 | SC50A | 50 × 78 | 160 | -6.45750770586e+01 | 11.0 |  |  | 6e-14 | 0.00 |
@@ -259,70 +299,111 @@ Reference optima: the `=opt=` entries of MIPLIB 2017's `miplib2017-v38.solu` (Gl
 | instance | variables | constraints | nonzeros | published optimum | objective found | LRE | proven bound | gap | status | seconds |
 |---|---|---|---|---|---|---|---|---|---|---|
 | noswot | 128 (75/25/28) | 182 | 735 | -41.00000885 | -41 | 6.7 | -43 | 4.9e-02 | time limit | 60.0 |
-| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4829.596673 | 1.3e-02 | time limit | 60.0 |
-| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.517297 | 9.8e-03 | time limit | 60.0 |
-| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.576706 | 4.5e-03 | time limit | 60.0 |
-| gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6870.286191 | 2.4 | 6775.217679 | 1.4e-02 | time limit | 60.0 |
-| gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.76042 | 5.2e-03 | time limit | 60.0 |
-| pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.268760168 | 8.4e-01 | time limit | 60.0 |
+| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4829.847696 | 1.3e-02 | time limit | 60.0 |
+| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.349405 | 9.9e-03 | time limit | 60.0 |
+| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.729885 | 4.6e-03 | time limit | 60.0 |
+| gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6870.286191 | 2.4 | 6775.099449 | 1.4e-02 | time limit | 60.0 |
+| gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.777591 | 5.2e-03 | time limit | 60.0 |
+| pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.249963861 | 8.4e-01 | time limit | 60.0 |
 | neos-1425699 | 105 (5/80/20) | 89 | 430 | 3179698976.996124 | 3179698977 | 9.0 | 3179698977 | 0.0e+00 | optimal | 0.1 |
 | blend2 | 353 (239/25/89) | 274 | 1409 | 7.598985 | 7.598985 | 7.0 | 7.598985 | 0.0e+00 | optimal | 2.6 |
 | gr4x6 | 48 (24/0/24) | 34 | 96 | 202.3499999999979 | 202.35 | 9.0 | 202.35 | 0.0e+00 | optimal | 0.0 |
-| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.5 |
+| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.6 |
 | p0201 | 201 (201/0/0) | 133 | 1923 | 7614.999999999997 | 7615 | 9.0 | 7615 | 0.0e+00 | optimal | 0.6 |
 | nsa | 388 (36/0/352) | 1297 | 4204 | 120 | 126 | 1.3 | 95.05040338 | 2.5e-01 | time limit | 60.0 |
-| markshare1 | 62 (50/0/12) | 6 | 312 | 0.9999999999990905 | 25 | -1.4 | 0 | 1.0e+00 | time limit | 60.0 |
-| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10776.03919 | 1.1e-01 | time limit | 60.0 |
-| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 54.2 |
+| markshare1 | 62 (50/0/12) | 6 | 312 | 0.9999999999990905 | 25 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
+| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10765.39806 | 1.1e-01 | time limit | 60.0 |
+| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 56.8 |
 | nexp-50-20-1-1 | 490 (245/0/245) | 540 | 1225 | 28.99999999999999 | 29 | 9.0 | 29 | 0.0e+00 | optimal | 0.1 |
 | k16x240b | 480 (240/0/240) | 256 | 960 | 11392.99999884458 | 11666 | 1.6 | 10422.94619 | 1.1e-01 | time limit | 60.0 |
-| 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.0 |
-| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 23.4 |
-| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39388.48713 | 1.5e-02 | time limit | 60.0 |
+| 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.1 |
+| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 24.0 |
+| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39374.30062 | 1.6e-02 | time limit | 60.0 |
 | gt2 | 188 (24/164/0) | 29 | 376 | 21165.99999999978 | 21166 | 9.0 | 21166 | 0.0e+00 | optimal | 0.1 |
-| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 8.5 |
-| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 10.7 |
+| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 8.8 |
+| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 11.3 |
 | rlp1 | 461 (450/0/11) | 68 | 836 | 14.99999999990919 | 15 | 9.0 | 15 | 0.0e+00 | optimal | 0.5 |
-| neos5 | 63 (53/0/10) | 63 | 2016 | 15 | 15 | 9.0 | 14.26754386 | 4.9e-02 | time limit | 60.0 |
+| neos5 | 63 (53/0/10) | 63 | 2016 | 15 | 15 | 9.0 | 14.25862069 | 4.9e-02 | time limit | 60.0 |
 | flugpl | 18 (0/11/7) | 18 | 46 | 1201500 | 1201500 | 9.0 | 1201500 | 0.0e+00 | optimal | 0.1 |
-| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 15.1 |
-| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 50.0 |
+| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 16.0 |
+| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 51.0 |
 | beavma | 390 (195/0/195) | 372 | 975 | 383285 | 383285 | 9.0 | 383285 | 0.0e+00 | optimal | 0.3 |
-| markshare_5_0 | 45 (40/0/5) | 5 | 203 | 1 | 9 | -0.9 | 0 | 1.0e+00 | time limit | 60.0 |
+| markshare_5_0 | 45 (40/0/5) | 5 | 203 | 1 | 9 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
 | neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.4 |
-| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1477 | 1.9 | 342 | 7.7e-01 | time limit | 60.0 |
-| neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.4 |
-| neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.3 |
+| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1482 | 1.8 | 342 | 7.7e-01 | time limit | 60.0 |
+| neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.5 |
+| neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.4 |
 | neos-5192052-neckar | 180 (24/0/156) | 57 | 545 | -11670000 | -11670000 | 9.0 | -11670000 | 0.0e+00 | optimal | 0.0 |
-| neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11254 | 2.2e-01 | time limit | 60.0 |
+| neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11234 | 2.2e-01 | time limit | 60.0 |
 | neos-3046615-murg | 274 (240/16/18) | 498 | 1266 | 1600 | 1602 | 2.9 | 370 | 7.7e-01 | time limit | 60.0 |
-| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -787035.4844 | 5.5e+01 | time limit | 60.0 |
+| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -828762.0855 | 5.8e+01 | time limit | 60.0 |
 | neos16 | 377 (336/41/0) | 1018 | 2801 | 446 | 446 | 9.0 | 432 | 3.1e-02 | time limit | 60.0 |
 | b-ball | 100 (88/0/12) | 30 | 209 | -1.50000000000001 | -1.500001 | 6.2 | -1.500001 | 0.0e+00 | optimal | 0.1 |
-| mad | 220 (200/0/20) | 51 | 2808 | 0.0268 | 0.1712 | -0.7 | 0 | 1.0e+00 | time limit | 60.0 |
+| mad | 220 (200/0/20) | 51 | 2808 | 0.0268 | 0.1712 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
 | bppc8-02 | 232 (229/1/2) | 59 | 4387 | 506.9999999999998 | 507 | 9.0 | 507 | 0.0e+00 | optimal | 0.4 |
 | glass4 | 322 (302/0/20) | 396 | 1815 | 1200012599.972384 | 1833350367 | 0.3 | 847746867.7 | 5.4e-01 | time limit | 60.0 |
 | supportcase16 | 319 (319/0/0) | 130 | 1076 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.0 |
 | supportcase14 | 304 (304/0/0) | 234 | 1129 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.1 |
-| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1467.472785 | 1.7e-01 | time limit | 60.0 |
+| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1466.884573 | 1.7e-01 | time limit | 60.0 |
 | f2gap40400 | 400 (400/0/0) | 40 | 800 | 20771.99999999983 | 20772 | 9.0 | 20772 | 0.0e+00 | optimal | 0.0 |
-| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14012.81658 | 3.1e-01 | time limit | 60.0 |
-| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5309.729353 | 2.5e-01 | time limit | 60.0 |
+| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14001.26816 | 3.1e-01 | time limit | 60.0 |
+| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5281.908843 | 2.6e-01 | time limit | 60.0 |
 | gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 10.2 |
 | timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 701732.5113 | 8.2e-02 | time limit | 60.0 |
-| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1049 | 9.6e-01 | time limit | 60.0 |
+| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1045 | 9.6e-01 | time limit | 60.0 |
 | assign1-5-8 | 156 (130/0/26) | 161 | 3720 | 211.999999999998 | 212 | 9.0 | 197 | 7.1e-02 | time limit | 60.0 |
-| control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | -0.1 | -6526067.44 | 2.2e+06 | time limit | 60.0 |
+| control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | 0.0 | -6526067.44 | 2.2e+06 | time limit | 60.0 |
 
 Findings, from the rows above:
 
 - 27 of 55 instances are solved to proven optimality within 60 s, and every one of them agrees with the published optimum (LRE 6.2 to 9.0). Below the cap: b-ball (6.2).
-- 28 stop at the time limit; 7 of them already hold an incumbent equal to the published optimum to 6 or more digits but have not proven it. Small size does not mean easy: gen-ip002 (41 variables, 24 constraints), gen-ip021 (35 variables, 28 constraints), gen-ip036 (29 variables, 46 constraints), gen-ip054 (30 variables, 27 constraints), gen-ip016 (28 variables, 24 constraints), pk1 (86 variables, 45 constraints), markshare1 (62 variables, 6 constraints), neos5 (63 variables, 63 constraints), markshare_5_0 (45 variables, 5 constraints), ej (3 variables, 1 constraints) are not closed in that time.
+- 28 stop at the time limit; 7 of them already hold an incumbent equal to the published optimum to 6 or more digits but have not proven it. Small size does not mean easy: gen-ip002 (41 variables, 24 constraints), gen-ip021 (35 variables, 28 constraints), gen-ip036 (29 variables, 46 constraints), gen-ip054 (30 variables, 27 constraints), gen-ip016 (28 variables, 24 constraints), pk1 (86 variables, 45 constraints), markshare1 (62 variables, 6 constraints), neos5 (63 variables, 63 constraints), markshare_5_0 (45 variables, 5 constraints), ej (3 variables, 1 constraint) are not closed in that time.
 - Consistency: in 55 of 55 runs the incumbent is no better than the published optimum and the proven lower bound no higher, within 1e-6 relative. A wrong model read from the MPS file, or a solver bug, would show up here as a bound above the optimum or a feasible point below it.
 - b-ball: the objective found lies below the published optimum by about 1e-6 relative, with a constraint violation of the same size; this is HiGHS's default feasibility tolerance, not a better solution.
 - Scope: one open-source solver at default settings with a short limit, on small instances. This checks that the engine passes models to HiGHS correctly and reports what HiGHS returns; it is not a solver benchmark.
 
+## Geodesics and transverse Mercator on the WGS84 ellipsoid (`spatial`)
+
+Reference: GeographicLib's short geodesic test set, `GeodTest-short.dat.gz` (C. F. F. Karney, *Test set for geodesics*, 2010, DOI 10.5281/zenodo.32156): 10000 WGS84 geodesics, 1/50 of the full set (which the manual describes as random, nearly antipodal, short, near-pole, nearly meridional and nearly equatorial cases). Each line was computed by a direct geodesic calculation in 100-digit arithmetic; the manual gives end-point accuracy of about 1e-18 degrees. The file states no licence, so it is not committed: `scripts/fetch_geodtest.py` caches it and the run checks the hash in `validation/reference_data/geodtest/MANIFEST.json`.
+
+The engine solves the inverse problem (both end points given, as float64). Azimuth errors are expressed as the sideways displacement they cause at the far end, error (radians) x |m12| (the reduced length in the file), because for nearly antipodal geodesics the end points barely determine the azimuth.
+
+| quantity | max | 99th percentile | median |
+|---|---|---|---|
+| distance error (m) | 7.5e-09 | 3.7e-09 | 4.7e-10 |
+| azimuth error as displacement (m) | 3.2e-09 | 3.0e-09 | |
+| haversine (sphere, R = 6371.0088 km) relative error | 0.56% | | 0.09% |
+
+Findings:
+
+- Ellipsoidal distances agree to 7.5 nm at worst (lat1 = 76.2968, s12 = 16910560 m), which is 2 unit(s) in the last place of a float64 distance of that length (the engine returns kilometres, so the value is divided by 1000 and multiplied back here, which can cost an ulp or two).
+- The largest azimuth error is 4.3e-04 degrees, on a nearly antipodal geodesic (arc 179.9999999990 degrees, m12 = 1.1e-04 m); as a displacement every azimuth is within 3.2 nm.
+- The spherical haversine distance the engine also returns is off by up to 0.56% (median 0.09%). Its documentation said about 0.5%; it now states the measured maximum. The engine's own warning threshold (0.6%) holds on every geodesic here.
+
+### Transverse Mercator (`spatial.coordinate_transform`)
+
+Reference: GeographicLib's transverse Mercator test set, `TMcoords.dat.gz` (C. F. F. Karney, *Test data for the transverse Mercator projection*, 2009, DOI 10.5281/zenodo.32470; same cache and manifest), computed with Lee's series in 80-digit arithmetic, eastings and northings accurate to 0.1 pm. Its first 250000 points are random in latitude 0-90 and longitude 0-90 degrees. They are projected with the test set's own CRS (`+proj=tmerc +lat_0=0 +lon_0=0 +k=0.9996 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs`, i.e. WGS84, scale 0.9996, central meridian 0), one request per band of longitude, so the longitude is the distance from the central meridian. Projection by pyproj 3.8.0 with PROJ 9.8.1.
+
+| degrees from central meridian | points | max error (m) | 99th percentile (m) | median (m) | points off by > 1 mm | round-trip check passed | domain warning |
+|---|---|---|---|---|---|---|---|
+| 0-3 | 8362 | 5.6e-09 | 2.8e-09 | 2.3e-10 | 0 | yes | no |
+| 3-6 | 8250 | 3.7e-09 | 1.9e-09 | 2.6e-10 | 0 | yes | no |
+| 6-10 | 11129 | 3.7e-09 | 2.8e-09 | 4.2e-10 | 0 | yes | no |
+| 10-20 | 27725 | 4.7e-09 | 2.8e-09 | 4.8e-10 | 0 | yes | no |
+| 20-30 | 27973 | 3.8e-09 | 2.3e-09 | 6.6e-10 | 0 | yes | no |
+| 30-45 | 41483 | 2.1e-08 | 1.2e-08 | 1.0e-09 | 0 | yes | no |
+| 45-60 | 41615 | 1.1e-05 | 5.7e-06 | 1.4e-08 | 0 | yes | no |
+| 60-70 | 27669 | 4.7e-03 | 2.0e-03 | 3.9e-07 | 722 | yes | yes |
+| 70-80 | 27769 | 1.3e+02 | 1.4e+01 | 3.7e-06 | 7811 | no | yes |
+| 80-90 | 28025 | rejected: InputValidationError: transformation produced non-finite coordinates (outside CRS area of use?) | | | | | |
+
+Findings:
+
+- Within 60 degrees of the central meridian every point is within 1.1e-05 m and no check fires; UTM zones use a few degrees of this range.
+- Further out, PROJ's transverse Mercator loses accuracy while its forward and inverse stay consistent, so the engine's round-trip check passes on points that are off by millimetres. The engine now also warns when points lie more than 60 degrees from a transverse Mercator central meridian (`within_transverse_mercator_accuracy_domain`), the threshold taken from this table. No band has points off by more than 1 mm without a warning or a failed check.
+- Near 90 degrees PROJ returns non-finite values and the engine rejects the request.
+
 ## Reading the results
 
 - Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary representation of values such as 1000000.2. Wampler1-5 share one quintic design (identical x, condition number 6.4e+06 computed here); their certified residual standard deviations are 0.000000000000000, 0.000000000000000, 2360.14502379268, 236014.502379268, 23601450.2379268; for Wampler3-5, where it is nonzero, the estimate scores fall as it grows. Lanczos1's certified residual sum of squares is 1.4307867721E-25, so its standard errors sit at the limit of double precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.
-- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
+- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator). Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
