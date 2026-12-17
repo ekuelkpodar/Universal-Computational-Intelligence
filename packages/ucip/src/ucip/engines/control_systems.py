@@ -8,6 +8,7 @@ plants. Designs must be independently verified before any deployment.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any, Literal
 
 import numpy as np
@@ -78,6 +79,56 @@ def _stable(poles: np.ndarray, discrete: bool, tol: float = 1e-9) -> bool:
     if poles.size == 0:
         return True
     return bool(np.all(np.abs(poles) < 1 - tol)) if discrete else bool(np.all(poles.real < -tol))
+
+
+def _are_residual(A, B, Q, R, N, X, disc: bool):
+    """Gain, residual and relative residual (Frobenius, normalised by the sum of the term norms) of the CARE/DARE."""
+    f = np.linalg.norm
+    if disc:
+        BXA = B.T @ X @ A + N.T
+        K = np.linalg.solve(R + B.T @ X @ B, BXA)
+        AXA = A.T @ X @ A
+        Res = AXA - X - BXA.T @ K + Q
+        scale = f(AXA) + f(X) + f(BXA.T @ K) + f(Q)
+    else:
+        BX = B.T @ X + N.T
+        K = np.linalg.solve(R, BX)
+        AX = A.T @ X
+        Res = AX + AX.T - BX.T @ K + Q
+        scale = 2 * f(AX) + f(BX.T @ K) + f(Q)
+    return K, Res, float(f(Res) / scale) if scale > 0 else float(f(Res))
+
+
+def _newton_refine(A, B, Q, R, N, X, disc: bool, max_steps: int = 10):
+    """Newton's method on the Riccati equation (Kleinman 1968; Hewer 1971) started from a stabilizing X.
+
+    Each step solves a Lyapunov equation in the current closed loop. A step is kept only if it at least halves the
+    relative residual and leaves the closed loop stable, so refinement never makes the reported residual worse."""
+    from scipy import linalg
+
+    K, Res, r = _are_residual(A, B, Q, R, N, X, disc)
+    r0, steps = r, 0
+    for _ in range(max_steps):
+        if r < 1e-15:
+            break
+        Acl = A - B @ K
+        if not _stable(np.linalg.eigvals(Acl), disc, tol=0.0):
+            break
+        try:
+            with warnings.catch_warnings():  # an ill-conditioned step is judged by its residual below, not by the warning
+                warnings.simplefilter("ignore", linalg.LinAlgWarning)
+                D = linalg.solve_discrete_lyapunov(Acl.T, Res) if disc else linalg.solve_continuous_lyapunov(Acl.T, -Res)
+        except (np.linalg.LinAlgError, ValueError):
+            break
+        Xn = X + D
+        Xn = (Xn + Xn.T) / 2
+        if not np.all(np.isfinite(Xn)):
+            break
+        Kn, Resn, rn = _are_residual(A, B, Q, R, N, Xn, disc)
+        if not rn < 0.5 * r or not _stable(np.linalg.eigvals(A - B @ Kn), disc, tol=0.0):
+            break
+        X, K, Res, r, steps = Xn, Kn, Resn, rn, steps + 1
+    return X, K, r, r0, steps
 
 
 def _cplx(z: np.ndarray) -> list[dict[str, float]]:
@@ -217,6 +268,8 @@ class LQRInputs(Inputs):
     dt: float | None = Field(None, gt=0, description="discrete-time LQR if given (A, B already discrete)")
     x0: list[float] | None = None
     t_final: float = Field(10.0, gt=0)
+    refine: bool = Field(True, description="Newton (Kleinman/Hewer) refinement of the Riccati solution; a step is kept "
+                         "only if it at least halves the relative residual and keeps the closed loop stable")
 
 
 class LQGInputs(Inputs):
@@ -309,6 +362,10 @@ class ControlSystemsEngine(Engine):
         "H-infinity synthesis covers the DGKF-normalised output-feedback problem (D11 = D22 = 0); loop shifting / "
         "scaling of general plants, mixed-sensitivity weighting helpers and mu-analysis are not implemented.",
         "Adaptive control (MRAC, gain scheduling) is not implemented.",
+        "`lqr` refuses an indefinite Q (some H-infinity-type Riccati problems have one) and relies on SciPy's Schur-based "
+        "solvers plus Newton refinement; it does not use slycot's SB02OD/SB02MD, and fails where SciPy finds no finite "
+        "solution (CAREX 2.6 at 1e9). On ill-conditioned equations the error follows the conditioning (down to 7.8 "
+        "digits on DAREX 2.5 at 1e8).",
     ]
     planned = ["H-infinity synthesis for general plants (loop shifting) and mixed-sensitivity helpers", "mu-analysis / structured singular value",
                "adaptive control (MRAC, self-tuning regulators)", "nonlinear MPC (do-mpc/CasADi)", "gain scheduling",
@@ -317,7 +374,8 @@ class ControlSystemsEngine(Engine):
     benchmark = ("PID on G(s) = 1/(s^2+2s+1): closed-loop poles in the LHP and steady-state error ≈ 0 with integral action; "
                  "LQR on the double integrator matches the analytic gain K = [1, √3] and scipy's CARE solution; "
                  "Routh-Hurwitz sign changes equal the number of RHP roots; ARX recovers known coefficients; H-infinity "
-                 "synthesis reaches the analytic optimum gamma = a + sqrt(a^2 + 2) of a scalar plant.")
+                 "synthesis reaches the analytic optimum gamma = a + sqrt(a^2 + 2) of a scalar plant. "
+                 "External: exact solutions of SLICOT's CAREX/DAREX Riccati benchmarks (docs/EXTERNAL_VALIDATION.md).")
 
     # ------------------------------------------------------------------ modelling
     @algorithm("lti_model", inputs=ModelInputs, capabilities=["transfer_functions", "state_space", "model_conversion",
@@ -683,20 +741,29 @@ class ControlSystemsEngine(Engine):
         Nm = as_array(p.N, "N", 2) if p.N is not None else np.zeros((n, m))
         disc = p.dt is not None
         if disc:
-            K, S, E = ct.dlqr(A, B, Q, R, Nm)
+            K, S, _ = ct.dlqr(A, B, Q, R, Nm)
             X = linalg.solve_discrete_are(A, B, Q, R, s=Nm)
-            K_ref = np.linalg.solve(R + B.T @ X @ B, B.T @ X @ A + Nm.T)
         else:
-            K, S, E = ct.lqr(A, B, Q, R, Nm)
+            K, S, _ = ct.lqr(A, B, Q, R, Nm)
             X = linalg.solve_continuous_are(A, B, Q, R, s=Nm)
-            K_ref = np.linalg.solve(R, B.T @ X + Nm.T)
-        K, S, E = np.asarray(K), np.asarray(S), np.asarray(E)
+        K, S, X = np.asarray(K), np.asarray(S), np.asarray(X)
+        steps_s = steps_x = 0
+        if p.refine:
+            # Both solutions are refined separately: two starting points reaching the same fixed point is the cross-check.
+            S, K, resid, resid0, steps_s = _newton_refine(A, B, Q, R, Nm, S, disc)
+            X, K_ref, _, _, steps_x = _newton_refine(A, B, Q, R, Nm, X, disc)
+        else:
+            K_ref, _, resid = _are_residual(A, B, Q, R, Nm, X, disc)
+            _, _, resid = _are_residual(A, B, Q, R, Nm, S, disc)
+            resid0 = resid
         Acl = A - B @ K
         eig = np.linalg.eigvals(Acl)
         stable = _stable(eig, disc)
         o: dict[str, Any] = {"K": K, "S": S, "closed_loop_eigenvalues": _cplx(eig), "stable": stable,
                              "care_solution_scipy": X, "riccati_difference": float(np.max(np.abs(S - X))),
-                             "gain_difference": float(np.max(np.abs(K - K_ref))), "discrete": disc}
+                             "gain_difference": float(np.max(np.abs(K - K_ref))), "discrete": disc,
+                             "riccati_relative_residual": resid, "riccati_relative_residual_unrefined": resid0,
+                             "newton_refinement_steps": {"python_control": steps_s, "scipy": steps_x}}
         if p.x0 is not None:
             x0 = as_array(p.x0, "x0", 1)
             o["optimal_cost_from_x0"] = float(x0 @ S @ x0)
@@ -714,6 +781,7 @@ class ControlSystemsEngine(Engine):
         out = Out(o)
         out.check("closed_loop_stable", stable, None)
         out.check("matches_scipy_are", o["riccati_difference"] < 1e-6 * max(1.0, float(np.abs(X).max())), o["riccati_difference"])
+        out.check("riccati_residual_small", resid < 1e-8, resid, severity="warning")
         if p.x0 is not None:
             out.visualizations.append(out_v)
         out.assumptions.append(SAFETY_NOTE)

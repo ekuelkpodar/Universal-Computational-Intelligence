@@ -142,3 +142,21 @@ def test_hinf_synthesis_two_state_and_validation(run):
     bad = run("control_systems", "hinf_synthesis", expect_success=False, A=[[0]], B1=[[1, 0]], B2=[[1]],
               C1=[[1], [1]], C2=[[1]], D12=[[0], [1]], D21=[[0, 1]])
     assert "normalise" in bad.errors[0]
+
+
+def test_lqr_newton_refinement_on_badly_scaled_care(run):
+    # CAREX 2.6 (Petkov et al.) with eps = 1e4: the Schur solvers alone reach ~7 digits; refinement reaches ~15.
+    eps = 1e4
+    V = np.eye(3) - 2 / 3 * np.ones((3, 3))
+    A = V @ np.diag([eps, 2 * eps, 3 * eps]) @ V
+    Q = V @ np.diag([1 / eps, 1, eps]) @ V
+    X = V @ np.diag([eps**2 + np.sqrt(eps**4 + 1), 2 * eps**2 + np.sqrt(4 * eps**4 + eps),
+                     3 * eps**2 + eps * np.sqrt(9 * eps**2 + 1)]) @ V
+    args = dict(A=A.tolist(), B=np.eye(3).tolist(), Q=Q.tolist(), R=(eps * np.eye(3)).tolist())
+    o = run(E, "lqr", **args).outputs
+    err = np.linalg.norm(np.asarray(o["S"]) - X) / np.linalg.norm(X)
+    assert err < 1e-13 and o["newton_refinement_steps"]["python_control"] >= 1
+    assert o["riccati_relative_residual"] < o["riccati_relative_residual_unrefined"]
+    raw = run(E, "lqr", refine=False, **args).outputs
+    assert raw["newton_refinement_steps"] == {"python_control": 0, "scipy": 0}
+    assert np.linalg.norm(np.asarray(raw["S"]) - X) / np.linalg.norm(X) > 1e-10

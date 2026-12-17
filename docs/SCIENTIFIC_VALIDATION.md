@@ -28,7 +28,9 @@ engine's `ode_solve` against six stiff problems of the Test Set for IVP Solvers,
 `linear_program` against the optimal values of 41 Netlib LP problems and 55 MIPLIB 2017 instances, and the spatial
 engine's `geodesic_distance` and transverse Mercator `coordinate_transform` against GeographicLib's test sets, and the
 sensitivity engine against the exact Sobol' indices of the Ishigami and G-functions (closed forms, checked by
-quadrature; nothing to download), and `sat_solve` against SATLIB's published satisfiability labels. The NIST
+quadrature; nothing to download), and `sat_solve` against SATLIB's published satisfiability labels, and the
+control engine's `lqr` against the exact solutions of SLICOT's CAREX/DAREX Riccati benchmarks (example definitions
+transcribed from the BSD-3 SLICOT source and checked in 50-digit arithmetic; nothing to download). The NIST
 files are stored
 unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. The IVP test set files are
 licensed for research use only, and the Netlib readme, the MIPLIB site and the geodesic test file state no

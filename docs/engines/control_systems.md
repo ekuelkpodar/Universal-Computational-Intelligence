@@ -16,7 +16,10 @@ to physical systems without independent engineering review.
   minimal order from the Hankel rank `rank(O·C)`.
 - **PID** with filtered derivative `Kd N s/(s+N)`; Ziegler–Nichols ultimate-cycle rules; SIMC/IMC rules
   for FOPDT plants; numerical ISE (+ effort) minimisation.
-- **LQR**: `u = −Kx`, `K = R⁻¹BᵀP` from the CARE/DARE; cross-checked against scipy's Riccati solvers.
+- **LQR**: `u = −Kx`, `K = R⁻¹BᵀP` from the CARE/DARE. python-control's and scipy's solutions are each refined by
+  Newton's method on the Riccati equation (Kleinman 1968 continuous, Hewer 1971 discrete; a step is kept only if it at
+  least halves the relative residual and keeps the closed loop stable; `refine=false` turns it off), and the two
+  refined solutions must agree. Outputs include `riccati_relative_residual` and `newton_refinement_steps`.
   **LQG**: LQR + Kalman filter (LQE) separation principle.
 - **MPC**: receding-horizon QP `min Σ (x−x_ref)ᵀQ(x−x_ref) + uᵀRu + x_Nᵀ P x_N` subject to dynamics,
   input and state bounds (cvxpy, CLARABEL).
@@ -99,6 +102,16 @@ P only); LQR gain for the double integrator equals `[1, √3]` (continuous and d
 < 1e-8, agreement with scipy); Routh–Hurwitz agrees with the polynomial roots; MPC respects input bounds;
 ARX/FOPDT identification recovers simulated parameters; H∞ and H2 norms match closed forms (1 and 1/√2
 for 1/(s+1); resonant peak 1/(2ζ√(1−ζ²)) for ζ = 0.1).
+
+External: `lqr` against the exact solutions of SLICOT's CAREX and DAREX benchmark collections (Abels & Benner,
+SLICOT Working Notes 1999-14 and 1999-16; examples transcribed from BB01AD/BB02AD and checked in 50-digit
+arithmetic), 49 solves including parameter sweeps towards bad scaling and ill conditioning
+(`tests/validation/test_carex.py`, `docs/EXTERNAL_VALIDATION.md`). Median 15.4 correct digits, worst 7.8 (DAREX
+2.5 at 1e8, an ill-conditioned case). The sweep found that the Schur-based solvers alone fall to 1.6 digits on the
+badly scaled CAREX 2.6 at 1e7 (and 7.3 at 1e4); Newton refinement, added because of this, recovers 15.9. Limits:
+an indefinite Q is refused (CAREX 2.5 for small parameters), CAREX 2.6 at 1e9 fails (no finite solution from
+SciPy), and CAREX 2.4 at 1e-9 is solved to 10 digits but flagged `closed_loop_stable = false` because its exact
+closed-loop eigenvalue, about -1e-9, lies inside the stability tolerance.
 
 ## Implementation status
 **Partial.** 13 algorithms implemented and tested (10 tests). Planned: H∞ / mixed-sensitivity synthesis,

@@ -28,8 +28,8 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 736 passed, 0 failed, 33 skipped on SQLite (the opt-in examples and 13 PostgreSQL-only tests) with the IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB files cached; without them (as in CI) 139 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 749 passed, 20 skipped | `pytest tests` |
-| External validation | statistical engine vs 58 NIST StRD datasets and the probability engine's two MCMC samplers vs the 6 NIST StRD MCMC datasets (72 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) and 55 MIPLIB 2017 MILP optima (27 solved to proven optimality in 60 s, all matching; bounds bracket the optimum in all 55); `spatial.geodesic_distance` vs GeographicLib's 10,000-geodesic test set (distances within 7.5 nm) and `coordinate_transform` vs its transverse Mercator test set (250,000 points; nm-accurate within 45 degrees of the central meridian); `sensitivity_analysis` vs the exact Sobol' indices of the Ishigami and two G-functions (Sobol' within 0.055; FAST off by up to 0.15 on the G-function and now flagged); `formal_verification.sat_solve` vs SATLIB's published labels (4,298 instances, two solvers, all agree; SAT models verified) | `docs/EXTERNAL_VALIDATION.md` |
+| Full test suite | 791 passed, 0 failed, 33 skipped on SQLite (the opt-in examples and 13 PostgreSQL-only tests) with the IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB files cached; without them (as in CI) 139 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 804 passed, 20 skipped | `pytest tests` |
+| External validation | statistical engine vs 58 NIST StRD datasets and the probability engine's two MCMC samplers vs the 6 NIST StRD MCMC datasets (72 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) and 55 MIPLIB 2017 MILP optima (27 solved to proven optimality in 60 s, all matching; bounds bracket the optimum in all 55); `spatial.geodesic_distance` vs GeographicLib's 10,000-geodesic test set (distances within 7.5 nm) and `coordinate_transform` vs its transverse Mercator test set (250,000 points; nm-accurate within 45 degrees of the central meridian); `sensitivity_analysis` vs the exact Sobol' indices of the Ishigami and two G-functions (Sobol' within 0.055; FAST off by up to 0.15 on the G-function and now flagged); `formal_verification.sat_solve` vs SATLIB's published labels (4,298 instances, two solvers, all agree; SAT models verified); `control_systems.lqr` vs the exact solutions of SLICOT's CAREX/DAREX Riccati benchmarks (49 solves, median 15.4 digits, worst 7.8; Newton refinement added after badly scaled cases fell to 1.6 digits) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -69,7 +69,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 26 | symbolic_computing | implemented | 10 | |
 | 27 | information_theory | implemented | 8 | |
 | 28 | signal_processing | implemented | 11 | |
-| 29 | control_systems | partial | 14 | H∞ synthesis only for the DGKF-normalised problem; no μ-synthesis, adaptive control or nonlinear MPC. Simulation only; never connected to plant hardware. |
+| 29 | control_systems | partial | 14 | H∞ synthesis only for the DGKF-normalised problem; no μ-synthesis, adaptive control or nonlinear MPC. Simulation only; never connected to plant hardware. `lqr` checked against SLICOT's CAREX/DAREX exact solutions (`docs/EXTERNAL_VALIDATION.md`); refuses indefinite Q. |
 | 30 | game_theory | partial | 11 | Small games for support/vertex enumeration. Perfect-information extensive form only. No nucleolus. |
 | 31 | topological | partial | 10 | Cubical H0/H1 for 2-D images only. No alpha/witness complexes (gudhi bundles GPL-licensed CGAL code: a licensing decision for the organisation). |
 | 32 | multiscale | partial | 11 | No OpenMM/ASE/MDAnalysis adapters. |
@@ -139,8 +139,8 @@ Science:
     engine's MCMC samplers against the 6 NIST StRD MCMC datasets, and the numerical
     engine's `ode_solve` against six stiff problems of the IVP test set, and `linear_program` against 41 Netlib LP
     optima and 55 MIPLIB 2017 instances, and the spatial engine's geodesics and transverse Mercator against
-    GeographicLib's test sets, the sensitivity engine against exact Sobol' indices, and `sat_solve` against SATLIB
-    (`docs/EXTERNAL_VALIDATION.md`). The other 33 engines have no external reference-dataset comparison yet, and no
+    GeographicLib's test sets, the sensitivity engine against exact Sobol' indices, `sat_solve` against SATLIB, and
+    `lqr` against SLICOT's CAREX/DAREX (`docs/EXTERNAL_VALIDATION.md`). The other 32 engines have no external reference-dataset comparison yet, and no
     claims are made about real-world performance.
 15. ~~Discovery supports polynomial-library ODEs only.~~ Partly fixed: weak-form SINDy (also used by the discovery pipeline), PDE-FIND and Hankel (delay-embedding) DMD. Noisy-PDE (weak-form) and stochastic model discovery are not covered.
 
@@ -221,7 +221,14 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    clause. It found that `sat_solve` had no time limit (added `time_limit_s`; the request timeout and cancellation
    now interrupt Glucose, MiniSat and MapleSAT; CaDiCaL and Lingeling cannot be interrupted in-process) and that
    nine SATLIB files disagree with their own headers (reader repairs confirmed by the header counts).
-   Remaining: a published reference for each of the other 33 engines, recorded in `docs/EXTERNAL_VALIDATION.md` by
+   Done 2026-12-17: `control_systems.lqr` against the exact solutions of SLICOT's CAREX and DAREX Riccati benchmarks
+   (examples transcribed from BB01AD/BB02AD in `validation/carex.py`, each exact solution checked in 50-digit
+   arithmetic; BSD-3 notice in `validation/reference_data/slicot/`). 46 of 49 solves succeed, median 15.4 digits.
+   The Schur-based solvers alone fell to 1.6 digits on the badly scaled CAREX 2.6 at 1e7; `lqr` now refines both
+   solutions by Newton's method (Kleinman/Hewer), which recovers 15.9 there and 2+ digits on 17 solves. Not fixed:
+   indefinite Q is refused, CAREX 2.6 at 1e9 has no finite SciPy solution, and ill-conditioned DAREX cases stay
+   at 7.8-11 digits.
+   Remaining: a published reference for each of the other 32 engines, recorded in `docs/EXTERNAL_VALIDATION.md` by
    `validation/run_external_validation.py`. Never use fabricated values.
 7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
 8. **Operations.** Partly done 2026-12-16: PostgreSQL metadata store (`UCIP_DATABASE_URL`), S3-compatible
