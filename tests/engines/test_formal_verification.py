@@ -234,3 +234,38 @@ def test_smt_cvc5_cross_check(run):
     ok = run("formal_verification", "prove", variables={"x": "int"}, assumptions=["x > 2"], property="x*x > 4",
              cross_check=True).outputs
     assert ok["verdict"] == "proved" and ok["cross_check"]["result"] == "unsat"
+
+
+def _pigeon_hole(n):
+    """n + 1 pigeons, n holes: unsatisfiable, and exponentially hard for resolution-based solvers."""
+    v = lambda p, h: p * n + h + 1  # noqa: E731
+    clauses = [[v(p, h) for h in range(n)] for p in range(n + 1)]
+    clauses += [[-v(p, h), -v(q, h)] for h in range(n) for p in range(n + 1) for q in range(p + 1, n + 1)]
+    return clauses
+
+
+def test_sat_time_limit_returns_unknown(run):
+    import time
+
+    t = time.perf_counter()
+    o = run("formal_verification", "sat_solve", clauses=_pigeon_hole(11), solver="glucose4", time_limit_s=0.5).outputs
+    assert o["result"] == "UNKNOWN" and o["verdict"] == "unknown" and o["timed_out"] and time.perf_counter() - t < 5
+    small = run("formal_verification", "sat_solve", clauses=_pigeon_hole(4), solver="minisat22", time_limit_s=10).outputs
+    assert small["result"] == "UNSAT" and not small["timed_out"]
+
+
+def test_sat_time_limit_refused_for_solvers_that_cannot_be_interrupted(run):
+    r = run("formal_verification", "sat_solve", expect_success=False, clauses=[[1]], solver="cadical153", time_limit_s=1)
+    assert r.status.value == "failed" and "cannot be interrupted" in r.errors[0]
+
+
+def test_sat_request_timeout_interrupts_or_warns(registry):
+    from ucip.core.schemas import EngineRequest
+
+    e = registry.get("formal_verification")
+    r = e.execute(EngineRequest(engine_id="formal_verification", algorithm_id="sat_solve",
+                                inputs={"clauses": _pigeon_hole(11), "solver": "glucose4"}, timeout_s=0.5))
+    assert r.outputs["result"] == "UNKNOWN"
+    r = e.execute(EngineRequest(engine_id="formal_verification", algorithm_id="sat_solve",
+                                inputs={"clauses": _pigeon_hole(3)}, timeout_s=5))
+    assert r.outputs["result"] == "UNSAT" and any("process isolation" in w for w in r.warnings)

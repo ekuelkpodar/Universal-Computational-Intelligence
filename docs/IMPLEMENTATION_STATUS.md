@@ -28,8 +28,8 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | Engines registered | 40 of 40 (26 implemented, 14 partial) | `ucip catalog` |
 | Algorithms registered | 422 (421 available here; the PySR adapter is optional and not installed) | `ucip catalog` |
 | Engine benchmark suites | 40/40 pass, 367 reference tests, 0 failures, 178 s total | `docs/BENCHMARK_REPORT.md` |
-| Full test suite | 725 passed, 0 failed, 33 skipped on SQLite (the opt-in examples and 13 PostgreSQL-only tests) with the IVP test set, Netlib LP, MIPLIB and GeographicLib test files cached; without them (as in CI) 133 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 738 passed, 20 skipped | `pytest tests` |
-| External validation | statistical engine vs 58 NIST StRD datasets and the probability engine's two MCMC samplers vs the 6 NIST StRD MCMC datasets (72 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) and 55 MIPLIB 2017 MILP optima (27 solved to proven optimality in 60 s, all matching; bounds bracket the optimum in all 55); `spatial.geodesic_distance` vs GeographicLib's 10,000-geodesic test set (distances within 7.5 nm) and `coordinate_transform` vs its transverse Mercator test set (250,000 points; nm-accurate within 45 degrees of the central meridian); `sensitivity_analysis` vs the exact Sobol' indices of the Ishigami and two G-functions (Sobol' within 0.055; FAST off by up to 0.15 on the G-function and now flagged) | `docs/EXTERNAL_VALIDATION.md` |
+| Full test suite | 736 passed, 0 failed, 33 skipped on SQLite (the opt-in examples and 13 PostgreSQL-only tests) with the IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB files cached; without them (as in CI) 139 more skip. With `UCIP_DATABASE_URL` and `UCIP_TEST_DATABASE_URL` pointing at PostgreSQL 16: 749 passed, 20 skipped | `pytest tests` |
+| External validation | statistical engine vs 58 NIST StRD datasets and the probability engine's two MCMC samplers vs the 6 NIST StRD MCMC datasets (72 certified-value tests, floors about 1 digit below measured); `numerical.ode_solve` vs 6 IVP test set problems (Radau within tolerance on 5; E5 unsolved); `optimization.linear_program` vs 41 Netlib LP optima (40 at 10+ digits) and 55 MIPLIB 2017 MILP optima (27 solved to proven optimality in 60 s, all matching; bounds bracket the optimum in all 55); `spatial.geodesic_distance` vs GeographicLib's 10,000-geodesic test set (distances within 7.5 nm) and `coordinate_transform` vs its transverse Mercator test set (250,000 points; nm-accurate within 45 degrees of the central meridian); `sensitivity_analysis` vs the exact Sobol' indices of the Ishigami and two G-functions (Sobol' within 0.055; FAST off by up to 0.15 on the G-function and now flagged); `formal_verification.sat_solve` vs SATLIB's published labels (4,298 instances, two solvers, all agree; SAT models verified) | `docs/EXTERNAL_VALIDATION.md` |
 | Examples | 20/20 run with their assertions (`UCIP_RUN_EXAMPLES=1`) | `tests/integration/test_examples.py` |
 | Notebooks | 20, generated from `examples/` by `scripts/make_notebooks.py` | `notebooks/` |
 | Web workbench | 33 routes load with no console errors, failed API calls or error boundaries, in both themes (Playwright run by the web build) | `docs/WEB_WORKBENCH.md` |
@@ -78,7 +78,7 @@ Status is declared per engine and per algorithm in code. `docs/ENGINE_CATALOG.md
 | 35 | sensitivity_analysis | implemented | 4 | Checked against exact Sobol' indices (`docs/EXTERNAL_VALIDATION.md`); FAST is unreliable on non-smooth models with interactions and flags it. |
 | 36 | inverse_problems | implemented | 8 | Dense linear algebra (≤ 3000 unknowns). Local identifiability only. |
 | 37 | data_assimilation | implemented | 9 | Dense covariances, no localisation. Strong-constraint 4D-Var. |
-| 38 | formal_verification | partial | 12 | No stormpy adapter (MDP reachability is unbounded max/min only, no rewards), IC3/PDR or full LTL liveness. cvc5 cross-check is optional. |
+| 38 | formal_verification | partial | 12 | No stormpy adapter (MDP reachability is unbounded max/min only, no rewards), IC3/PDR or full LTL liveness. cvc5 cross-check is optional. `sat_solve` checked against 4,298 SATLIB instances (`docs/EXTERNAL_VALIDATION.md`); the default CaDiCaL cannot be interrupted in-process. |
 | 39 | scientific_discovery | partial | 15 (14 available) | PySR adapter optional (needs Julia). PDE-FIND is finite-difference only (no weak-form PDE); no SINDYc or ensembles. |
 | 40 | autonomous_research | partial | 3 | POM/ABC, candidate ranking and planning only. The multi-agent loop lives in `ucip.discovery.research`. |
 
@@ -139,8 +139,8 @@ Science:
     engine's MCMC samplers against the 6 NIST StRD MCMC datasets, and the numerical
     engine's `ode_solve` against six stiff problems of the IVP test set, and `linear_program` against 41 Netlib LP
     optima and 55 MIPLIB 2017 instances, and the spatial engine's geodesics and transverse Mercator against
-    GeographicLib's test sets, and the sensitivity engine against exact Sobol' indices
-    (`docs/EXTERNAL_VALIDATION.md`). The other 34 engines have no external reference-dataset comparison yet, and no
+    GeographicLib's test sets, the sensitivity engine against exact Sobol' indices, and `sat_solve` against SATLIB
+    (`docs/EXTERNAL_VALIDATION.md`). The other 33 engines have no external reference-dataset comparison yet, and no
     claims are made about real-world performance.
 15. ~~Discovery supports polynomial-library ODEs only.~~ Partly fixed: weak-form SINDy (also used by the discovery pipeline), PDE-FIND and Hankel (delay-embedding) DMD. Noisy-PDE (weak-form) and stochastic model discovery are not covered.
 
@@ -215,7 +215,13 @@ Do these in order. Each step should keep `pytest tests`, `ruff check`, and `benc
    G-function at every sample size tried, and its bootstrap intervals there were exactly zero. FAST now reports
    the spread of two random-phase replicates and warns when they disagree (all G-function runs, no Ishigami run);
    the first version of that drew the same phase twice because `ctx.rng()` restarts from the seed on every call.
-   Remaining: a published reference for each of the other 34 engines, recorded in `docs/EXTERNAL_VALIDATION.md` by
+   Done 2026-12-17: `formal_verification.sat_solve` against SATLIB's published labels (4,298 instances: uniform
+   random 3-SAT at 50/100/250 variables, AIM, DUBOIS, PHOLE, PRET; fetched by `scripts/fetch_satlib.py`, not
+   committed). Every answer agrees with the label with CaDiCaL and with Glucose, and every model satisfies every
+   clause. It found that `sat_solve` had no time limit (added `time_limit_s`; the request timeout and cancellation
+   now interrupt Glucose, MiniSat and MapleSAT; CaDiCaL and Lingeling cannot be interrupted in-process) and that
+   nine SATLIB files disagree with their own headers (reader repairs confirmed by the header counts).
+   Remaining: a published reference for each of the other 33 engines, recorded in `docs/EXTERNAL_VALIDATION.md` by
    `validation/run_external_validation.py`. Never use fabricated values.
 7. ~~**Discovery scope.**~~ Done 2026-12-16: `weak_sindy`, `pde_find` and `hankel_dmd` (15). PDE-FIND is finite-difference based and fails on 1%-noise data (the test shows validation rejecting it); a weak-form PDE variant is the next step.
 8. **Operations.** Partly done 2026-12-16: PostgreSQL metadata store (`UCIP_DATABASE_URL`), S3-compatible
@@ -247,6 +253,7 @@ python scripts/fetch_ivp_testset.py            # caches the IVP test set files (
 python scripts/fetch_netlib_lp.py              # caches the Netlib LP files (not committed)
 python scripts/fetch_miplib.py                 # caches the MIPLIB 2017 instances (not committed)
 python scripts/fetch_geodtest.py               # caches GeographicLib's geodesic and TM test sets (not committed)
+python scripts/fetch_satlib.py                 # caches SATLIB benchmark archives (not committed)
 python validation/run_external_validation.py   # NIST StRD + IVP test set + Netlib LP -> docs/EXTERNAL_VALIDATION.md
 ruff check packages tests scripts benchmarks examples
 (cd apps/web && npm ci && npm run build)

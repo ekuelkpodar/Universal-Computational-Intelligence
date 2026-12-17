@@ -28,7 +28,10 @@ bounded or sampled result is never reported as a proof.
 - **Solver cross-check**: the z3 assertions are exported as SMT-LIB 2 and re-decided by cvc5; a model
   from cvc5 is substituted back and checked; on disagreement the verdict becomes `unknown`.
 - **SAT**: CDCL solvers (CaDiCaL, Glucose, MiniSat, Lingeling, MapleSAT) via python-sat; cardinality
-  constraints encoded with sequential counters; model enumeration with blocking clauses.
+  constraints encoded with sequential counters; model enumeration with blocking clauses. `time_limit_s` (and the
+  request timeout and cancellation) stop Glucose, MiniSat and MapleSAT with result `UNKNOWN`; CaDiCaL and
+  Lingeling cannot be interrupted through python-sat, so an explicit limit is refused for them and a request
+  timeout is enforced only under process isolation.
 - **Linear consistency**: exact rational LRA/LIA (z3), deletion-based minimal infeasible subset,
   cross-checked by scipy `linprog`.
 - **Property testing**: seeded random and boundary sampling with greedy shrinking of counterexamples.
@@ -78,7 +81,9 @@ O(samples × evaluation).
 
 ## Known limitations
 No liveness LTL, no IC3/PDR, no bit-vectors or arrays, no parametric/continuous-time Markov models, no MDP rewards or bounded-step MDP queries,
-no theorem-prover proof objects (z3's verdict is trusted).
+no theorem-prover proof objects (z3's verdict is trusted). SAT answers of UNSAT carry no proof certificate (DRAT).
+The default SAT solver (CaDiCaL) cannot be interrupted in-process: hard instances such as pigeon-hole formulas
+run until they finish unless the job uses process isolation or an interruptible solver with `time_limit_s`.
 
 ## Example use cases
 - Prove that a controller invariant is inductive (k-induction).
@@ -98,6 +103,12 @@ violated by BMC when the bound is exceeded, CTL formulas on textbook Kripke stru
 DTMC reachability against the closed form, MDP Pmax/Pmin against exhaustive enumeration of all
 memoryless deterministic schedulers on random MDPs, cvc5/z3 agreement, pigeonhole SAT unsatisfiability, and shrinking of a known
 property counterexample to the boundary value.
+
+**External:** `sat_solve` against SATLIB's published labels (`docs/EXTERNAL_VALIDATION.md`): 4,298 instances
+(uniform random 3-SAT at 50, 100 and 250 variables, satisfiable and unsatisfiable; AIM, DUBOIS, PHOLE and PRET),
+each with CaDiCaL and Glucose. Every answer agrees with the label and every returned model satisfies every clause.
+The comparison found that `sat_solve` had no time limit (hole10 takes 44 s with CaDiCaL, 114 s with Glucose) and
+that nine SATLIB files do not match their own headers (handled by the reader, recorded in the report).
 
 ## Implementation status
 **Partial.** 12 algorithms implemented and tested; cvc5 cross-check available. Planned: stormpy adapter, pysmt,

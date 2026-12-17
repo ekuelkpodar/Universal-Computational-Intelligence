@@ -276,8 +276,9 @@ class SensitivityAnalysisEngine(Engine):
                requires=["SALib"], complexity="2 N d model evaluations (two random-phase replicates)",
                references=["Saltelli, Tarantola & Chan (1999) Technometrics 41, 39"])
     def fast(self, p: FASTInputs, ctx) -> Out:
-        """Extended Fourier Amplitude Sensitivity Test: first-order and total indices, averaged over two
-        independent random-phase replicates whose disagreement is reported as the uncertainty."""
+        """Extended Fourier Amplitude Sensitivity Test: first-order and total indices from two random-phase replicates.
+
+        The indices are the mean of the two replicates; their disagreement is reported as the uncertainty."""
         from SALib.analyze import fast as fast_an
         from SALib.sample import fast_sampler
 

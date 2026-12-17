@@ -28,11 +28,12 @@ engine's `ode_solve` against six stiff problems of the Test Set for IVP Solvers,
 `linear_program` against the optimal values of 41 Netlib LP problems and 55 MIPLIB 2017 instances, and the spatial
 engine's `geodesic_distance` and transverse Mercator `coordinate_transform` against GeographicLib's test sets, and the
 sensitivity engine against the exact Sobol' indices of the Ishigami and G-functions (closed forms, checked by
-quadrature; nothing to download). The NIST files are stored
+quadrature; nothing to download), and `sat_solve` against SATLIB's published satisfiability labels. The NIST
+files are stored
 unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. The IVP test set files are
 licensed for research use only, and the Netlib readme, the MIPLIB site and the geodesic test file state no
-licence, so none of them is committed: `scripts/fetch_ivp_testset.py`, `scripts/fetch_netlib_lp.py`,
-`scripts/fetch_miplib.py` and `scripts/fetch_geodtest.py` cache them and check them against committed hashes,
+licence, nor does SATLIB, so none of them is committed: `scripts/fetch_ivp_testset.py`, `scripts/fetch_netlib_lp.py`,
+`scripts/fetch_miplib.py`, `scripts/fetch_geodtest.py` and `scripts/fetch_satlib.py` cache them and check them against committed hashes,
 and their tests skip when the cache is absent. Agreement is the
 log relative error (correct significant digits) against the certified values. `tests/validation/` holds
 floors about one digit below the measured scores. Weak cases are listed in the report, not removed.

@@ -22,6 +22,7 @@ import ivp_testset as IVP  # noqa: E402
 import miplib as MIP  # noqa: E402
 import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
+import satlib as SAT  # noqa: E402
 import sensitivity_refs as SA  # noqa: E402
 from ucip.engines.spatial import TM_ACCURATE_DEG as SPATIAL_TM_DEG  # noqa: E402
 
@@ -232,6 +233,67 @@ def _mcmc_section(reg) -> list[str]:
         "- `mcmc_emcee` starts its walkers in a ball of relative size 1e-3 around the initial point, which for "
         "mu near 1e13 is far wider than the posterior; the burn-in contracts it here, but on stiff problems a "
         "user should centre the data or check the trace.",
+        "",
+    ]
+
+
+def _sat_section(reg) -> list[str]:
+    if SAT.missing_or_changed():
+        return ["## Boolean satisfiability (`formal_verification.sat_solve`)", "",
+                "Skipped: SATLIB archives not cached (`python scripts/fetch_satlib.py`).", ""]
+    from importlib.metadata import version
+
+    solvers = ("cadical153", "glucose4")
+    insts = list(SAT.instances())
+    rows = [SAT.run(reg, i, s) for i in insts for s in solvers]
+    summ = SAT.summarize(rows)
+    repaired = [(i["set"], i["name"], i["repairs"]) for i in insts if i["repairs"]]
+    table = [f"| {r['set']} | {r['label']} | {r['instances']} | {r['solver']} | {r['agree']}/{r['succeeded']} | "
+             f"{r['sat_models_checked']}/{r['sat_answers']} | {r['max_seconds']:.3f} | {r['total_seconds']:.1f} |" for r in summ]
+    total = sum(r["instances"] for r in summ if r["solver"] == solvers[0])
+    agree = sum(r["agree"] for r in summ)
+    fails = [f for r in summ for f in r["failures"]]
+    dis = [(r["set"], r["solver"], d) for r in summ for d in r["disagreements"]]
+    slow = max((r for r in rows if r["status"] == "succeeded"), key=lambda r: r["seconds"])
+    pret = [n for s_, n, _ in repaired if s_ == "pret"]
+    other = [(n, rep) for s_, n, rep in repaired if s_ != "pret"]
+    return [
+        "## Boolean satisfiability (`formal_verification.sat_solve`)",
+        "",
+        "Reference: SATLIB (Hoos & Stützle 2000, https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html). Labels come from the "
+        "publisher: the uniform random 3-SAT sets at the phase transition are listed as all satisfiable (uf*) or all "
+        "unsatisfiable (uuf*); each AIM, DUBOIS and PHOLE file states \"NOTE: Satisfiable\" or \"Not satisfiable\" in "
+        "its header and each PRET file calls itself unsatisfiable (AIM file names carry the same label, and the "
+        "reader requires the two to agree). The site states no licence, so the archives are not committed: "
+        "`scripts/fetch_satlib.py` caches them and the run checks the hashes in "
+        "`validation/reference_data/satlib/MANIFEST.json`. They are read in memory, never extracted.",
+        "",
+        f"Every instance runs through the engine with two solvers ({', '.join(solvers)}; python-sat "
+        f"{version('python-sat')}), default settings, no time limit. A SAT answer is checked here, outside the engine, "
+        "by evaluating every clause under the returned model. An UNSAT answer has no certificate: it is compared with "
+        "the label and with the other solver.",
+        "",
+        "| set | label | instances | solver | agree with label | SAT models verified | max s | total s |",
+        "|---|---|---|---|---|---|---|---|",
+        *table,
+        "",
+        "Findings, from the rows above:",
+        "",
+        f"- {agree} of {total * len(solvers)} runs ({total} instances, {len(solvers)} solvers) agree with the published "
+        f"label" + (f"; disagreements: {dis}" if dis else "") + (f"; failures: {fails}" if fails else "") + ". Every "
+        "satisfying assignment returned passes the independent clause check.",
+        f"- Slowest: {slow['name']} with {slow['solver']}, {slow['seconds']:.0f} s. The pigeon-hole formulas are "
+        "exponentially hard for resolution-based solvers (Haken 1985), so hole11 and up would run for a very long "
+        "time. `sat_solve` had no time limit; it now takes `time_limit_s` and also honours the request timeout and "
+        "cancellation, returning UNKNOWN, for the solvers python-sat can interrupt (glucose4, maplesat, minisat22). "
+        "CaDiCaL and Lingeling cannot be interrupted, so an explicit limit with them is refused, and a request "
+        "timeout is enforced for them only when the job runs with process isolation (the engine says so in a "
+        "warning).",
+        f"- {len(repaired)} SATLIB files do not match their own headers, and the reader repairs them only when the header's "
+        "clause count confirms the repair: the PRET files ("
+        f"{len(pret)}) end with a lone `0`, which read strictly is an empty clause and would make them trivially "
+        "unsatisfiable; it is dropped. " + " ".join(f"{n}: {'; '.join(rep)}." for n, rep in other) + " hole9 has a "
+        "clause split over two lines, which is valid DIMACS and needs no repair.",
         "",
     ]
 
@@ -513,6 +575,7 @@ def main() -> int:
     mcmc_lines = _mcmc_section(reg)
     geod_lines = _geod_section(reg)
     sa_lines = _sa_section(reg)
+    sat_lines = _sat_section(reg)
 
     lines = [
         "# External validation",
@@ -578,6 +641,7 @@ def main() -> int:
         *mip_lines,
         *geod_lines,
         *sa_lines,
+        *sat_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -591,7 +655,8 @@ def main() -> int:
         "nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems "
         "validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the "
         "GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); "
-        "the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`. "
+        "the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`, and SATLIB's labelled "
+        "instances validate `formal_verification.sat_solve`. "
         "Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",

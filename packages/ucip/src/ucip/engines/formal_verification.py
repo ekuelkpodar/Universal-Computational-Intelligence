@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import math
 import re
+import threading
+import time
 from collections import deque
 from fractions import Fraction
 from typing import Any, Literal
@@ -608,12 +610,18 @@ def _dtmc_reach(P: np.ndarray, tgt: np.ndarray) -> np.ndarray:
     return np.clip(x, 0.0, 1.0) if n else x
 
 
+# pysat can interrupt these solvers (solve_limited + interrupt); CaDiCaL and Lingeling raise NotImplementedError.
+INTERRUPTIBLE_SAT = ("glucose4", "maplesat", "minisat22")
+
+
 class SATInputs(Inputs):
     clauses: list[list[int]] = Field(..., max_length=2_000_000)
     solver: Literal["cadical153", "glucose4", "minisat22", "lingeling", "maplesat"] = "cadical153"
     cardinality: list[dict[str, Any]] = Field([], max_length=1000, description="[{'lits': [1,2,3], 'type': 'atmost'|'atleast'|'equals', 'bound': 1}]")
     assumptions: list[int] = []
     enumerate_models: int = Field(1, ge=1, le=1000)
+    time_limit_s: float | None = Field(None, gt=0, le=3600, description="stop and report UNKNOWN after this many seconds "
+                                       "(only for solvers that can be interrupted: " + ", ".join(INTERRUPTIBLE_SAT) + ")")
 
 
 class DomainSpec(BaseModel):
@@ -685,6 +693,8 @@ class FormalVerificationEngine(Engine):
         "LTL support is the safety fragment G(phi) with nested X operators; liveness (F, U) is not checked by BMC here.",
         "Explicit-state algorithms are limited to ~100k states; DTMC to 20k states (dense linear solve on the 'maybe' set).",
         "Property-based tests are random sampling: absence of counterexamples is empirical, never a proof.",
+        "SAT time limits apply only to Glucose, MiniSat and MapleSAT; the default CaDiCaL (and Lingeling) cannot be "
+        "interrupted in-process, and UNSAT answers carry no proof certificate.",
         "MDP reachability covers unbounded (max/min) reachability only, up to 5000 states and 200k transitions; no rewards, "
         "bounded-step or PCTL nesting.",
         "The cvc5 cross-check re-decides the same z3-built formula (via SMT-LIB 2); it guards against a solver bug, not a "
@@ -698,7 +708,8 @@ class FormalVerificationEngine(Engine):
                  "x >= 0 and BMC returns the 8-step counterexample; k-induction proves a true modular-counter invariant; "
                  "CTL AG/AF on a mutual-exclusion Kripke structure; DTMC gambler's-ruin reachability against the closed form; "
                  "MDP Pmax/Pmin equal exhaustive enumeration of memoryless deterministic schedulers on random MDPs; cvc5 "
-                 "agrees with z3 on sat/unsat/prove instances.")
+                 "agrees with z3 on sat/unsat/prove instances. External: SATLIB's labelled SAT instances "
+                 "(docs/EXTERNAL_VALIDATION.md).")
 
     # ------------------------------------------------------------------ SMT
     @algorithm("smt_solve", inputs=SMTInputs, capabilities=["smt_solving", "constraint_satisfaction", "unsat_core",
@@ -1381,29 +1392,73 @@ class FormalVerificationEngine(Engine):
             enc = {"atmost": CardEnc.atmost, "atleast": CardEnc.atleast, "equals": CardEnc.equals}[kind]
             e = enc(lits=lits, bound=bound, vpool=pool, encoding=EncType.seqcounter)
             cnf.extend(e.clauses)
+        interruptible = p.solver in INTERRUPTIBLE_SAT
+        if p.time_limit_s is not None and not interruptible:
+            raise InputValidationError(f"solver '{p.solver}' cannot be interrupted, so time_limit_s cannot be enforced; use one "
+                                       f"of {', '.join(INTERRUPTIBLE_SAT)}, or run it as a job with process isolation")
+        limits = [t for t in (p.time_limit_s, ctx.timeout_s) if t]
+        deadline = time.monotonic() + min(limits) if limits else None
         models: list[list[int]] = []
         core = None
+        timed_out = False
         with Solver(name=p.solver, bootstrap_with=cnf.clauses) as s:
-            while len(models) < p.enumerate_models:
-                ctx.check_cancelled()
-                ok = s.solve(assumptions=p.assumptions)
-                if not ok:
-                    core = s.get_core() if p.assumptions and not models else None
-                    break
-                m = [lit for lit in s.get_model() if abs(lit) <= n_vars]
-                models.append(m)
-                if not m:
-                    break
-                s.add_clause([-lit for lit in m])
+            done = threading.Event()
+            fired = threading.Event()
+
+            def watch() -> None:  # interrupt at the deadline or on cancellation
+                while not done.wait(0.05):
+                    late = deadline is not None and time.monotonic() >= deadline
+                    if late or (ctx.cancel_flag is not None and ctx.cancel_flag.is_set()):
+                        fired.set()
+                        s.interrupt()
+                        return
+
+            watcher = threading.Thread(target=watch, daemon=True) if interruptible else None
+            if watcher:
+                watcher.start()
+            try:
+                while len(models) < p.enumerate_models:
+                    ctx.check_cancelled()
+                    if interruptible:
+                        ok = s.solve_limited(assumptions=p.assumptions, expect_interrupt=True)
+                        if ok is None:  # interrupted
+                            ctx.check_cancelled()
+                            timed_out = True
+                            break
+                    else:
+                        ok = s.solve(assumptions=p.assumptions)
+                    if not ok:
+                        core = s.get_core() if p.assumptions and not models else None
+                        break
+                    m = [lit for lit in s.get_model() if abs(lit) <= n_vars]
+                    models.append(m)
+                    if not m:
+                        break
+                    if fired.is_set():  # the limit passed while this model was found: stop enumerating
+                        timed_out = len(models) < p.enumerate_models
+                        break
+                    s.add_clause([-lit for lit in m])
+            finally:
+                done.set()
+                if watcher:
+                    watcher.join()
             stats = s.accum_stats()
         sat = bool(models)
+        result = "SAT" if sat else ("UNKNOWN" if timed_out else "UNSAT")
+        verdict = {"SAT": "proved", "UNSAT": "refuted", "UNKNOWN": "unknown"}[result]
         valid = all(all(any(lit in set(m) for lit in c) for c in p.clauses) for m in models)
-        out = Out(_out("proved" if sat else "refuted", "formal_proof", result="SAT" if sat else "UNSAT",
+        out = Out(_out(verdict, "formal_proof", result=result,
                        claim="formula is satisfiable", model=models[0] if models else None, models=models,
-                       n_models_found=len(models), exhaustive=len(models) < p.enumerate_models, n_vars=n_vars,
-                       n_clauses=len(cnf.clauses), unsat_core_assumptions=core if not sat else None,
-                       solver=p.solver, stats=stats))
+                       n_models_found=len(models), exhaustive=not timed_out and len(models) < p.enumerate_models,
+                       n_vars=n_vars, n_clauses=len(cnf.clauses), unsat_core_assumptions=core if result == "UNSAT" else None,
+                       solver=p.solver, stats=stats, timed_out=timed_out))
         out.check("models_satisfy_clauses", valid, None)
+        if timed_out:
+            out.warnings.append(f"time limit of {min(limits):g} s reached: " + (
+                "satisfiability is undecided" if not sat else "model enumeration stopped early"))
+        if ctx.timeout_s and not interruptible:
+            out.warnings.append(f"solver '{p.solver}' cannot be interrupted: the {ctx.timeout_s:g} s timeout is enforced only "
+                                "when the job runs with process isolation")
         return out
 
     # ------------------------------------------------------------------ empirical
