@@ -1,0 +1,231 @@
+{
+  "id": "cybersecurity",
+  "name": "Cybersecurity (defensive analytics)",
+  "description": "Defensive analysis of synthetic reachability graphs: chokepoints, exposure paths and anomaly detection in telemetry.",
+  "disciplines": [
+    "network defense",
+    "security engineering",
+    "risk management"
+  ],
+  "ontology": {
+    "classes": [
+      "Host",
+      "Service",
+      "Control",
+      "Exposure"
+    ],
+    "relations": [
+      "reaches",
+      "protects",
+      "hosts"
+    ]
+  },
+  "constraints": [
+    {
+      "id": "defensive_only",
+      "description": "Authorised defensive analysis only; no exploit generation or targeting."
+    },
+    {
+      "id": "synthetic_or_owned",
+      "description": "Use synthetic data or data from systems you are authorised to assess."
+    }
+  ],
+  "supported_engines": [
+    "graph",
+    "anomaly_detection",
+    "formal_verification",
+    "propagation",
+    "decision",
+    "optimization",
+    "temporal"
+  ],
+  "workflows": [
+    {
+      "id": "exposure_chokepoints",
+      "name": "Exposure paths and chokepoints for hardening",
+      "description": "Least-effort reachability path to the crown-jewel asset and betweenness chokepoints (defensive prioritisation).",
+      "workflow": {
+        "id": "wf_exposure_chokepoints",
+        "name": "Exposure paths and chokepoints for hardening",
+        "description": "Least-effort reachability path to the crown-jewel asset and betweenness chokepoints (defensive prioritisation).",
+        "nodes": [
+          {
+            "id": "paths",
+            "engine_id": "graph",
+            "algorithm_id": "shortest_paths",
+            "inputs": {
+              "graph": {
+                "edges": [
+                  [
+                    "internet",
+                    "web_dmz",
+                    1
+                  ],
+                  [
+                    "internet",
+                    "vpn_gw",
+                    1
+                  ],
+                  [
+                    "web_dmz",
+                    "app_srv",
+                    2
+                  ],
+                  [
+                    "vpn_gw",
+                    "workstation_1",
+                    2
+                  ],
+                  [
+                    "vpn_gw",
+                    "workstation_2",
+                    2
+                  ],
+                  [
+                    "workstation_1",
+                    "file_srv",
+                    2
+                  ],
+                  [
+                    "workstation_2",
+                    "file_srv",
+                    2
+                  ],
+                  [
+                    "app_srv",
+                    "db_srv",
+                    3
+                  ],
+                  [
+                    "file_srv",
+                    "dc",
+                    4
+                  ],
+                  [
+                    "workstation_1",
+                    "dc",
+                    5
+                  ],
+                  [
+                    "app_srv",
+                    "dc",
+                    5
+                  ],
+                  [
+                    "dc",
+                    "db_srv",
+                    1
+                  ]
+                ],
+                "directed": true
+              }
+            },
+            "parameters": {
+              "source": "internet",
+              "target": "db_srv",
+              "method": "dijkstra"
+            }
+          },
+          {
+            "id": "chokepoints",
+            "engine_id": "graph",
+            "algorithm_id": "centrality",
+            "inputs": {
+              "graph": {
+                "edges": [
+                  [
+                    "internet",
+                    "web_dmz",
+                    1
+                  ],
+                  [
+                    "internet",
+                    "vpn_gw",
+                    1
+                  ],
+                  [
+                    "web_dmz",
+                    "app_srv",
+                    2
+                  ],
+                  [
+                    "vpn_gw",
+                    "workstation_1",
+                    2
+                  ],
+                  [
+                    "vpn_gw",
+                    "workstation_2",
+                    2
+                  ],
+                  [
+                    "workstation_1",
+                    "file_srv",
+                    2
+                  ],
+                  [
+                    "workstation_2",
+                    "file_srv",
+                    2
+                  ],
+                  [
+                    "app_srv",
+                    "db_srv",
+                    3
+                  ],
+                  [
+                    "file_srv",
+                    "dc",
+                    4
+                  ],
+                  [
+                    "workstation_1",
+                    "dc",
+                    5
+                  ],
+                  [
+                    "app_srv",
+                    "dc",
+                    5
+                  ],
+                  [
+                    "dc",
+                    "db_srv",
+                    1
+                  ]
+                ],
+                "directed": true
+              }
+            },
+            "parameters": {
+              "measures": [
+                "betweenness"
+              ],
+              "top_k": 5
+            }
+          }
+        ],
+        "seed": 0,
+        "tags": [
+          "domain"
+        ]
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "file": "synthetic_reachability.csv",
+      "description": "Synthetic enterprise reachability graph (edge weight = effort).",
+      "license": "CC0-1.0 (synthetic, generated by scripts/generate_domains.py)",
+      "synthetic": true
+    }
+  ],
+  "assumptions": [
+    "Edge weights are notional defender estimates of traversal effort"
+  ],
+  "disclaimers": [
+    "For authorised defensive use only. Do not use to plan intrusions.",
+    "Synthetic topology; not derived from any real organisation."
+  ],
+  "license": "Apache-2.0"
+}

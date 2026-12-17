@@ -1,0 +1,86 @@
+[project]
+name = "ucip"
+version = "0.1.0"
+description = "Universal Computational Intelligence Platform (Applied Insight): composable scientific computing engines, workflows, discovery and research orchestration."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Applied Insight" }]
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "sympy>=1.12",
+  "mpmath>=1.3",
+  "pandas>=2.1",
+  "pydantic>=2.6",
+  "networkx>=3.2",
+  "defusedxml>=0.7.1",
+]
+
+[project.optional-dependencies]
+statistical = ["statsmodels>=0.14"]
+graph = ["python-igraph>=0.11"]
+simulation = ["simpy>=4.1", "mesa>=3.0"]
+optimization = ["cvxpy>=1.4", "ortools>=9.8"]
+machine-learning = ["scikit-learn>=1.4"]
+causal = ["causal-learn>=0.1.3"]
+probability = ["emcee>=3.1"]
+knowledge = ["rdflib>=7.0", "pyshacl>=0.25"]
+reasoning = ["z3-solver>=4.12", "python-sat>=1.8.dev0", "cvc5>=1.1"]
+symbolic = []
+numerical = ["scikit-fem>=10"]
+twin = ["asyncua>=1.1", "paho-mqtt>=2.0"]
+postgres = ["psycopg[binary]>=3.1", "psycopg-pool>=3.2"]
+s3 = ["boto3>=1.34"]
+observability = ["opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp-proto-http>=1.25"]
+topological = ["ripser>=0.6", "persim>=0.3"]
+control = ["control>=0.10", "filterpy>=1.4"]
+complexity = ["nolds>=0.6", "antropy>=0.1.6"]
+signal = ["PyWavelets>=1.5"]
+spatial = ["shapely>=2.0", "pyproj>=3.6"]
+anomaly = ["pyod>=1.1", "ruptures>=1.1"]
+sensitivity = ["SALib>=1.4"]
+uncertainty = ["uncertainties>=3.1"]
+game-theory = ["nashpy>=0.0.40"]
+decision = ["pymcdm>=1.2"]
+scientific-discovery = ["pysindy>=1.7", "pydmd>=1.0"]
+visualization = ["plotly>=5.18", "matplotlib>=3.8"]
+data = ["pyarrow>=14", "duckdb>=0.10"]
+api = ["fastapi>=0.110", "uvicorn>=0.27", "python-multipart>=0.0.9", "sse-starlette>=2.0", "httpx>=0.27"]
+mcp = ["mcp>=1.2"]
+development = ["pytest>=8", "hypothesis>=6.90", "ruff>=0.4", "httpx>=0.27", "moto[s3]>=5"]
+all = [
+  "ucip[numerical,twin,statistical,graph,simulation,optimization,machine-learning,causal,probability,knowledge,reasoning,topological,control,complexity,signal,spatial,anomaly,sensitivity,uncertainty,game-theory,decision,scientific-discovery,visualization,data,api,mcp,postgres,s3,observability]",
+]
+
+[project.scripts]
+ucip = "ucip.cli:main"
+ucip-mcp = "ucip.mcp.server:main"
+
+[project.entry-points."ucip.engines"]
+# Third-party packages register engines under this group: name = "module:EngineClass".
+# Built-in engines are discovered from the ucip.engines package.
+
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["packages/ucip/src/ucip"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::SyntaxWarning", "ignore::DeprecationWarning"]
+markers = ["slow: long-running scientific benchmarks"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B008", "UP042"]  # str+Enum kept deliberately: str() of members is part of the JSON/API contract
+
+[tool.ruff.lint.per-file-ignores]
+"examples/*.py" = ["E402"]  # examples add the repo to sys.path before importing ucip

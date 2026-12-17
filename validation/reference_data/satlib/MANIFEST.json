@@ -1,0 +1,67 @@
+{
+  "source": "SATLIB benchmark problems, https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html",
+  "license": "SATLIB, H. H. Hoos and T. St\u00fctzle, SATLIB: An Online Resource for Research on SAT, in SAT 2000, IOS Press, pp. 283-292; https://www.cs.ubc.ca/~hoos/SATLIB/. No licence is stated on the site. Not stored in this repository.",
+  "fetched": "2026-12-17",
+  "files": {
+    "uf50-218.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/RND3SAT/uf50-218.tar.gz",
+      "sha256": "a40862e52dfdce78620b037254579a02dbda8182d2879433658a4c15cb00327c",
+      "bytes": 878261,
+      "cnf_files": 1000
+    },
+    "uuf50-218.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/RND3SAT/uuf50-218.tar.gz",
+      "sha256": "24cc9f492673e0f975fecc56b3a4d8ac21c385cc46205d83b7491a787f43e13d",
+      "bytes": 876573,
+      "cnf_files": 1000
+    },
+    "uf100-430.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/RND3SAT/uf100-430.tar.gz",
+      "sha256": "7f691acb8c45790ef8178dd01bb362cf50da608d478be9965599131f0a763e59",
+      "bytes": 1906370,
+      "cnf_files": 1000
+    },
+    "uuf100-430.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/RND3SAT/uuf100-430.tar.gz",
+      "sha256": "736c6f94fecae346a00501b197c482e146b1c6ab05fb6d2e4666e520b8e8508a",
+      "bytes": 1908531,
+      "cnf_files": 1000
+    },
+    "uf250-1065.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/RND3SAT/uf250-1065.tar.gz",
+      "sha256": "ebe9b90d674bfd4d3cc76ed048f144e2728b1758cb8aac157c7ce38bb1d1931d",
+      "bytes": 547448,
+      "cnf_files": 100
+    },
+    "uuf250-1065.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/RND3SAT/uuf250-1065.tar.gz",
+      "sha256": "1b6d59619e3c805947c5602703ff3190dfbfeff55d6cb62187838668b0fd4126",
+      "bytes": 547420,
+      "cnf_files": 100
+    },
+    "aim.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/DIMACS/AIM/aim.tar.gz",
+      "sha256": "7e4e0076fdd840ed7bcc80c475509ed7726608b010cd3f181d503fe337473c85",
+      "bytes": 103647,
+      "cnf_files": 72
+    },
+    "dubois.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/DIMACS/DUBOIS/dubois.tar.gz",
+      "sha256": "c0ffe431d4b3fc69226f5f5e0444068d5619642f18f8e4f8c8023c24c9ef263c",
+      "bytes": 12054,
+      "cnf_files": 13
+    },
+    "pigeon-hole.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/DIMACS/PHOLE/pigeon-hole.tar.gz",
+      "sha256": "092c4682d1a9d25451e8661af0afa3635943173b07164db495f4f0e11e806ee0",
+      "bytes": 5237,
+      "cnf_files": 5
+    },
+    "pret.tar.gz": {
+      "url": "https://www.cs.ubc.ca/~hoos/SATLIB/Benchmarks/SAT/DIMACS/PRET/pret.tar.gz",
+      "sha256": "22719743d775f844c73d51b5255c6945ac77c86b6e9205aa718d714ce0006ef2",
+      "bytes": 6056,
+      "cnf_files": 8
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "source": "https://github.com/Mcompetitions/M4-methods",
+  "commit": "6c1067e5a57161249b17289a565178dc7a3fb3ca",
+  "license": "M4 competition files from https://github.com/Mcompetitions/M4-methods at commit 6c1067e5a57161249b17289a565178dc7a3fb3ca. The repository states no licence. Not stored in this repository.",
+  "fetched": "2026-12-17",
+  "files": {
+    "Dataset/Train/Yearly-train.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Train/Yearly-train.csv",
+      "sha256": "6aa668d4f04654c0bf5f07b266a51c556f0df2faf4709f852653755396a249e4",
+      "bytes": 25355736,
+      "cached_as": "Dataset__Train__Yearly-train.csv"
+    },
+    "Dataset/Train/Quarterly-train.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Train/Quarterly-train.csv",
+      "sha256": "4450678cd493aa965c14bde984a5b62a66d8c3b2f7af1e53779bc91ff008ccdc",
+      "bytes": 38788547,
+      "cached_as": "Dataset__Train__Quarterly-train.csv"
+    },
+    "Dataset/Train/Monthly-train.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Train/Monthly-train.csv",
+      "sha256": "63aaa56198b4a22279a2fec541f56921f3bed6d8e0f84e550206df9276f2e9b9",
+      "bytes": 91655432,
+      "cached_as": "Dataset__Train__Monthly-train.csv"
+    },
+    "Dataset/Train/Weekly-train.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Train/Weekly-train.csv",
+      "sha256": "d478d3f6ed673e6ed3c2cb0fbed5425f72eedd51318ebebeb0b5ecfcefc37714",
+      "bytes": 4015067,
+      "cached_as": "Dataset__Train__Weekly-train.csv"
+    },
+    "Dataset/Train/Daily-train.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Train/Daily-train.csv",
+      "sha256": "78e94591c60c06309f1e544fd7b2ccba28f3616b01913dd336a1d1d98483a1ec",
+      "bytes": 95765153,
+      "cached_as": "Dataset__Train__Daily-train.csv"
+    },
+    "Dataset/Train/Hourly-train.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Train/Hourly-train.csv",
+      "sha256": "ea59b7783573c49077a835ab6465c7d66f1474783360f310988a9a737fbca62f",
+      "bytes": 2347115,
+      "cached_as": "Dataset__Train__Hourly-train.csv"
+    },
+    "Dataset/Test/Yearly-test.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Test/Yearly-test.csv",
+      "sha256": "6dc2dd45b3af320389e2d3735cb4b3cdf320b63cbcda15d1a17193ab99702306",
+      "bytes": 1486434,
+      "cached_as": "Dataset__Test__Yearly-test.csv"
+    },
+    "Dataset/Test/Quarterly-test.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Test/Quarterly-test.csv",
+      "sha256": "bf1cab3b969a744c220cdc148e3829803eaa5da2754270fc4f376e775cd7d0ae",
+      "bytes": 1971754,
+      "cached_as": "Dataset__Test__Quarterly-test.csv"
+    },
+    "Dataset/Test/Monthly-test.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Test/Monthly-test.csv",
+      "sha256": "5e3538bf23b4a09f4078180c3e2b34859f0382e1c4f22564affc1797e8f3f48f",
+      "bytes": 7942698,
+      "cached_as": "Dataset__Test__Monthly-test.csv"
+    },
+    "Dataset/Test/Weekly-test.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Test/Weekly-test.csv",
+      "sha256": "3b2bc4be8e636e802260dcd843ca3c5da40536a1fbe1ecb3229a97dae4f44688",
+      "bytes": 44247,
+      "cached_as": "Dataset__Test__Weekly-test.csv"
+    },
+    "Dataset/Test/Daily-test.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Test/Daily-test.csv",
+      "sha256": "633b0815626ae266d36872c4d53e95eb93ee8d43e79587fceec519eba3e6b05e",
+      "bytes": 576459,
+      "cached_as": "Dataset__Test__Daily-test.csv"
+    },
+    "Dataset/Test/Hourly-test.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/Test/Hourly-test.csv",
+      "sha256": "71a57fccb15e534d973626ada4fb87febf789e9317715b7cc6dd3b5f90db6f42",
+      "bytes": 132820,
+      "cached_as": "Dataset__Test__Hourly-test.csv"
+    },
+    "Dataset/M4-info.csv": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Dataset/M4-info.csv",
+      "sha256": "26a75cc9b9f65e351b39b0bdbb7e3464ac837df0baf541ab55abdd2ba1a14c88",
+      "bytes": 4335598,
+      "cached_as": "Dataset__M4-info.csv"
+    },
+    "Evaluation and Ranks.xlsx": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Evaluation%20and%20Ranks.xlsx",
+      "sha256": "9da8ca21011d747daa1de43d4157ed19ad85a089de9ba3a7da39ead78a49d51e",
+      "bytes": 132659,
+      "cached_as": "Evaluation_and_Ranks.xlsx"
+    },
+    "Benchmarks and Evaluation.R": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Benchmarks%20and%20Evaluation.R",
+      "sha256": "48c166792bca350cb0cf85e599acd81fb945cceae62eee8383f82ee80a1a8bfb",
+      "bytes": 5584,
+      "cached_as": "Benchmarks_and_Evaluation.R"
+    },
+    "Point Forecasts/submission-Naive.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-Naive.rar",
+      "sha256": "2c7a63b9fc67025d0afb83ef0f87b5a1395142f9e11f2ee1e1fb7e1415a71d2b",
+      "bytes": 793728,
+      "cached_as": "Point_Forecasts__submission-Naive.rar"
+    },
+    "Point Forecasts/submission-sNaive.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-sNaive.rar",
+      "sha256": "f8bc042a069a564992c6990d425e7392a04e4fc9d652cc2b24108c96ad7d7f36",
+      "bytes": 2566453,
+      "cached_as": "Point_Forecasts__submission-sNaive.rar"
+    },
+    "Point Forecasts/submission-Naive2.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-Naive2.rar",
+      "sha256": "beb03737f329449cee17627cf31eed9637416a35b656568702c6fdb6ab607895",
+      "bytes": 3374505,
+      "cached_as": "Point_Forecasts__submission-Naive2.rar"
+    },
+    "Point Forecasts/submission-SES.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-SES.rar",
+      "sha256": "7c1865b44461eda647ccee831c92b5b5521d211d78f0433725df2f66851f96b9",
+      "bytes": 3624429,
+      "cached_as": "Point_Forecasts__submission-SES.rar"
+    },
+    "Point Forecasts/submission-Holt.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-Holt.rar",
+      "sha256": "3a87b1540e65d3c77222a6d5181b2e4a91312df1c50e7ec40721b59d9d9539f6",
+      "bytes": 7559625,
+      "cached_as": "Point_Forecasts__submission-Holt.rar"
+    },
+    "Point Forecasts/submission-Damped.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-Damped.rar",
+      "sha256": "a0427b09f3117efaa5cbe839163f597240c0fc1b954640882857be97f17c3352",
+      "bytes": 7327240,
+      "cached_as": "Point_Forecasts__submission-Damped.rar"
+    },
+    "Point Forecasts/submission-Theta.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-Theta.rar",
+      "sha256": "57326ea8ab8e3cb98c4267cd5750c128e48b16fff0e53bcb8a11abacf22c5d12",
+      "bytes": 7531682,
+      "cached_as": "Point_Forecasts__submission-Theta.rar"
+    },
+    "Point Forecasts/submission-Com.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-Com.rar",
+      "sha256": "70864e8f2acfc77138f7862b0c5486a4d9840c1a7e8596ea57148b2bf62adb88",
+      "bytes": 7533799,
+      "cached_as": "Point_Forecasts__submission-Com.rar"
+    },
+    "Point Forecasts/submission-ETS.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-ETS.rar",
+      "sha256": "c9c736d85a5e6723dae5a1fd1b9f93cd6731d1d5cd09a24de193f6ad037f14f7",
+      "bytes": 8021424,
+      "cached_as": "Point_Forecasts__submission-ETS.rar"
+    },
+    "Point Forecasts/submission-ARIMA.rar": {
+      "url": "https://raw.githubusercontent.com/Mcompetitions/M4-methods/6c1067e5a57161249b17289a565178dc7a3fb3ca/Point%20Forecasts/submission-ARIMA.rar",
+      "sha256": "35417ad558570c1a81b96b2d01998a820b00f48b52bc933037551abce0e339ec",
+      "bytes": 9152541,
+      "cached_as": "Point_Forecasts__submission-ARIMA.rar"
+    }
+  }
+}

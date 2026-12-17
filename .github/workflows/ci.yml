@@ -1,0 +1,92 @@
+name: CI
+on:
+  push: { branches: [main, "claude/**"] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy: { matrix: { python: ["3.11", "3.12"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python ${{ matrix.python }} && uv pip install -e ".[all,development]"
+      - run: uv run ruff check packages tests scripts benchmarks examples
+      - run: uv run pytest -q -p no:cacheprovider
+      - name: Examples (each asserts its scientific claims)
+        run: UCIP_RUN_EXAMPLES=1 uv run pytest -q -p no:cacheprovider tests/integration/test_examples.py
+      - name: Benchmarks
+        run: uv run python benchmarks/run_benchmarks.py --output benchmark-report.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report-${{ matrix.python }}
+          path: benchmark-report.md
+  postgres:
+    # The same suite with metadata in PostgreSQL (UCIP_DATABASE_URL), plus the backend contract and concurrency tests.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # the official image through the AWS public mirror: anonymous Docker Hub pulls hit rate limits (429)
+        image: public.ecr.aws/docker/library/postgres:16
+        env: { POSTGRES_USER: ucip, POSTGRES_DB: ucip, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ucip" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      UCIP_TEST_DATABASE_URL: postgresql://ucip@localhost:5432/ucip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install -e ".[all,development]"
+      - name: Store backend contract and concurrency tests
+        run: uv run pytest -q -p no:cacheprovider tests/unit/test_store_backends.py
+      - name: Full suite on PostgreSQL
+        run: UCIP_DATABASE_URL=postgresql://ucip@localhost:5432/ucip uv run pytest -q -p no:cacheprovider
+      # API, workflow and discovery tests with every job going through the shared queue in PostgreSQL. Not the
+      # whole suite: some tests build job managers with deliberately different settings (process isolation,
+      # output limits, a custom registry), and servers sharing a queue must share their configuration.
+      - name: API, workflow and discovery tests through the shared job queue on PostgreSQL
+        run: |
+          psql -h localhost -U ucip -d ucip -c "CREATE DATABASE ucip_shared"
+          UCIP_SHARED_QUEUE=1 UCIP_DATABASE_URL=postgresql://ucip@localhost:5432/ucip_shared uv run pytest -q -p no:cacheprovider $SHARED_QUEUE_TESTS
+        env:
+          SHARED_QUEUE_TESTS: >-
+            tests/unit/test_shared_queue.py tests/unit/test_workflows.py tests/integration/test_interfaces.py
+            tests/integration/test_observability.py tests/integration/test_cross_engine.py
+            tests/integration/test_domains.py tests/integration/test_discovery.py
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci && npm run build
+        working-directory: apps/web
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install -e ".[all]" pip-audit cyclonedx-bom bandit detect-secrets
+      - name: Dependency vulnerability scan (fails on any known vulnerability)
+        # Audit the pinned third-party set; the editable ucip checkout itself is not on PyPI.
+        run: |
+          uv pip freeze --exclude-editable > audit-requirements.txt
+          uv run pip-audit --strict --no-deps -r audit-requirements.txt
+      - name: Static analysis (bandit; fails on medium or high findings)
+        run: uv run bandit -q -r packages/ucip/src -ll
+      - name: Secret scan (detect-secrets; fails on any finding)
+        run: uv run python scripts/scan_secrets.py
+      - name: Software bill of materials (CycloneDX)
+        run: uv run cyclonedx-py environment -o sbom.json
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: sbom.json }
+  web-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - name: npm dependency audit (fails on moderate or higher)
+        run: npm ci && npm audit --audit-level=moderate
+        working-directory: apps/web
