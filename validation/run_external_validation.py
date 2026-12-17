@@ -22,6 +22,7 @@ import ivp_testset as IVP  # noqa: E402
 import miplib as MIP  # noqa: E402
 import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
+import sensitivity_refs as SA  # noqa: E402
 from ucip.engines.spatial import TM_ACCURATE_DEG as SPATIAL_TM_DEG  # noqa: E402
 
 
@@ -235,6 +236,87 @@ def _mcmc_section(reg) -> list[str]:
     ]
 
 
+def _sa_section(reg) -> list[str]:
+    from ucip.engines.sensitivity_analysis import FAST_SPREAD_TOL
+
+    quad = max(SA.quadrature_check().values())
+    runs = [SA.run(reg, c, a) for c in SA.CASES for a in ("sobol", "fast")]
+    sob = [r for r in runs if r["algorithm"] == "sobol"]
+    fst = [r for r in runs if r["algorithm"] == "fast"]
+    mor = SA.morris_ranking(reg)
+    loc = SA.local_gradient(reg)
+
+    def cfg(r):
+        return ", ".join(f"{k} = {v}" for k, v in r["settings"].items())
+
+    sob_rows = [f"| {r['label']} | {cfg(r)} | {r['n_evaluations']} | {r['succeeded']}/{r['runs']} | {r['max_err_S1']:.3f} | "
+                f"{r['max_err_ST']:.3f} | {'—' if r.get('max_err_S2') is None else format(r['max_err_S2'], '.3f')} | {r['max_conf']:.3f} | {100 * r['coverage']:.0f}% |" for r in sob]
+    fast_rows = [f"| {r['label']} | {cfg(r)} | {r['n_evaluations']} | {r['max_err_S1']:.3f} | {r['max_err_ST']:.3f} | "
+                 f"{r['min_spread']:.1e} to {r['max_spread']:.1e} | {r['flagged']}/{r['succeeded']} |" for r in fst]
+    unflagged = [r["max_err_unflagged"] for r in fst if r["max_err_unflagged"] is not None]
+    fast_g = max(r["max_err_S1"] for r in fst if r["case"] != "ishigami")
+    conv = SA.fast_convergence()
+    conv_txt = ", ".join(f"{c['max_err_S1']:.3f} at N = {c['n_per_curve']}" for c in conv)
+    return [
+        "## Variance-based sensitivity indices (`sensitivity_analysis`)",
+        "",
+        "Reference values: the exact Sobol' indices of two standard test functions, with the parameter values listed by "
+        "the Virtual Library of Simulation Experiments (Surjanovic & Bingham, https://www.sfu.ca/~ssurjano/): the "
+        "Ishigami function (Ishigami & Homma 1990) with a = 7, b = 0.1 (Crestaux et al. 2007; Marrel et al. 2009), and "
+        "the Sobol' G-function (Saltelli & Sobol' 1995) with a_i = (i - 1)/2, d = 8 (Crestaux et al. 2007) and with "
+        "a_i = 6.52, d = 10 (Kucherenko et al. 2011). Both have closed-form partial variances (in "
+        "`validation/sensitivity_refs.py`); recomputed by SciPy quadrature they agree with the closed forms to "
+        f"{quad:.0e}. Nothing is downloaded. Each function goes to the engine as a safe expression, once per seed "
+        f"for seeds 1 to {len(SA.SEEDS)}; each cell is the worst over the parameters and the seeds.",
+        "",
+        "### Sobol' (`sobol`, Saltelli sampling)",
+        "",
+        "`coverage` is how often the exact S1 or ST lies inside the engine's 95% bootstrap interval.",
+        "",
+        "| function | settings | evaluations | runs | max error S1 | max error ST | max error S2 | widest half-interval | coverage |",
+        "|---|---|---|---|---|---|---|---|---|",
+        *sob_rows,
+        "",
+        "### Extended FAST (`fast`)",
+        "",
+        "The engine runs FAST twice with independent random phases, reports the mean, and flags the result "
+        f"(`fast_phase_replicates_agree`, warning) when the two disagree by more than {FAST_SPREAD_TOL}.",
+        "",
+        "| function | settings | evaluations | max error S1 | max error ST | replicate spread | flagged |",
+        "|---|---|---|---|---|---|---|",
+        *fast_rows,
+        "",
+        "### Morris and local derivatives",
+        "",
+        f"- `morris` on the d = 8 G-function, {mor['n_trajectories']} trajectories, {mor['runs']} seeds: Spearman rank "
+        f"correlation between mu* and the exact total indices at least {mor['min_spearman']:.3f} (mean "
+        f"{mor['mean_spearman']:.3f}); the three most important inputs ranked exactly in {mor['top3_exact']} of "
+        f"{mor['runs']} runs. Morris has no exact target values, so only the ranking is scored.",
+        f"- `local_derivative` on the Ishigami function at x = {loc['point']}: largest relative error of the gradient "
+        f"against the analytic one {loc['max_rel_err']:.1e}.",
+        "",
+        "Findings, from the rows above:",
+        "",
+        f"- Sobol' recovers the exact first-order and total indices within {max(r['max_err_S1'] for r in sob):.3f} and "
+        f"{max(r['max_err_ST'] for r in sob):.3f} on all three functions, and its bootstrap intervals cover the exact "
+        f"values {100 * min(r['coverage'] for r in sob):.0f}% of the time or more, close to the stated 95%.",
+        f"- FAST is accurate on the Ishigami function but not on the G-function, where its S1 is off by up to "
+        f"{fast_g:.2f}. Calling SALib directly without the engine's evaluation cap (d = 8 G-function, M = 4, one "
+        f"seed), the largest S1 error is {conv_txt} samples per curve: it does not shrink with N, so it is not "
+        "sampling error (interference between search-curve frequencies is the likely cause; this was not isolated). "
+        "The engine used to report SALib's bootstrap intervals for FAST; on the G-function they were exactly zero, "
+        "because the function is symmetric about the centre of each range, so every half-length bootstrap window "
+        "sees the same values. The engine now reports the spread of two random-phase replicates instead, and flags "
+        "every G-function run here and no Ishigami run"
+        + (f" (largest error in an unflagged run: {max(unflagged):.3f})." if unflagged else ".")
+        + " This is a heuristic: two replicates can agree and both be wrong.",
+        "- Building the replicates found a second problem: `ctx.rng()` returns a new generator from the request seed "
+        "on every call, so the two replicates first drew the same phase. "
+        "`test_fast_replicates_use_different_phases` keeps it fixed.",
+        "",
+    ]
+
+
 def _geod_section(reg) -> list[str]:
     import numpy as np
 
@@ -430,6 +512,7 @@ def main() -> int:
     mip_lines = _mip_section(reg, args.mip_time_limit)
     mcmc_lines = _mcmc_section(reg)
     geod_lines = _geod_section(reg)
+    sa_lines = _sa_section(reg)
 
     lines = [
         "# External validation",
@@ -494,6 +577,7 @@ def main() -> int:
         *lp_lines,
         *mip_lines,
         *geod_lines,
+        *sa_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -506,7 +590,8 @@ def main() -> int:
         "- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and "
         "nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems "
         "validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the "
-        "GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator). "
+        "GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); "
+        "the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`. "
         "Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",

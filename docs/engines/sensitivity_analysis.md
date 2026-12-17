@@ -37,8 +37,8 @@ SALib (optional extra `sensitivity`), numpy, and the UCIP registry for engine mo
 Evaluation caps: 20 000 runs for expressions, 2 000 for engine models; recursion into this engine is refused.
 
 ## Output interpretation
-`S1`/`ST` with `*_conf` half-widths (bootstrap; Monte Carlo estimation error, not parameter
-uncertainty), `S2` for pairs, `interaction = ST − S1`, rankings, number of evaluations. Indices are
+`S1`/`ST` with `*_conf` half-widths (Sobol': bootstrap; Monte Carlo estimation error, not parameter
+uncertainty; FAST reports `replicate_spread` instead), `S2` for pairs, `interaction = ST − S1`, rankings, number of evaluations. Indices are
 fractions of output variance under the assumed uniform input ranges. Morris ranks but does not
 apportion variance. Local results hold only near the nominal point.
 
@@ -46,12 +46,14 @@ apportion variance. Local results hold only near the nominal point.
 Independent uniform inputs over the given bounds; finite output variance; differentiability for local methods.
 
 ## Computational complexity
-Sobol N(2d+2) (or N(d+2)) evaluations; Morris r(d+1); FAST N·d; local 2d+1 — times the model cost
+Sobol N(2d+2) (or N(d+2)) evaluations; Morris r(d+1); FAST 2N·d (two replicates); local 2d+1 — times the model cost
 (engine models run sequentially in-process).
 
 ## Known limitations
 No correlated or non-uniform inputs, no Shapley/delta/PAWN/DGSM indices, no parallel evaluation of
-engine models, FAST confidence intervals are flagged as unreliable by SALib.
+engine models. FAST can be badly wrong (0.15 on the G-function) on non-smooth models with interactions, and
+more samples do not fix it; its only uncertainty measure is the spread of two random-phase replicates, which can
+agree while both are wrong. Prefer `sobol` when the evaluation budget allows.
 
 ## Example use cases
 - Screen 20 parameters of an epidemic model with Morris before calibrating the important ones.
@@ -72,6 +74,15 @@ Ishigami function (a = 7, b = 0.1) on [−π, π]³ with N = 1024: S1 ≈ (0.314
 (0.558, 0.442, 0.244) within 0.05, S13 ≈ 0.244; FAST S1 within 0.06; Morris μ* of `5a + b` equals 5 for `a` and
 0 for an inert `c`; local elasticities of `a·b²` are (1, 2); an engine model (`numerical.quad` of x² up to `upper`)
 gives gradient 2.25 and elasticity 3 at upper = 1.5 (`tests/engines/test_sensitivity_analysis.py`).
+
+**External:** scored against the exact Sobol' indices of the Ishigami function (a = 7, b = 0.1) and the Sobol'
+G-function (a_i = (i − 1)/2, d = 8; a_i = 6.52, d = 10), whose closed forms are recomputed by quadrature, over
+20 seeds each (`docs/EXTERNAL_VALIDATION.md`). Sobol' is within 0.055 of every S1 and ST, and its 95% bootstrap
+intervals cover the exact values 97–100% of the time; Morris μ* ranks the G-function inputs like the exact
+total indices; local gradients agree with the analytic ones to 1e-8. FAST is within 0.021 on Ishigami but off by
+up to 0.15 on the G-function, and more samples do not help. SALib's bootstrap intervals for FAST were exactly
+zero there, so the engine now runs FAST twice with independent random phases, reports the mean and the spread,
+and warns when the two replicates disagree by more than 0.01 (every G-function run, no Ishigami run).
 
 ## Implementation status
 Implemented: all algorithms above. Planned: correlated/non-uniform inputs (Shapley effects), delta

@@ -20,6 +20,8 @@ from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 
 MAX_EXPR_EVALS = 20_000
 MAX_ENGINE_EVALS = 2_000
+FAST_REPLICATES = 2
+FAST_SPREAD_TOL = 0.01  # replicate disagreement above which FAST indices are flagged (see docs/EXTERNAL_VALIDATION.md)
 
 
 class EngineModel(BaseModel):
@@ -67,7 +69,8 @@ class MorrisInputs(_ModelInputs):
 class FASTInputs(_ModelInputs):
     n_samples: int = Field(1000, ge=65, le=100_000)
     M: int = Field(4, ge=1, le=10, description="interference factor")
-    conf_level: float = Field(0.95, gt=0.5, lt=1)
+    conf_level: float = Field(0.95, gt=0.5, lt=1, description="ignored: FAST reports the spread of two replicates, not a "
+                              "bootstrap interval; kept so that existing requests still validate")
 
 
 class LocalInputs(_ModelInputs):
@@ -181,7 +184,8 @@ class SensitivityAnalysisEngine(Engine):
                "given-data (sampling-free) sensitivity estimators"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("Ishigami function (a=7, b=0.1) on [-pi, pi]^3: Sobol S1 ~ (0.314, 0.442, 0.000) and ST ~ (0.558, 0.442, 0.244) "
-                 "within 0.05 at N=1024; S13 ~ 0.244; Morris ranks x3 non-influential on its own; local elasticities of y = a b^2 are (1, 2).")
+                 "within 0.05 at N=1024; S13 ~ 0.244; Morris ranks x3 non-influential on its own; local elasticities of y = a b^2 are (1, 2). "
+                 "External: exact Sobol' indices of the Ishigami and G-functions (docs/EXTERNAL_VALIDATION.md).")
 
     def _budget(self, n: int, cap: int, kind: str) -> None:
         if n > cap:
@@ -269,10 +273,11 @@ class SensitivityAnalysisEngine(Engine):
         return out
 
     @algorithm("fast", inputs=FASTInputs, capabilities=["global_sensitivity_analysis", "fast"], backend="SALib extended FAST",
-               requires=["SALib"], complexity="N d model evaluations",
+               requires=["SALib"], complexity="2 N d model evaluations (two random-phase replicates)",
                references=["Saltelli, Tarantola & Chan (1999) Technometrics 41, 39"])
     def fast(self, p: FASTInputs, ctx) -> Out:
-        """Extended Fourier Amplitude Sensitivity Test: first-order and total indices."""
+        """Extended Fourier Amplitude Sensitivity Test: first-order and total indices, averaged over two
+        independent random-phase replicates whose disagreement is reported as the uncertainty."""
         from SALib.analyze import fast as fast_an
         from SALib.sample import fast_sampler
 
@@ -280,22 +285,44 @@ class SensitivityAnalysisEngine(Engine):
             raise InputValidationError(f"n_samples must exceed 4 M^2 = {4 * p.M**2}")
         f, cap, kind = _evaluator(p, ctx, self.id)
         prob = _problem(p)
-        self._budget(p.n_samples * prob["num_vars"], cap, kind)
-        seed = int(ctx.rng().integers(2**31 - 1))
-        X = fast_sampler.sample(prob, p.n_samples, M=p.M, seed=seed)
-        Y = f(X)
-        with warnings.catch_warnings():  # SALib warns that FAST bootstrap CIs are unreliable; reported below instead
-            warnings.simplefilter("ignore", UserWarning)
-            S = fast_an.analyze(prob, Y, M=p.M, conf_level=p.conf_level, seed=seed)
         names = prob["names"]
-        S1 = dict(zip(names, map(float, S["S1"]), strict=True))
-        ST = dict(zip(names, map(float, S["ST"]), strict=True))
-        out = Out({"S1": S1, "ST": ST, "S1_conf": dict(zip(names, map(float, S["S1_conf"]), strict=True)),
-                   "ST_conf": dict(zip(names, map(float, S["ST_conf"]), strict=True)),
+        self._budget(FAST_REPLICATES * p.n_samples * prob["num_vars"], cap, kind)
+        reps = []
+        n_eval = 0
+        rng = ctx.rng()  # one generator: ctx.rng() restarts from the request seed on every call
+        for _ in range(FAST_REPLICATES):
+            seed = int(rng.integers(2**31 - 1))
+            X = fast_sampler.sample(prob, p.n_samples, M=p.M, seed=seed)
+            Y = f(X)
+            n_eval += X.shape[0]
+            with warnings.catch_warnings():  # bootstrap CIs are not used (SALib flags them as unreliable)
+                warnings.simplefilter("ignore", UserWarning)
+                S = fast_an.analyze(prob, Y, M=p.M, num_resamples=10, seed=seed)
+            reps.append((np.asarray(S["S1"], float), np.asarray(S["ST"], float)))
+        s1 = np.mean([r[0] for r in reps], axis=0)
+        st = np.mean([r[1] for r in reps], axis=0)
+        spread = np.max([np.abs(reps[0][0] - reps[1][0]), np.abs(reps[0][1] - reps[1][1])], axis=0)
+        S1 = dict(zip(names, map(float, s1), strict=True))
+        ST = dict(zip(names, map(float, st), strict=True))
+        out = Out({"S1": S1, "ST": ST, "replicate_spread": dict(zip(names, map(float, spread), strict=True)),
+                   "S1_replicates": [dict(zip(names, map(float, r[0]), strict=True)) for r in reps],
+                   "ST_replicates": [dict(zip(names, map(float, r[1]), strict=True)) for r in reps],
                    "interaction": {k: ST[k] - S1[k] for k in names}, "ranking_by_ST": _rank(ST),
-                   "n_evaluations": int(X.shape[0]), "model": kind})
-        out.warnings.append("FAST confidence intervals come from bootstrap resampling, which SALib flags as unreliable; "
-                            "treat S1_conf/ST_conf as indicative only.")
+                   "n_evaluations": n_eval, "model": kind})
+        worst = float(spread.max())
+        out.check("fast_phase_replicates_agree", worst <= FAST_SPREAD_TOL,
+                  f"largest difference between the two random-phase replicates: {worst:.3f} (tolerance {FAST_SPREAD_TOL})",
+                  severity="warning")
+        if worst > FAST_SPREAD_TOL:
+            out.warnings.append(f"The two FAST replicates disagree by up to {worst:.3f}: the indices are unreliable for this "
+                                "model (FAST suffers interference between frequencies, which does not shrink with more samples). "
+                                "Use the sobol algorithm.")
+        out.uncertainty.extend(
+            UncertaintyEstimate(quantity=f"S1[{k}]", estimate=S1[k], lower=S1[k] - float(spread[i]), upper=S1[k] + float(spread[i]),
+                                kind="ensemble_spread", source="numerical", method="two random-phase eFAST replicates",
+                                interpretation="Difference between two independent replicates; an indication of estimation "
+                                               "error, not a confidence interval.")
+            for i, k in enumerate(names))
         out.visualizations.append(viz.bar("FAST first-order indices", names, list(S1.values()), "S1"))
         return out
 

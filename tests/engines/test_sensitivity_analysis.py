@@ -55,3 +55,10 @@ def test_invalid_inputs(run):
                    engine_model={"engine_id": "numerical", "algorithm_id": "quad", "inputs": {"expression": "x", "lower": 0},
                                  "output_path": "nope"})
     assert "not found" in bad_path.errors[0]
+
+
+def test_fast_replicates_use_different_phases(run):
+    # ctx.rng() restarts from the request seed on every call; both replicates once drew the same phase
+    o = run("sensitivity_analysis", "fast", n_samples=500, seed=3, **ISHIGAMI).outputs
+    assert o["S1_replicates"][0] != o["S1_replicates"][1]
+    assert o["n_evaluations"] == 2 * 500 * 3
