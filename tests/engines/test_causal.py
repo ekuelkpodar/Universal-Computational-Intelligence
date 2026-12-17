@@ -160,3 +160,36 @@ def test_invalid_treatment(run):
     cyc = run("causal", "identify_effect", expect_success=False, edges=[["a", "b"], ["b", "a"]], treatment=["a"],
               outcome=["b"])
     assert "acyclic" in cyc.errors[0]
+
+
+def test_estimate_att_differs_from_ate_under_heterogeneity(run):
+    # effect 1 + 2z, treatment more likely for large z: ATT = 1 + 2 E[z | t = 1] > ATE = 1 + 2 E[z]
+    rng = np.random.default_rng(0)
+    n = 4000
+    z = rng.normal(size=n)
+    t = (rng.random(n) < 1 / (1 + np.exp(-1.5 * z))).astype(float)
+    y = z + t * (1 + 2 * z) + rng.normal(0, 0.5, n)
+    d = {"t": t.tolist(), "y": y.tolist(), "z": z.tolist()}
+    att_true, ate_true = 1 + 2 * z[t == 1].mean(), 1 + 2 * z.mean()
+    att = run("causal", "estimate_ate", data=d, treatment="t", outcome="y", covariates=["z"], estimand="att", n_bootstrap=0).outputs
+    ate = run("causal", "estimate_ate", data=d, treatment="t", outcome="y", covariates=["z"], estimand="ate", n_bootstrap=0).outputs
+    assert att["estimand"] == "att" and att_true - ate_true > 1
+    for k in ("regression_adjustment", "ipw", "aipw"):
+        assert abs(att["estimates"][k] - att_true) < 0.15, (k, att["estimates"][k], att_true)
+        assert abs(ate["estimates"][k] - ate_true) < 0.15, (k, ate["estimates"][k], ate_true)
+
+
+def test_propensity_fit_is_scale_invariant(run):
+    # a covariate in the tens of thousands (earnings) next to an indicator: the fit must still converge to the MLE
+    rng = np.random.default_rng(1)
+    n = 3000
+    earn = rng.gamma(2.0, 8000.0, n)
+    ind = rng.integers(0, 2, n).astype(float)
+    t = (rng.random(n) < 1 / (1 + np.exp(1.0 - earn / 16000 + ind))).astype(float)
+    y = earn / 1000 + t + rng.normal(size=n)
+    d = {"t": t.tolist(), "y": y.tolist(), "earn": earn.tolist(), "ind": ind.tolist()}
+    a = run("causal", "estimate_ate", data=d, treatment="t", outcome="y", covariates=["earn", "ind"], n_bootstrap=0).outputs
+    d["earn"] = (earn / 1000).tolist()
+    b = run("causal", "estimate_ate", data=d, treatment="t", outcome="y", covariates=["earn", "ind"], n_bootstrap=0).outputs
+    assert a["propensity_model"]["converged"] and a["propensity_model"]["method"].startswith("maximum likelihood")
+    assert abs(a["estimates"]["ipw"] - b["estimates"]["ipw"]) < 1e-8

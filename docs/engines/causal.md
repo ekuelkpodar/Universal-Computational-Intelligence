@@ -23,7 +23,7 @@ Answers causal questions: which variables may cause which (discovery), whether a
 | `discovery_lingam` | causallearn.search.FCMBased.lingam.DirectLiNGAM | causallearn | implemented |
 | `discovery_granger` | statsmodels.tsa.stattools.grangercausalitytests | statsmodels | implemented |
 | `identify_effect` | networkx d-separation (is_d_separator) | networkx | implemented |
-| `estimate_ate` | numpy OLS + sklearn LogisticRegression; nonparametric bootstrap | sklearn | implemented |
+| `estimate_ate` | numpy OLS + statsmodels Logit (Newton, standardised covariates; sklearn fallback); nonparametric bootstrap | sklearn | implemented |
 | `estimate_cate` | sklearn regressors (T-learner / S-learner) | sklearn | implemented |
 | `estimate_iv_2sls` | numpy 2SLS with HC1 robust SE | — | implemented |
 | `estimate_did` | statsmodels OLS with unit-clustered SE | statsmodels, pandas | implemented |
@@ -114,7 +114,19 @@ Example request:
 
 Synthetic SCM with confounder Z (true ATE = 2): naive difference is biased, adjustment/IPW/AIPW recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y.
 
-`tests/engines/test_causal.py` (10 tests): synthetic confounded SCM (true ATE 2) where the naive difference is biased and adjustment/IPW/AIPW recover the effect; PC recovers a v-structure; GES skeleton and LiNGAM order/coefficients; Granger direction; backdoor/frontdoor/IV identification; 2SLS, DiD and synthetic control; mediation and counterfactuals; CATE, refutation, E-value (7.26 for RR 3.0).
+`tests/engines/test_causal.py` (10 tests): synthetic confounded SCM (true ATE 2) where the naive difference is biased and adjustment/IPW/AIPW recover the effect; PC recovers a v-structure; GES skeleton and LiNGAM order/coefficients; Granger direction; backdoor/frontdoor/IV identification; 2SLS, DiD and synthetic control; mediation and counterfactuals; CATE, refutation, E-value (7.26 for RR 3.0); the ATT differs from the ATE under effect heterogeneity; the
+propensity fit does not depend on covariate scale.
+
+External: `estimate_ate` with `estimand = "att"` against the NSW experimental benchmark of $1,794 (LaLonde 1986;
+Dehejia & Wahba 1999; restated by Imbens & Xu 2025), on the experimental sample and with LaLonde's CPS-1 and
+PSID-1 comparison groups (`tests/validation/test_nsw.py`, `docs/EXTERNAL_VALIDATION.md`; data fetched by
+`scripts/fetch_nsw.py`, CC BY-NC, not committed). The validation found that the engine offered only the ATE (the
+wrong estimand for this benchmark: −4,259 to −10,923 on the survey samples) and that its propensity model, fitted
+by lbfgs on unscaled covariates with warnings suppressed, did not converge. ATT estimation was added, and the
+propensity model is now a Newton maximum-likelihood fit on standardised covariates with a convergence check. The
+ATT estimates are 1,706–1,755 on the experimental sample, 1,133–1,489 with CPS-1 (all bootstrap intervals cover
+the benchmark) and 688–3,090 with PSID-1 (flagged by `estimators_agree` and `ipw_balance`). Matching the benchmark
+says something about the code only under unconfoundedness, which is untestable.
 
 ## Implementation status
 

@@ -166,8 +166,10 @@ class ATEInputs(Inputs):
     outcome: str
     covariates: list[str] = Field([], max_length=200)
     method: Literal["regression_adjustment", "ipw", "aipw", "all"] = "all"
+    estimand: Literal["ate", "att"] = Field("ate", description="average treatment effect, or on the treated")
     n_bootstrap: int = Field(200, ge=0, le=5000)
-    propensity_clip: float = Field(0.01, ge=0, lt=0.5)
+    propensity_clip: float = Field(0.01, ge=0, lt=0.5, description="propensity clipped to [c, 1 - c] for the ATE; "
+                                   "for the ATT only the upper end is clipped (a small propensity is harmless there)")
     level: float = Field(0.95, gt=0.5, lt=1)
 
 
@@ -250,15 +252,42 @@ class SensitivityInputs(Inputs):
 # --------------------------------------------------------------------------- estimators
 
 
-def _propensity(Xc: np.ndarray, T: np.ndarray, clip: float) -> np.ndarray:
-    if Xc.shape[1] == 0:
-        return np.full(len(T), T.mean())
-    from sklearn.linear_model import LogisticRegression
+def _propensity(Xc: np.ndarray, T: np.ndarray, clip: float, estimand: str = "ate") -> tuple[np.ndarray, dict]:
+    """Logistic propensity score by maximum likelihood (Newton) on standardised covariates.
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        m = LogisticRegression(C=1e6, max_iter=2000).fit(Xc, T)
-    return np.clip(m.predict_proba(Xc)[:, 1], clip, 1 - clip)
+    Standardising matters: on raw covariates of very different scales (earnings in dollars next to indicators) a
+    first-order solver can stop far from the optimum. If Newton fails (e.g. quasi-separation), a lightly penalised
+    lbfgs fit on the same standardised design is used, and the fallback is reported."""
+    if Xc.shape[1] == 0:
+        return np.full(len(T), T.mean()), {"method": "constant", "converged": True}
+    sd = Xc.std(0)
+    keep = sd > 0
+    Z = (Xc[:, keep] - Xc[:, keep].mean(0)) / sd[keep]
+    e, info = None, {}
+    try:
+        import statsmodels.api as sm
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            fit = sm.Logit(T, sm.add_constant(Z, has_constant="add")).fit(method="newton", maxiter=100, disp=0)
+        e = np.asarray(fit.predict())
+        info = {"method": "maximum likelihood (Newton)", "converged": bool(fit.mle_retvals.get("converged", False))}
+        if not info["converged"] or not np.all(np.isfinite(e)):
+            e = None
+    except Exception:  # noqa: BLE001 - singular Hessian or perfect separation: fall back below
+        e = None
+    if e is None:
+        from sklearn.linear_model import LogisticRegression
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            m = LogisticRegression(C=1e4, max_iter=5000).fit(Z, T)
+        e = m.predict_proba(Z)[:, 1]
+        info = {"method": "penalised logistic (lbfgs, C = 1e4) after Newton failed",
+                "converged": not any(issubclass(w.category, Warning) and "converge" in str(w.message).lower()
+                                     for w in caught)}
+    e = np.minimum(e, 1 - clip) if estimand == "att" else np.clip(e, clip, 1 - clip)
+    return e, info
 
 
 def _outcome_models(Xc, T, Y):
@@ -269,13 +298,15 @@ def _outcome_models(Xc, T, Y):
     return fit_pred(T == 0), fit_pred(T == 1)
 
 
-def _estimators(Xc, T, Y, clip, which):
+def _estimators(Xc, T, Y, clip, which, estimand="ate"):
+    if estimand == "att":
+        return _estimators_att(Xc, T, Y, clip, which)
     res = {}
     mu0, mu1 = _outcome_models(Xc, T, Y)
     if which in ("regression_adjustment", "all"):
         res["regression_adjustment"] = float(np.mean(mu1 - mu0))
     if which in ("ipw", "aipw", "all"):
-        e = _propensity(Xc, T, clip)
+        e, res["_pinfo"] = _propensity(Xc, T, clip)
         if which in ("ipw", "all"):
             w1, w0 = T / e, (1 - T) / (1 - e)
             res["ipw"] = float((w1 @ Y) / w1.sum() - (w0 @ Y) / w0.sum())
@@ -283,6 +314,31 @@ def _estimators(Xc, T, Y, clip, which):
             psi = mu1 - mu0 + T * (Y - mu1) / e - (1 - T) * (Y - mu0) / (1 - e)
             res["aipw"] = float(psi.mean())
             res["_aipw_se"] = float(psi.std(ddof=1) / np.sqrt(len(Y)))
+        res["_e"] = e
+    return res
+
+
+def _estimators_att(Xc, T, Y, clip, which):
+    """ATT: regression adjustment (control-arm outcome model averaged over the treated), IPW with odds weights
+    e/(1 - e) on the controls (normalised), and the doubly robust combination of the two."""
+    res = {}
+    t = T == 1
+    mu0, _ = _outcome_models(Xc, T, Y)
+    n1 = t.sum()
+    if which in ("regression_adjustment", "all"):
+        res["regression_adjustment"] = float(np.mean(Y[t] - mu0[t]))
+    if which in ("ipw", "aipw", "all"):
+        e, res["_pinfo"] = _propensity(Xc, T, clip, "att")
+        w = np.where(t, 0.0, e / (1 - e))
+        w_hat = w * n1 / w.sum()  # control weights normalised to sum to the number of treated
+        if which in ("ipw", "all"):
+            res["ipw"] = float(Y[t].mean() - (w_hat @ Y) / n1)
+        if which in ("aipw", "all"):
+            r = Y - mu0
+            tau = float((r[t].sum() - w_hat @ r) / n1)
+            psi = (len(Y) / n1) * (np.where(t, r - tau, 0.0) - w_hat * r)
+            res["aipw"] = tau
+            res["_aipw_se"] = float(np.sqrt(np.sum(psi**2)) / len(Y))
         res["_e"] = e
     return res
 
@@ -315,13 +371,17 @@ class CausalEngine(Engine):
         "regression adjustment and IPW (AIPW is doubly robust).",
         "Difference-in-differences implements the canonical 2x2 / TWFE design; staggered-adoption estimators "
         "(Callaway-Sant'Anna) are not implemented.",
+        "estimate_ate has no overlap trimming (e.g. Crump et al. 2009) and no matching, weighting-by-balance (CBPS, "
+        "entropy balancing) or machine-learning nuisance models; on the NSW survey comparison groups its ATT "
+        "estimates spread widely (docs/EXTERNAL_VALIDATION.md).",
     ]
-    planned = ["full do-calculus ID algorithm", "FCI / latent-variable discovery", "PCMCI time-series discovery "
+    planned = ["overlap trimming for estimate_ate", "full do-calculus ID algorithm", "FCI / latent-variable discovery", "PCMCI time-series discovery "
                "(tigramite adapter)", "DoWhy / EconML adapters", "double machine learning", "staggered DiD "
                "estimators", "regression discontinuity", "event-study plots"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("Synthetic SCM with confounder Z (true ATE = 2): naive difference is biased, adjustment/IPW/AIPW "
-                 "recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y.")
+                 "recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y. External: the NSW experimental "
+                 "benchmark (LaLonde 1986; Dehejia & Wahba 1999) for the ATT (docs/EXTERNAL_VALIDATION.md).")
 
     # ================================================================== DISCOVERY
     def _discovery_out(self, names, G, method, extra=None) -> Out:
@@ -525,25 +585,27 @@ class CausalEngine(Engine):
     @algorithm("estimate_ate", inputs=ATEInputs,
                capabilities=["average_treatment_effect", "regression_adjustment", "inverse_probability_weighting",
                              "doubly_robust_estimation"],
-               backend="numpy OLS + sklearn LogisticRegression; nonparametric bootstrap", requires=["sklearn"],
+               backend="numpy OLS + statsmodels Logit (Newton, standardised covariates; sklearn fallback); nonparametric bootstrap", requires=["sklearn"],
                deterministic=True, complexity="O(B * n p^2)",
                assumptions=["Binary treatment", "Conditional exchangeability given covariates (no unmeasured confounding)",
                             "Positivity (overlap)", "SUTVA (no interference, consistent treatment)",
                             "Linear outcome model / logistic propensity (AIPW is consistent if either is correct)"])
     def estimate_ate(self, p: ATEInputs, ctx) -> Out:
-        """ESTIMATION: ATE via regression adjustment, IPW and AIPW with bootstrap CIs and overlap diagnostics."""
+        """ESTIMATION: ATE or ATT via regression adjustment, IPW and AIPW with bootstrap CIs and overlap diagnostics."""
         names = [p.treatment, p.outcome, *p.covariates]
         D = _columns(p.data, names)
         T, Y, Xc = D[:, 0], D[:, 1], D[:, 2:]
         if not set(np.unique(T)) <= {0.0, 1.0} or len(np.unique(T)) != 2:
             raise InputValidationError("treatment must be binary 0/1 with both arms present")
         naive = float(Y[T == 1].mean() - Y[T == 0].mean())
-        est = _estimators(Xc, T, Y, p.propensity_clip, p.method)
+        est = _estimators(Xc, T, Y, p.propensity_clip, p.method, p.estimand)
         e = est.pop("_e", None)
         aipw_se = est.pop("_aipw_se", None)
+        pinfo = est.pop("_pinfo", None)
         rng = ctx.rng()
         boots: dict[str, list[float]] = {k: [] for k in est}
         n = len(Y)
+        n_boot_unconverged = 0
         for b in range(p.n_bootstrap):
             if b % 50 == 0:
                 ctx.check_cancelled()
@@ -551,18 +613,24 @@ class CausalEngine(Engine):
             idx = rng.integers(0, n, n)
             if len(np.unique(T[idx])) < 2:
                 continue
-            r = _estimators(Xc[idx], T[idx], Y[idx], p.propensity_clip, p.method)
+            r = _estimators(Xc[idx], T[idx], Y[idx], p.propensity_clip, p.method, p.estimand)
             for k in boots:
                 boots[k].append(r[k])
+            if r.get("_pinfo") and not r["_pinfo"]["converged"]:
+                n_boot_unconverged += 1
         a = (1 - p.level) / 2
         ci = {k: [float(np.quantile(v, a)), float(np.quantile(v, 1 - a))] for k, v in boots.items() if v}
-        out = Out({"estimates": est, "naive_difference_in_means": naive, "bootstrap_ci": ci, "level": p.level,
+        out = Out({"estimand": p.estimand, "estimates": est, "naive_difference_in_means": naive, "bootstrap_ci": ci, "level": p.level,
                    "n": n, "n_treated": int(T.sum()), "covariates_adjusted": p.covariates})
         if aipw_se is not None:
             out.outputs["aipw_influence_function_se"] = aipw_se
+        if pinfo is not None:
+            out.outputs["propensity_model"] = {**pinfo, "bootstrap_fits_not_converged": n_boot_unconverged}
+            out.check("propensity_model_converged", pinfo["converged"] and n_boot_unconverged == 0,
+                      out.outputs["propensity_model"], severity="warning")
         for k, v in est.items():
             if k in ci:
-                out.uncertainty.append(UncertaintyEstimate(quantity=f"ATE_{k}", estimate=v, lower=ci[k][0], upper=ci[k][1],
+                out.uncertainty.append(UncertaintyEstimate(quantity=f"{p.estimand.upper()}_{k}", estimate=v, lower=ci[k][0], upper=ci[k][1],
                                                            level=p.level, kind="bootstrap_interval", source="parameter",
                                                            method=f"nonparametric bootstrap (B={p.n_bootstrap})",
                                                            interpretation="Sampling uncertainty only; excludes bias from "
@@ -574,12 +642,13 @@ class CausalEngine(Engine):
                 m0 = np.average(x[T == 0], weights=w[T == 0])
                 s = np.sqrt((x[T == 1].var() + x[T == 0].var()) / 2) or 1.0
                 return float((m1 - m0) / s)
-            wts = np.where(T == 1, 1 / e, 1 / (1 - e))
+            wts = np.where(T == 1, 1.0, e / (1 - e)) if p.estimand == "att" else np.where(T == 1, 1 / e, 1 / (1 - e))
             bal = {c: {"smd_unweighted": smd(Xc[:, j]), "smd_ipw": smd(Xc[:, j], wts)} for j, c in enumerate(p.covariates)}
             ess = {"treated": float(wts[T == 1].sum() ** 2 / (wts[T == 1] ** 2).sum()),
                    "control": float(wts[T == 0].sum() ** 2 / (wts[T == 0] ** 2).sum())}
             ov = {"propensity_min": float(e.min()), "propensity_max": float(e.max()),
-                  "share_clipped": float(np.mean((e <= p.propensity_clip + 1e-12) | (e >= 1 - p.propensity_clip - 1e-12))),
+                  "share_clipped": float(np.mean((e >= 1 - p.propensity_clip - 1e-12) if p.estimand == "att" else
+                                                 (e <= p.propensity_clip + 1e-12) | (e >= 1 - p.propensity_clip - 1e-12))),
                   "effective_sample_size": ess}
             out.outputs.update({"balance": bal, "overlap": ov})
             out.check("overlap_adequate", ov["share_clipped"] < 0.05, ov, severity="warning")

@@ -1,6 +1,6 @@
 """Run the external validation suites and write docs/EXTERNAL_VALIDATION.md.
 
-Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB data; closed-form references
+Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB data; NSW data; closed-form references
 for sensitivity indices and SLICOT's CAREX/DAREX examples); nothing is copied from elsewhere.
 
     python validation/run_external_validation.py [--output docs/EXTERNAL_VALIDATION.md] [--mip-time-limit 60]
@@ -23,6 +23,7 @@ import ivp_testset as IVP  # noqa: E402
 import miplib as MIP  # noqa: E402
 import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
+import nsw as NSW  # noqa: E402
 import satlib as SAT  # noqa: E402
 import sensitivity_refs as SA  # noqa: E402
 from ucip.engines.spatial import TM_ACCURATE_DEG as SPATIAL_TM_DEG  # noqa: E402
@@ -564,6 +565,82 @@ def _are_section(reg) -> list[str]:
     ]
 
 
+def _nsw_section(reg) -> list[str]:
+    head = ["## Treatment effect on the treated: NSW job training (`causal.estimate_ate`)", ""]
+    if NSW.missing_or_changed():
+        return [*head, "Not run: the NSW files are not cached or differ from the manifest. Run "
+                "`python scripts/fetch_nsw.py` first.", ""]
+    bench = NSW.experimental_benchmarks()
+    rows = {(s, e): NSW.run(reg, s, e) for s in NSW.SAMPLES for e in ("att", "ate")}
+    indep = {s: NSW.independent_att(s) for s in NSW.SAMPLES}
+    probe = NSW.unscaled_propensity_probe()
+    b = NSW.PUBLISHED["ldw_experimental"]
+    names = {"ldw_experimental": "LDW experimental", "ldw_cps1": "LDW-CPS1", "ldw_psid1": "LDW-PSID1"}
+    keys = ("regression_adjustment", "ipw", "aipw")
+
+    def cell(r, k):
+        lo, hi = r["ci"][k]
+        mark = "" if lo <= b <= hi else " ✗"
+        return f"{r['estimates'][k]:,.0f} [{lo:,.0f}, {hi:,.0f}]{mark}"
+
+    table = []
+    for (s, e), r in rows.items():
+        if r["status"] != "succeeded":
+            table.append(f"| {names[s]} | {e.upper()} | failed: {r['errors'][0]} | | | | |")
+            continue
+        flags = [n for n, ok in r["checks"].items() if not ok]
+        table.append(f"| {names[s]} | {e.upper()} | {r['n_treated']} / {r['n'] - r['n_treated']:,} | {r['naive']:,.0f} | "
+                     + " | ".join(cell(r, k) for k in keys) + f" | {', '.join(flags) or '—'} |")
+    dev = max(abs(rows[(s, "att")]["estimates"][k] - v) for s in NSW.SAMPLES for k, v in indep[s].items())
+    secs = max(r["seconds"] for r in rows.values())
+    cps, psid = rows[("ldw_cps1", "att")], rows[("ldw_psid1", "att")]
+    psid_vals = psid["estimates"].values()
+    return [
+        *head,
+        "Reference: the National Supported Work demonstration randomised job training, so the experimental difference "
+        "in mean 1978 earnings estimates the effect on the trained men (the ATT). LaLonde (1986, *American Economic "
+        "Review* 76:604) and Dehejia & Wahba (1999, *JASA* 94:1053) replaced the experimental controls with survey "
+        "samples (CPS-1, PSID-1) to test non-experimental estimators. Benchmarks as published and restated by Imbens "
+        "& Xu (2025, *Journal of Economic Perspectives* 39(4):173; arXiv 2406.00827): $1,794 for the Dehejia-Wahba "
+        "(LDW) sample and $886 for LaLonde's male sample. The cached files give "
+        f"${bench['ldw_experimental']:,.2f} and ${bench['lalonde_experimental']:,.2f}. Data: Rajeev Dehejia's copies "
+        "(CC BY-NC, fetched by `scripts/fetch_nsw.py`, not committed). Covariates as in Imbens & Xu: age, education, "
+        "black, hispanic, married, nodegree, re74, u74, re75, u75. Every estimate is scored against the $1,794 "
+        "experimental benchmark, as in that literature.",
+        "",
+        "Cells are the point estimate and the engine's 95% bootstrap interval (200 replicates, seed 1); ✗ marks an "
+        "interval that excludes $1,794. Flags are the engine's own failed checks.",
+        "",
+        "| sample | estimand | treated / controls | naive difference | regression adjustment | IPW | AIPW | flags |",
+        "|---|---|---|---|---|---|---|---|",
+        *table,
+        "",
+        "Findings, from the rows above:",
+        "",
+        "- The engine estimated only the ATE. On the survey samples that is a different quantity (the effect averaged "
+        "over survey respondents unlike the trainees) and comes out large and negative; the engine now offers "
+        "`estimand = \"att\"` (regression adjustment on the controls, odds-weighted IPW and their doubly robust "
+        "combination). Its three ATT estimates agree with a direct statsmodels computation to "
+        f"${dev:.1e} on all three samples.",
+        "- The propensity model was fitted with scikit-learn's lbfgs on raw covariates (earnings in dollars next to "
+        f"indicators) with convergence warnings suppressed. On LDW-CPS1 that fit stops at its {probe['iterations']}-"
+        f"iteration cap after {probe['seconds']:.1f} s, with propensities up to {probe['max_abs_diff']:.3f} away from "
+        "the maximum-likelihood fit, and a 200-replicate bootstrap repeats it 200 times. It is now a Newton "
+        "maximum-likelihood fit on standardised covariates, reports whether it converged "
+        f"(`propensity_model_converged`), and the slowest run above took {secs:.1f} s.",
+        "- On the experimental sample, adjustment moves the estimate by less than its standard error, as "
+        "randomisation predicts. On LDW-CPS1 the ATT estimates are "
+        f"{min(cps['estimates'].values()):,.0f} to {max(cps['estimates'].values()):,.0f} and every interval covers the "
+        f"benchmark; on LDW-PSID1 they range from {min(psid_vals):,.0f} to {max(psid_vals):,.0f}. On both survey "
+        "samples the engine flags the disagreement between estimators and the remaining imbalance. Imbens & Xu find "
+        "the same contrast across many estimators (close to the benchmark on LDW-CPS1, widely spread on LDW-PSID1). "
+        "Agreement with the benchmark is evidence about the code only together with unconfoundedness given these "
+        "covariates, which cannot be tested; the engine has no overlap trimming, which Imbens & Xu use to stabilise "
+        "the estimates.",
+        "",
+    ]
+
+
 def _ivp_section(reg) -> list[str]:
     head = ["## Stiff initial-value problems (`numerical.ode_solve`)", ""]
     bad = IVP.missing_or_changed()
@@ -661,6 +738,7 @@ def main() -> int:
     sa_lines = _sa_section(reg)
     sat_lines = _sat_section(reg)
     are_lines = _are_section(reg)
+    nsw_lines = _nsw_section(reg)
 
     lines = [
         "# External validation",
@@ -728,6 +806,7 @@ def main() -> int:
         *sa_lines,
         *sat_lines,
         *are_lines,
+        *nsw_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -743,7 +822,7 @@ def main() -> int:
         "GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); "
         "the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`, and SATLIB's labelled "
         "instances validate `formal_verification.sat_solve`; SLICOT's CAREX and DAREX examples validate "
-        "`control_systems.lqr`. "
+        "`control_systems.lqr`, and the NSW experimental benchmark validates `causal.estimate_ate`. "
         "Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",

@@ -16,7 +16,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 10 | [System Dynamics Engine](engines/system_dynamics.md) (`system_dynamics`) | partial | 7/7 | simulation | Logistic growth template vs K/(1+((K-P0)/P0) e^{-rt}); third-order delay mean transit time; loop dominance switches at the analytic inflection time; XMILE and Vensim imports reproduce closed-form Euler results. |
 | 11 | [Optimization Engine](engines/optimization.md) (`optimization`) | implemented | 15/15 | decision-and-optimization | LP max 3x+5y s.t. x<=4, 2y<=12, 3x+2y<=18 -> 36 at (2,6); OR-Tools 3x3 job-shop makespan 11; newsvendor SAA approaches the critical-fractile quantile; NSGA-II front of Schaffer N.1 on [0,2]. |
 | 12 | [Decision Engine](engines/decision.md) (`decision`) | implemented | 10/10 | decision-and-optimization | Hand-computed TOPSIS example (closeness coefficients to 1e-6, cross-checked with pymcdm); AHP CR = 0 for a perfectly consistent matrix; MDP value iteration equals policy iteration; tiger POMDP listens at the uniform belief. |
-| 13 | [Causal Inference Engine](engines/causal.md) (`causal`) | implemented | 14/14 | inference-and-reasoning | Synthetic SCM with confounder Z (true ATE = 2): naive difference is biased, adjustment/IPW/AIPW recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y. |
+| 13 | [Causal Inference Engine](engines/causal.md) (`causal`) | implemented | 14/14 | inference-and-reasoning | Synthetic SCM with confounder Z (true ATE = 2): naive difference is biased, adjustment/IPW/AIPW recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y. External: the NSW experimental benchmark (LaLonde 1986; Dehejia & Wahba 1999) for the ATT (docs/EXTERNAL_VALIDATION.md). |
 | 14 | [Forecasting Engine](engines/forecasting.md) (`forecasting`) | implemented | 11/11 | statistics-and-learning | Seasonal synthetic series (trend + period-12 seasonality + noise): rolling-origin evaluation where SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters. |
 | 15 | [Temporal Analysis Engine](engines/temporal.md) (`temporal`) | implemented | 13/13 | data-and-signals | Known lag (y_t = x_{t-7} + noise) recovered by cross-correlation; injected mean shift detected by PELT. |
 | 16 | [Spatial Analysis Engine](engines/spatial.md) (`spatial`) | implemented | 13/13 | data-and-signals | Unit squares offset by 0.5 intersect with area 0.25; WGS84 -> UTM -> WGS84 round trip < 1e-6 deg; Moran's I of a checkerboard with rook weights = -1; haversine vs the ellipsoidal geodesic (pyproj Geod, Karney's algorithm) within 0.5%. External: GeographicLib's geodesic and transverse Mercator test sets (docs/EXTERNAL_VALIDATION.md). |
@@ -268,13 +268,14 @@ Causal discovery (PC, GES, LiNGAM, Granger) producing candidate structures; grap
 - **Optional packages:** dowhy, econml, tigramite, lingam, pgmpy
 - **Data modalities:** tabular, time-series, panel, graphs
 
-**Planned (not implemented):** full do-calculus ID algorithm; FCI / latent-variable discovery; PCMCI time-series discovery (tigramite adapter); DoWhy / EconML adapters; double machine learning; staggered DiD estimators; regression discontinuity; event-study plots
+**Planned (not implemented):** overlap trimming for estimate_ate; full do-calculus ID algorithm; FCI / latent-variable discovery; PCMCI time-series discovery (tigramite adapter); DoWhy / EconML adapters; double machine learning; staggered DiD estimators; regression discontinuity; event-study plots
 
 **Limitations:**
 - Discovery outputs are candidate structures (Markov equivalence classes at best), not proof of causation.
 - Identification supports backdoor, frontdoor and instrument criteria, not the full do-calculus/ID algorithm.
 - Estimators use linear outcome models and logistic propensity by default; misspecification biases regression adjustment and IPW (AIPW is doubly robust).
 - Difference-in-differences implements the canonical 2x2 / TWFE design; staggered-adoption estimators (Callaway-Sant'Anna) are not implemented.
+- estimate_ate has no overlap trimming (e.g. Crump et al. 2009) and no matching, weighting-by-balance (CBPS, entropy balancing) or machine-learning nuisance models; on the NSW survey comparison groups its ATT estimates spread widely (docs/EXTERNAL_VALIDATION.md).
 
 ## 14. Forecasting Engine (`forecasting`)
 
