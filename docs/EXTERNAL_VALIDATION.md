@@ -1,6 +1,6 @@
 # External validation
 
-Generated 2026-12-17T02:51:47+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
+Generated 2026-12-17T08:59:37+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
 
 Reference data: the NIST Statistical Reference Datasets (StRD), https://www.itl.nist.gov/div898/strd/ (public domain). The files are stored unmodified in `validation/reference_data/nist_strd/` and checked against the SHA-256 hashes in its `MANIFEST.json` before every run. Certified values, data and (for nonlinear problems) the model formula are read from those files.
 
@@ -248,7 +248,7 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 |---|---|---|---|---|---|---|---|---|
 | ADLITTLE | 56 × 138 | 424 | 2.25494963162e+05 | 11.0 |  |  | 2e-13 | 0.01 |
 | AFIRO | 27 × 51 | 102 | -4.64753142857e+02 | 11.0 |  |  | 1e-14 | 0.00 |
-| AGG | 488 × 615 | 2862 | -3.59917672866e+07 | 10.9 |  |  | 3e-10 | 0.01 |
+| AGG | 488 × 615 | 2862 | -3.59917672866e+07 | 10.9 |  |  | 3e-10 | 0.02 |
 | AGG2 | 516 × 758 | 4740 | -2.02392523560e+07 | 11.0 |  |  | 6e-11 | 0.02 |
 | AGG3 | 516 × 758 | 4756 | 1.03121159351e+07 | 11.0 |  |  | 1e-10 | 0.02 |
 | BANDM | 305 × 472 | 2494 | -1.58628018450e+02 | 11.0 |  |  | 9e-13 | 0.01 |
@@ -269,13 +269,13 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 | KB2 | 43 × 68 | 313 | -1.74990012991e+03 | 11.0 |  |  | 2e-12 | 0.00 |
 | LOTFI | 153 × 366 | 1136 | -2.52647060619e+01 | 11.0 |  |  | 9e-10 | 0.01 |
 | PILOT4 | 410 × 1123 | 5264 | -2.58113925888e+03 | 8.7 | 11.0 | 8.9 | 2e-09 | 0.04 |
-| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.00 |
+| RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.01 |
 | SC105 | 105 × 163 | 340 | -5.22020612117e+01 | 11.0 |  |  | 8e-13 | 0.00 |
 | SC205 | 205 × 317 | 665 | -5.22020612117e+01 | 11.0 |  |  | 9e-12 | 0.01 |
 | SC50A | 50 × 78 | 160 | -6.45750770586e+01 | 11.0 |  |  | 6e-14 | 0.00 |
 | SC50B | 50 × 78 | 148 | -7.00000000000e+01 | 11.0 |  |  | 6e-14 | 0.00 |
 | SCAGR25 | 471 × 671 | 1725 | -1.47534330608e+07 | 10.8 |  |  | 2e-12 | 0.01 |
-| SCAGR7 | 129 × 185 | 465 | -2.33138982433e+06 | 6.6 | 10.9 | 7.5 | 1e-12 | 0.00 |
+| SCAGR7 | 129 × 185 | 465 | -2.33138982433e+06 | 6.6 | 10.9 | 7.5 | 1e-12 | 0.01 |
 | SCFXM1 | 330 × 600 | 2732 | 1.84167590283e+04 | 10.7 |  |  | 5e-12 | 0.01 |
 | SCFXM2 | 660 × 1200 | 5469 | 3.66602615650e+04 | 11.0 |  |  | 5e-12 | 0.03 |
 | SCORPION | 388 × 466 | 1534 | 1.87812482274e+03 | 10.7 |  |  | 3e-16 | 0.01 |
@@ -299,60 +299,60 @@ Reference optima: the `=opt=` entries of MIPLIB 2017's `miplib2017-v38.solu` (Gl
 | instance | variables | constraints | nonzeros | published optimum | objective found | LRE | proven bound | gap | status | seconds |
 |---|---|---|---|---|---|---|---|---|---|---|
 | noswot | 128 (75/25/28) | 182 | 735 | -41.00000885 | -41 | 6.7 | -43 | 4.9e-02 | time limit | 60.0 |
-| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4829.596673 | 1.3e-02 | time limit | 60.0 |
-| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.417521 | 9.9e-03 | time limit | 60.0 |
-| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.681111 | 4.6e-03 | time limit | 60.0 |
-| gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6870.286191 | 2.4 | 6775.099449 | 1.4e-02 | time limit | 60.0 |
-| gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.76042 | 5.2e-03 | time limit | 60.0 |
+| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4830.688154 | 1.3e-02 | time limit | 60.0 |
+| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.305305 | 9.9e-03 | time limit | 60.0 |
+| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.759978 | 4.6e-03 | time limit | 60.0 |
+| gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6870.286191 | 2.4 | 6774.994256 | 1.4e-02 | time limit | 60.0 |
+| gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.777591 | 5.2e-03 | time limit | 60.0 |
 | pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.254707037 | 8.4e-01 | time limit | 60.0 |
 | neos-1425699 | 105 (5/80/20) | 89 | 430 | 3179698976.996124 | 3179698977 | 9.0 | 3179698977 | 0.0e+00 | optimal | 0.1 |
 | blend2 | 353 (239/25/89) | 274 | 1409 | 7.598985 | 7.598985 | 7.0 | 7.598985 | 0.0e+00 | optimal | 2.6 |
 | gr4x6 | 48 (24/0/24) | 34 | 96 | 202.3499999999979 | 202.35 | 9.0 | 202.35 | 0.0e+00 | optimal | 0.0 |
-| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.5 |
+| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.6 |
 | p0201 | 201 (201/0/0) | 133 | 1923 | 7614.999999999997 | 7615 | 9.0 | 7615 | 0.0e+00 | optimal | 0.6 |
 | nsa | 388 (36/0/352) | 1297 | 4204 | 120 | 126 | 1.3 | 95.05040338 | 2.5e-01 | time limit | 60.0 |
 | markshare1 | 62 (50/0/12) | 6 | 312 | 0.9999999999990905 | 25 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
-| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10776.85647 | 1.1e-01 | time limit | 60.0 |
-| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 53.9 |
+| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10767.92107 | 1.1e-01 | time limit | 60.0 |
+| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 56.0 |
 | nexp-50-20-1-1 | 490 (245/0/245) | 540 | 1225 | 28.99999999999999 | 29 | 9.0 | 29 | 0.0e+00 | optimal | 0.1 |
 | k16x240b | 480 (240/0/240) | 256 | 960 | 11392.99999884458 | 11666 | 1.6 | 10422.94619 | 1.1e-01 | time limit | 60.0 |
-| 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.0 |
-| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 22.9 |
-| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39385.92137 | 1.5e-02 | time limit | 60.0 |
+| 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.1 |
+| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 23.4 |
+| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39370.6181 | 1.6e-02 | time limit | 60.0 |
 | gt2 | 188 (24/164/0) | 29 | 376 | 21165.99999999978 | 21166 | 9.0 | 21166 | 0.0e+00 | optimal | 0.1 |
-| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 8.7 |
-| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 10.4 |
+| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 9.1 |
+| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 10.9 |
 | rlp1 | 461 (450/0/11) | 68 | 836 | 14.99999999990919 | 15 | 9.0 | 15 | 0.0e+00 | optimal | 0.5 |
 | neos5 | 63 (53/0/10) | 63 | 2016 | 15 | 15 | 9.0 | 14.25862069 | 4.9e-02 | time limit | 60.0 |
 | flugpl | 18 (0/11/7) | 18 | 46 | 1201500 | 1201500 | 9.0 | 1201500 | 0.0e+00 | optimal | 0.1 |
-| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 15.2 |
-| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 50.3 |
+| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 15.8 |
+| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 51.1 |
 | beavma | 390 (195/0/195) | 372 | 975 | 383285 | 383285 | 9.0 | 383285 | 0.0e+00 | optimal | 0.3 |
 | markshare_5_0 | 45 (40/0/5) | 5 | 203 | 1 | 9 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
-| neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.3 |
-| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1477 | 1.9 | 342 | 7.7e-01 | time limit | 60.0 |
-| neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.5 |
+| neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.4 |
+| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1480 | 1.8 | 342 | 7.7e-01 | time limit | 60.0 |
+| neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.6 |
 | neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.3 |
 | neos-5192052-neckar | 180 (24/0/156) | 57 | 545 | -11670000 | -11670000 | 9.0 | -11670000 | 0.0e+00 | optimal | 0.0 |
-| neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11251 | 2.2e-01 | time limit | 60.0 |
+| neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11234 | 2.2e-01 | time limit | 60.0 |
 | neos-3046615-murg | 274 (240/16/18) | 498 | 1266 | 1600 | 1602 | 2.9 | 370 | 7.7e-01 | time limit | 60.0 |
-| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -787035.4844 | 5.5e+01 | time limit | 60.0 |
+| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -828762.0855 | 5.8e+01 | time limit | 60.0 |
 | neos16 | 377 (336/41/0) | 1018 | 2801 | 446 | 446 | 9.0 | 432 | 3.1e-02 | time limit | 60.0 |
 | b-ball | 100 (88/0/12) | 30 | 209 | -1.50000000000001 | -1.500001 | 6.2 | -1.500001 | 0.0e+00 | optimal | 0.1 |
 | mad | 220 (200/0/20) | 51 | 2808 | 0.0268 | 0.1712 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
 | bppc8-02 | 232 (229/1/2) | 59 | 4387 | 506.9999999999998 | 507 | 9.0 | 507 | 0.0e+00 | optimal | 0.4 |
-| glass4 | 322 (302/0/20) | 396 | 1815 | 1200012599.972384 | 1833350367 | 0.3 | 847753827.5 | 5.4e-01 | time limit | 60.0 |
+| glass4 | 322 (302/0/20) | 396 | 1815 | 1200012599.972384 | 1833350367 | 0.3 | 847746165.1 | 5.4e-01 | time limit | 60.0 |
 | supportcase16 | 319 (319/0/0) | 130 | 1076 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.0 |
 | supportcase14 | 304 (304/0/0) | 234 | 1129 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.1 |
-| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1471.073224 | 1.6e-01 | time limit | 60.0 |
+| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1466.884573 | 1.7e-01 | time limit | 60.0 |
 | f2gap40400 | 400 (400/0/0) | 40 | 800 | 20771.99999999983 | 20772 | 9.0 | 20772 | 0.0e+00 | optimal | 0.0 |
-| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14028.11175 | 3.1e-01 | time limit | 60.0 |
-| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5309.729353 | 2.5e-01 | time limit | 60.0 |
-| gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 9.3 |
-| timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 704487.8745 | 7.9e-02 | time limit | 60.0 |
-| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1049 | 9.6e-01 | time limit | 60.0 |
+| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14001.26816 | 3.1e-01 | time limit | 60.0 |
+| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5281.908843 | 2.6e-01 | time limit | 60.0 |
+| gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 10.0 |
+| timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 701732.5113 | 8.2e-02 | time limit | 60.0 |
+| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1048 | 9.6e-01 | time limit | 60.0 |
 | assign1-5-8 | 156 (130/0/26) | 161 | 3720 | 211.999999999998 | 212 | 9.0 | 197 | 7.1e-02 | time limit | 60.0 |
-| control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | 0.0 | -6343522.42 | 2.1e+06 | time limit | 60.0 |
+| control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | 0.0 | -6526067.44 | 2.2e+06 | time limit | 60.0 |
 
 Findings, from the rows above:
 
@@ -438,7 +438,129 @@ Findings, from the rows above:
 - FAST is accurate on the Ishigami function but not on the G-function, where its S1 is off by up to 0.15. Calling SALib directly without the engine's evaluation cap (d = 8 G-function, M = 4, one seed), the largest S1 error is 0.079 at N = 1001, 0.068 at N = 4001, 0.069 at N = 20001, 0.110 at N = 50001 samples per curve: it does not shrink with N, so it is not sampling error (interference between search-curve frequencies is the likely cause; this was not isolated). The engine used to report SALib's bootstrap intervals for FAST; on the G-function they were exactly zero, because the function is symmetric about the centre of each range, so every half-length bootstrap window sees the same values. The engine now reports the spread of two random-phase replicates instead, and flags every G-function run here and no Ishigami run (largest error in an unflagged run: 0.021). This is a heuristic: two replicates can agree and both be wrong.
 - Building the replicates found a second problem: `ctx.rng()` returns a new generator from the request seed on every call, so the two replicates first drew the same phase. `test_fast_replicates_use_different_phases` keeps it fixed.
 
+## Boolean satisfiability (`formal_verification.sat_solve`)
+
+Reference: SATLIB (Hoos & Stützle 2000, https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html). Labels come from the publisher: the uniform random 3-SAT sets at the phase transition are listed as all satisfiable (uf*) or all unsatisfiable (uuf*); each AIM, DUBOIS and PHOLE file states "NOTE: Satisfiable" or "Not satisfiable" in its header and each PRET file calls itself unsatisfiable (AIM file names carry the same label, and the reader requires the two to agree). The site states no licence, so the archives are not committed: `scripts/fetch_satlib.py` caches them and the run checks the hashes in `validation/reference_data/satlib/MANIFEST.json`. They are read in memory, never extracted.
+
+Every instance runs through the engine with two solvers (cadical153, glucose4; python-sat 1.9.dev27), default settings, no time limit. A SAT answer is checked here, outside the engine, by evaluating every clause under the returned model. An UNSAT answer has no certificate: it is compared with the label and with the other solver.
+
+| set | label | instances | solver | agree with label | SAT models verified | max s | total s |
+|---|---|---|---|---|---|---|---|
+| uf50-218 | SAT | 1000 | cadical153 | 1000/1000 | 1000/1000 | 0.010 | 1.3 |
+| uf50-218 | SAT | 1000 | glucose4 | 1000/1000 | 1000/1000 | 0.005 | 1.5 |
+| uuf50-218 | UNSAT | 1000 | cadical153 | 1000/1000 | 0/0 | 0.003 | 1.1 |
+| uuf50-218 | UNSAT | 1000 | glucose4 | 1000/1000 | 0/0 | 0.004 | 1.3 |
+| uf100-430 | SAT | 1000 | cadical153 | 1000/1000 | 1000/1000 | 0.011 | 4.3 |
+| uf100-430 | SAT | 1000 | glucose4 | 1000/1000 | 1000/1000 | 0.009 | 3.8 |
+| uuf100-430 | UNSAT | 1000 | cadical153 | 1000/1000 | 0/0 | 0.357 | 5.5 |
+| uuf100-430 | UNSAT | 1000 | glucose4 | 1000/1000 | 0/0 | 0.008 | 3.9 |
+| uf250-1065 | SAT | 100 | cadical153 | 100/100 | 100/100 | 4.703 | 55.4 |
+| uf250-1065 | SAT | 100 | glucose4 | 100/100 | 100/100 | 4.769 | 122.5 |
+| uuf250-1065 | UNSAT | 100 | cadical153 | 100/100 | 0/0 | 7.749 | 308.2 |
+| uuf250-1065 | UNSAT | 100 | glucose4 | 100/100 | 0/0 | 6.399 | 284.8 |
+| aim | SAT/UNSAT | 72 | cadical153 | 72/72 | 48/48 | 0.009 | 0.2 |
+| aim | SAT/UNSAT | 72 | glucose4 | 72/72 | 48/48 | 0.009 | 0.2 |
+| dubois | UNSAT | 13 | cadical153 | 13/13 | 0/0 | 0.003 | 0.0 |
+| dubois | UNSAT | 13 | glucose4 | 13/13 | 0/0 | 0.003 | 0.0 |
+| pigeon-hole | UNSAT | 5 | cadical153 | 5/5 | 0/0 | 44.765 | 48.8 |
+| pigeon-hole | UNSAT | 5 | glucose4 | 5/5 | 0/0 | 106.604 | 119.8 |
+| pret | UNSAT | 8 | cadical153 | 8/8 | 0/0 | 0.010 | 0.1 |
+| pret | UNSAT | 8 | glucose4 | 8/8 | 0/0 | 0.006 | 0.0 |
+
+Findings, from the rows above:
+
+- 8596 of 8596 runs (4298 instances, 2 solvers) agree with the published label. Every satisfying assignment returned passes the independent clause check.
+- Slowest: hole10 with glucose4, 107 s. The pigeon-hole formulas are exponentially hard for resolution-based solvers (Haken 1985), so hole11 and up would run for a very long time. `sat_solve` had no time limit; it now takes `time_limit_s` and also honours the request timeout and cancellation, returning UNKNOWN, for the solvers python-sat can interrupt (glucose4, maplesat, minisat22). CaDiCaL and Lingeling cannot be interrupted, so an explicit limit with them is refused, and a request timeout is enforced for them only when the job runs with process isolation (the engine says so in a warning).
+- 9 SATLIB files do not match their own headers, and the reader repairs them only when the header's clause count confirms the repair: the PRET files (8) end with a lone `0`, which read strictly is an empty clause and would make them trivially unsatisfiable; it is dropped. dubois100: 202 lines lack their terminating 0; read one clause per line, as the header count implies (the strict reading gives 598 clauses). hole9 has a clause split over two lines, which is valid DIMACS and needs no repair.
+
+## Algebraic Riccati equations (`control_systems.lqr`)
+
+Reference values: the exact solutions X of SLICOT's Riccati benchmark collections, CAREX (continuous time; Abels & Benner, SLICOT Working Note 1999-14) and DAREX (discrete time; Abels & Benner, SLICOT Working Note 1999-16), as generated by the routines BB01AD and BB02AD of the SLICOT reference library (https://github.com/SLICOT/SLICOT-Reference, BSD-3-Clause, read at commit 5eeb845d). Only the examples for which those routines return the exact X are used. Their definitions are transcribed into `validation/carex.py` (no SLICOT file is stored here) and checked rather than trusted: built in 50-digit arithmetic (mpmath), every exact X satisfies its equation to 6e-50 relative or better, and is the stabilizing solution except where noted. The parameter values are chosen here and include each routine's default; each sweep runs in the direction in which the collection says the example gets harder. — marks examples without a parameter.
+
+Scores are correct significant digits of the engine's S against the exact X, `-log10(||S - X||_F / ||X||_F)`, capped at 16. `unrefined` is the same engine with `refine = false`: python-control 0.10.2 `lqr`/`dlqr` (without slycot, so SciPy's Schur-based solvers). `steps` is the number of Newton steps kept; `residual` is the engine's relative Riccati residual.
+
+| example | parameter | n | unrefined | engine | steps | residual | note |
+|---|---|---|---|---|---|---|---|
+| CARE 1.1 | — | 2 | 15.1 | 15.1 | 0 | 7e-16 |  |
+| CARE 1.2 | — | 2 | 14.2 | 15.6 | 1 | 3e-17 |  |
+| CARE 2.1 | 1 | 2 | 16.0 | 16.0 | 0 | 9e-18 |  |
+| CARE 2.1 | 0.01 | 2 | 14.5 | 15.7 | 1 | 9e-17 |  |
+| CARE 2.1 | 0.0001 | 2 | 12.6 | 15.8 | 1 | 7e-17 |  |
+| CARE 2.1 | 1e-06 | 2 | 9.7 | 16.0 | 1 | 0e+00 |  |
+| CARE 2.1 | 1e-08 | 2 | 7.8 | 15.7 | 1 | 1e-17 |  |
+| CARE 2.3 | 1 | 2 | 15.4 | 15.4 | 0 | 2e-16 |  |
+| CARE 2.3 | 100 | 2 | 15.1 | 15.1 | 0 | 1e-16 |  |
+| CARE 2.3 | 10000 | 2 | 14.9 | 14.9 | 0 | 9e-16 |  |
+| CARE 2.3 | 1e+07 | 2 | 14.4 | 16.0 | 1 | 9e-17 |  |
+| CARE 2.3 | 1e+10 | 2 | 13.7 | 16.0 | 1 | 1e-16 |  |
+| CARE 2.4 | 1 | 2 | 15.4 | 15.4 | 0 | 2e-16 |  |
+| CARE 2.4 | 0.01 | 2 | 15.2 | 15.2 | 0 | 3e-16 |  |
+| CARE 2.4 | 0.0001 | 2 | 13.4 | 13.4 | 0 | 1e-16 |  |
+| CARE 2.4 | 1e-07 | 2 | 10.3 | 10.3 | 0 | 1e-16 |  |
+| CARE 2.4 | 1e-09 | 2 | 10.0 | 10.0 | 0 | 1e-16 | check failed: closed_loop_stable |
+| CARE 2.5 | 0 | 2 | failed | failed | — | — | refused: Q indefinite; no stabilizing solution exists |
+| CARE 2.5 | 1 | 2 | failed | failed | — | — | refused: Q indefinite |
+| CARE 2.5 | 10 | 2 | 15.4 | 15.4 | 0 | 3e-16 |  |
+| CARE 2.5 | 100 | 2 | 15.2 | 15.2 | 0 | 3e-16 |  |
+| CARE 2.6 | 1 | 3 | 15.4 | 15.4 | 0 | 2e-16 |  |
+| CARE 2.6 | 100 | 3 | 11.2 | 15.6 | 1 | 1e-16 |  |
+| CARE 2.6 | 10000 | 3 | 7.3 | 15.9 | 2 | 4e-17 |  |
+| CARE 2.6 | 1e+07 | 3 | 1.6 | 15.9 | 4 | 7e-17 |  |
+| CARE 2.6 | 1e+09 | 3 | failed | failed | — | — | LinAlgError |
+| CARE 3.2 | 64 | 64 | 14.5 | 16.0 | 1 | 8e-17 |  |
+| DARE 1.3 | — | 2 | 15.7 | 15.7 | 0 | 6e-17 |  |
+| DARE 2.1 | 1 | 2 | 15.0 | 15.0 | 0 | 3e-16 |  |
+| DARE 2.1 | 100 | 2 | 13.4 | 15.2 | 1 | 3e-16 |  |
+| DARE 2.1 | 10000 | 2 | 10.7 | 12.9 | 1 | 5e-16 |  |
+| DARE 2.1 | 1e+06 | 2 | 9.5 | 12.2 | 2 | 6e-16 |  |
+| DARE 2.1 | 1e+08 | 2 | 6.9 | 11.0 | 1 | 1e-15 |  |
+| DARE 2.3 | 1 | 2 | 15.7 | 15.7 | 0 | 1e-16 |  |
+| DARE 2.3 | 100 | 2 | 14.3 | 16.0 | 1 | 0e+00 |  |
+| DARE 2.3 | 10000 | 2 | 13.5 | 16.0 | 1 | 0e+00 |  |
+| DARE 2.3 | 1e+06 | 2 | 15.1 | 15.1 | 0 | 4e-16 |  |
+| DARE 2.3 | 1e+08 | 2 | 12.2 | 16.0 | 1 | 5e-17 |  |
+| DARE 2.4 | 1 | 3 | 15.5 | 15.5 | 0 | 6e-17 |  |
+| DARE 2.4 | 100 | 3 | 14.6 | 14.6 | 0 | 1e-16 |  |
+| DARE 2.4 | 10000 | 3 | 13.7 | 15.1 | 1 | 6e-17 |  |
+| DARE 2.4 | 1e+06 | 3 | 12.4 | 15.1 | 1 | 6e-17 |  |
+| DARE 2.4 | 1e+08 | 3 | 11.8 | 14.9 | 1 | 1e-16 |  |
+| DARE 2.5 | 100 | 4 | 14.1 | 14.1 | 0 | 2e-16 |  |
+| DARE 2.5 | 10000 | 4 | 12.1 | 12.1 | 0 | 2e-16 |  |
+| DARE 2.5 | 1e+06 | 4 | 7.9 | 10.6 | 1 | 5e-17 |  |
+| DARE 2.5 | 1e+08 | 4 | 7.8 | 7.8 | 0 | 4e-16 |  |
+| DARE 4.1 | 20 | 20 | 13.3 | 16.0 | 1 | 1e-28 |  |
+| DARE 4.1 | 100 | 100 | 12.5 | 16.0 | 1 | 3e-27 |  |
+
+Findings, from the rows above:
+
+- Of 49 solves, 46 succeed; the median accuracy is 15.4 digits and the worst is 7.8 (DARE 2.5 at 1e+08). Every successful solve passes the engine's own residual and cross-solver checks.
+- The run found that the Schur-based solvers alone lose accuracy on badly scaled or ill-conditioned examples. Refinement gains 2 or more digits on 17 solves (CARE 2.1 at 0.0001: 12.6 to 15.8; CARE 2.1 at 1e-06: 9.7 to 16.0; CARE 2.1 at 1e-08: 7.8 to 15.7; CARE 2.3 at 1e+10: 13.7 to 16.0; CARE 2.6 at 100: 11.2 to 15.6; CARE 2.6 at 10000: 7.3 to 15.9; CARE 2.6 at 1e+07: 1.6 to 15.9; DARE 2.1 at 10000: 10.7 to 12.9; DARE 2.1 at 1e+06: 9.5 to 12.2; DARE 2.1 at 1e+08: 6.9 to 11.0; DARE 2.3 at 10000: 13.5 to 16.0; DARE 2.3 at 1e+08: 12.2 to 16.0; DARE 2.4 at 1e+06: 12.4 to 15.1; DARE 2.4 at 1e+08: 11.8 to 14.9; DARE 2.5 at 1e+06: 7.9 to 10.6; DARE 4.1 at 20: 13.3 to 16.0; DARE 4.1 at 100: 12.5 to 16.0). Without refinement the engine's cross-check flagged 1 of these (CARE 2.6 at 1e+07); the others were wrong in the same way in both solvers and passed it. The engine now refines both solutions by Newton's method on the Riccati equation (Kleinman 1968; Hewer 1971), keeping a step only if it at least halves the residual and leaves the closed loop stable, and requires the two refined solutions to agree.
+- CAREX 2.5 (Laub 1992) has an indefinite Q for small parameters, and at the default 0 no stabilizing solution. `lqr` refuses any indefinite Q: that is a documented restriction of the engine, not a failure of the solver. CAREX 2.6 at 1e9 fails in both underlying solvers with no finite solution, so there is nothing to refine.
+- CAREX 2.4 at 1e-9 is solved to about 10 digits, but its exact closed loop has an eigenvalue of about -1e-9, inside the engine's stability tolerance, so `closed_loop_stable` is reported failed: a true marginal case, reported rather than hidden.
+- Where the equation itself is ill conditioned (CAREX 2.4 for small parameters, DAREX 2.1 and 2.5 for large ones) refinement helps only partly or not at all: the residual reaches rounding level while the error stays well above it, as the conditioning predicts. These rows set the worst scores.
+
+## Treatment effect on the treated: NSW job training (`causal.estimate_ate`)
+
+Reference: the National Supported Work demonstration randomised job training, so the experimental difference in mean 1978 earnings estimates the effect on the trained men (the ATT). LaLonde (1986, *American Economic Review* 76:604) and Dehejia & Wahba (1999, *JASA* 94:1053) replaced the experimental controls with survey samples (CPS-1, PSID-1) to test non-experimental estimators. Benchmarks as published and restated by Imbens & Xu (2025, *Journal of Economic Perspectives* 39(4):173; arXiv 2406.00827): $1,794 for the Dehejia-Wahba (LDW) sample and $886 for LaLonde's male sample. The cached files give $1,794.34 and $886.30. Data: Rajeev Dehejia's copies (CC BY-NC, fetched by `scripts/fetch_nsw.py`, not committed). Covariates as in Imbens & Xu: age, education, black, hispanic, married, nodegree, re74, u74, re75, u75. Every estimate is scored against the $1,794 experimental benchmark, as in that literature.
+
+Cells are the point estimate and the engine's 95% bootstrap interval (200 replicates, seed 1); ✗ marks an interval that excludes $1,794. Flags are the engine's own failed checks.
+
+| sample | estimand | treated / controls | naive difference | regression adjustment | IPW | AIPW | flags |
+|---|---|---|---|---|---|---|---|
+| LDW experimental | ATT | 185 / 260 | 1,794 | 1,706 [454, 3,229] | 1,755 [486, 3,183] | 1,719 [394, 3,093] | — |
+| LDW experimental | ATE | 185 / 260 | 1,794 | 1,583 [397, 2,942] | 1,642 [462, 3,064] | 1,572 [414, 2,936] | — |
+| LDW-CPS1 | ATT | 185 / 15,992 | -8,498 | 1,133 [37, 2,338] | 1,377 [93, 2,557] | 1,489 [207, 2,721] | ipw_balance, estimators_agree |
+| LDW-CPS1 | ATE | 185 / 15,992 | -8,498 | -4,259 [-11,286, 2,427] | -7,621 [-8,985, -6,252] ✗ | -4,346 [-11,371, 2,367] | overlap_adequate, ipw_balance, estimators_agree |
+| LDW-PSID1 | ATT | 185 / 2,490 | -15,205 | 688 [-1,222, 2,729] | 2,796 [595, 4,327] | 3,090 [962, 4,912] | ipw_balance, estimators_agree |
+| LDW-PSID1 | ATE | 185 / 2,490 | -15,205 | -8,746 [-17,672, -1,249] ✗ | -10,923 [-14,953, -6,862] ✗ | -8,216 [-16,870, -677] ✗ | overlap_adequate, ipw_balance, estimators_agree |
+
+Findings, from the rows above:
+
+- The engine estimated only the ATE. On the survey samples that is a different quantity (the effect averaged over survey respondents unlike the trainees) and comes out large and negative; the engine now offers `estimand = "att"` (regression adjustment on the controls, odds-weighted IPW and their doubly robust combination). Its three ATT estimates agree with a direct statsmodels computation to $2.1e-10 on all three samples.
+- The propensity model was fitted with scikit-learn's lbfgs on raw covariates (earnings in dollars next to indicators) with convergence warnings suppressed. On LDW-CPS1 that fit stops at its 2000-iteration cap after 1.1 s, with propensities up to 0.050 away from the maximum-likelihood fit, and a 200-replicate bootstrap repeats it 200 times. It is now a Newton maximum-likelihood fit on standardised covariates, reports whether it converged (`propensity_model_converged`), and the slowest run above took 10.9 s.
+- On the experimental sample, adjustment moves the estimate by less than its standard error, as randomisation predicts. On LDW-CPS1 the ATT estimates are 1,133 to 1,489 and every interval covers the benchmark; on LDW-PSID1 they range from 688 to 3,090. On both survey samples the engine flags the disagreement between estimators and the remaining imbalance. Imbens & Xu find the same contrast across many estimators (close to the benchmark on LDW-CPS1, widely spread on LDW-PSID1). Agreement with the benchmark is evidence about the code only together with unconfoundedness given these covariates, which cannot be tested; the engine has no overlap trimming, which Imbens & Xu use to stabilise the estimates.
+
 ## Reading the results
 
 - Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary representation of values such as 1000000.2. Wampler1-5 share one quintic design (identical x, condition number 6.4e+06 computed here); their certified residual standard deviations are 0.000000000000000, 0.000000000000000, 2360.14502379268, 236014.502379268, 23601450.2379268; for Wampler3-5, where it is nonzero, the estimate scores fall as it grows. Lanczos1's certified residual sum of squares is 1.4307867721E-25, so its standard errors sit at the limit of double precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.
-- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
+- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`, and SATLIB's labelled instances validate `formal_verification.sat_solve`; SLICOT's CAREX and DAREX examples validate `control_systems.lqr`, and the NSW experimental benchmark validates `causal.estimate_ate`. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
