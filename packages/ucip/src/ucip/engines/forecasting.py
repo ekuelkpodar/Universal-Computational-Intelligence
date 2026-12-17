@@ -251,13 +251,18 @@ class ForecastingEngine(Engine):
     limitations = ["Model-based intervals assume correct specification and Gaussian errors; check empirical coverage.",
                    "GARCH is a Gaussian/Student-t GARCH(1,1) only (the 'arch' package is optional and not used).",
                    "Hierarchical reconciliation supports a two-level hierarchy (total = sum of bottom series).",
-                   "Automatic ARIMA order search is a small AIC grid, not a full stepwise auto.arima."]
-    planned = ["MinT (trace minimisation) reconciliation", "multi-level/grouped hierarchies", "statsforecast/sktime/darts "
+                   "Automatic ARIMA order search is a small AIC grid, not a full stepwise auto.arima, and is "
+                   "non-seasonal unless seasonal_order is given: on M4's hourly series its sMAPE is about twice "
+                   "auto.arima's (docs/EXTERNAL_VALIDATION.md).",
+                   "No automatic ETS model selection (the model is fixed by trend/damped/seasonal) and no Theta method."]
+    planned = ["seasonal ARIMA order search", "automatic ETS model selection (AICc)", "Theta method",
+               "MinT (trace minimisation) reconciliation", "multi-level/grouped hierarchies", "statsforecast/sktime/darts "
                "adapters", "Prophet adapter", "EGARCH/GJR-GARCH via arch", "TBATS / multiple seasonalities",
                "global ML forecasters"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("Seasonal synthetic series (trend + period-12 seasonality + noise): rolling-origin evaluation where "
-                 "SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters.")
+                 "SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters. "
+                 "External: the M4 competition's published benchmark scores and forecasts (docs/EXTERNAL_VALIDATION.md).")
 
     def _with_baselines(self, out: Out, y, h, m, level):
         base = {}

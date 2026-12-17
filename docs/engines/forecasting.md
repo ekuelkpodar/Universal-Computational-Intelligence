@@ -81,7 +81,8 @@ Each algorithm adds its own specific assumptions to the result.
 - Model-based intervals assume correct specification and Gaussian errors; check empirical coverage.
 - GARCH is a Gaussian/Student-t GARCH(1,1) only (the 'arch' package is optional and not used).
 - Hierarchical reconciliation supports a two-level hierarchy (total = sum of bottom series).
-- Automatic ARIMA order search is a small AIC grid, not a full stepwise auto.arima.
+- Automatic ARIMA order search is a small AIC grid, not a full stepwise auto.arima, and is non-seasonal unless `seasonal_order` is given: on M4's hourly series its sMAPE is about twice auto.arima's (docs/EXTERNAL_VALIDATION.md).
+- No automatic ETS model selection (the model is fixed by trend/damped/seasonal) and no Theta method.
 
 ## Example use cases
 
@@ -106,9 +107,19 @@ Example request:
 
 ## Validation benchmark
 
-Seasonal synthetic series (trend + period-12 seasonality + noise): rolling-origin evaluation where SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters.
+Seasonal synthetic series (trend + period-12 seasonality + noise): rolling-origin evaluation where SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters. External: the M4 competition's published benchmark scores and forecasts (docs/EXTERNAL_VALIDATION.md).
 
 `tests/engines/test_forecasting.py` (8 tests): seasonal synthetic series where SARIMA/ETS beat naive baselines on MASE in rolling-origin evaluation (leakage check passes; reversed timestamps rejected); exact baseline formulas; ARIMA/ETS/UCM accuracy against the known signal; GARCH parameter recovery; VAR, hierarchy coherence, ensembles and conformal coverage.
+
+External: the M4 competition (Makridakis, Spiliotis & Assimakopoulos 2018, 2020), from the organisers' published
+files (`tests/validation/test_m4.py`, `docs/EXTERNAL_VALIDATION.md`; fetched by `scripts/fetch_m4.py`, no licence
+stated, not committed). `baselines` reproduces the published Naive and seasonal-naive sMAPE, MASE and Naive
+interval scores (MSIS, ACD) exactly on all 100,000 series, and `forecast_metrics` equals the organisers' sMAPE and
+MASE definitions. With the organisers' seasonal adjustment (ported in `validation/m4.py` and checked by reproducing
+their Naive2 forecasts), `exponential_smoothing` matches their SES forecasts to within 1% on 98-100% of sampled
+series; Holt and Damped differ more (the two libraries fit smoothing parameters and initial states differently).
+The comparison found that the default ARIMA search is non-seasonal (hourly sMAPE 28.9 against auto.arima's 15.4 on
+50 series) and that the engine has no automatic ETS selection or Theta method; these are listed as limitations.
 
 ## Implementation status
 
@@ -116,6 +127,9 @@ Engine status: **implemented**. Implemented algorithms: 11 (table above).
 
 Planned (not implemented):
 
+- seasonal ARIMA order search
+- automatic ETS model selection (AICc)
+- Theta method
 - MinT (trace minimisation) reconciliation
 - multi-level/grouped hierarchies
 - statsforecast/sktime/darts adapters

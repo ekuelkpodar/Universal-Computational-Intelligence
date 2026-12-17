@@ -31,13 +31,14 @@ sensitivity engine against the exact Sobol' indices of the Ishigami and G-functi
 quadrature; nothing to download), and `sat_solve` against SATLIB's published satisfiability labels, and the
 control engine's `lqr` against the exact solutions of SLICOT's CAREX/DAREX Riccati benchmarks (example definitions
 transcribed from the BSD-3 SLICOT source and checked in 50-digit arithmetic; nothing to download), and the causal
-engine's `estimate_ate` against the NSW job-training experimental benchmark (LaLonde 1986; Dehejia & Wahba 1999). The NIST
+engine's `estimate_ate` against the NSW job-training experimental benchmark (LaLonde 1986; Dehejia & Wahba 1999), and the
+forecasting engine against the M4 competition's published benchmark scores and forecasts. The NIST
 files are stored
 unmodified with a SHA-256 manifest, and the run refuses to start if any file changed. The IVP test set files are
 licensed for research use only, and the Netlib readme, the MIPLIB site and the geodesic test file state no
-licence, nor does SATLIB, and the NSW data are CC BY-NC, so none of them is committed: `scripts/fetch_ivp_testset.py`,
-`scripts/fetch_netlib_lp.py`, `scripts/fetch_miplib.py`, `scripts/fetch_geodtest.py`, `scripts/fetch_satlib.py` and
-`scripts/fetch_nsw.py` cache them and check them against committed hashes,
+licence, nor does SATLIB or the M4 repository, and the NSW data are CC BY-NC, so none of them is committed: `scripts/fetch_ivp_testset.py`,
+`scripts/fetch_netlib_lp.py`, `scripts/fetch_miplib.py`, `scripts/fetch_geodtest.py`, `scripts/fetch_satlib.py`,
+`scripts/fetch_nsw.py` and `scripts/fetch_m4.py` cache them and check them against committed hashes,
 and their tests skip when the cache is absent. Agreement is the
 log relative error (correct significant digits) against the certified values. `tests/validation/` holds
 floors about one digit below the measured scores. Weak cases are listed in the report, not removed.

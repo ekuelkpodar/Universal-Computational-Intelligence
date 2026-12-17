@@ -17,7 +17,7 @@ _Generated from the live engine registry by `ucip catalog`. Do not edit by hand.
 | 11 | [Optimization Engine](engines/optimization.md) (`optimization`) | implemented | 15/15 | decision-and-optimization | LP max 3x+5y s.t. x<=4, 2y<=12, 3x+2y<=18 -> 36 at (2,6); OR-Tools 3x3 job-shop makespan 11; newsvendor SAA approaches the critical-fractile quantile; NSGA-II front of Schaffer N.1 on [0,2]. |
 | 12 | [Decision Engine](engines/decision.md) (`decision`) | implemented | 10/10 | decision-and-optimization | Hand-computed TOPSIS example (closeness coefficients to 1e-6, cross-checked with pymcdm); AHP CR = 0 for a perfectly consistent matrix; MDP value iteration equals policy iteration; tiger POMDP listens at the uniform belief. |
 | 13 | [Causal Inference Engine](engines/causal.md) (`causal`) | implemented | 14/14 | inference-and-reasoning | Synthetic SCM with confounder Z (true ATE = 2): naive difference is biased, adjustment/IPW/AIPW recover 2 within bootstrap CI; PC recovers the v-structure X -> Z <- Y. External: the NSW experimental benchmark (LaLonde 1986; Dehejia & Wahba 1999) for the ATT (docs/EXTERNAL_VALIDATION.md). |
-| 14 | [Forecasting Engine](engines/forecasting.md) (`forecasting`) | implemented | 11/11 | statistics-and-learning | Seasonal synthetic series (trend + period-12 seasonality + noise): rolling-origin evaluation where SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters. |
+| 14 | [Forecasting Engine](engines/forecasting.md) (`forecasting`) | implemented | 11/11 | statistics-and-learning | Seasonal synthetic series (trend + period-12 seasonality + noise): rolling-origin evaluation where SARIMA and ETS beat naive and seasonal-naive on MASE; GARCH(1,1) recovers simulated parameters. External: the M4 competition's published benchmark scores and forecasts (docs/EXTERNAL_VALIDATION.md). |
 | 15 | [Temporal Analysis Engine](engines/temporal.md) (`temporal`) | implemented | 13/13 | data-and-signals | Known lag (y_t = x_{t-7} + noise) recovered by cross-correlation; injected mean shift detected by PELT. |
 | 16 | [Spatial Analysis Engine](engines/spatial.md) (`spatial`) | implemented | 13/13 | data-and-signals | Unit squares offset by 0.5 intersect with area 0.25; WGS84 -> UTM -> WGS84 round trip < 1e-6 deg; Moran's I of a checkerboard with rook weights = -1; haversine vs the ellipsoidal geodesic (pyproj Geod, Karney's algorithm) within 0.5%. External: GeographicLib's geodesic and transverse Mercator test sets (docs/EXTERNAL_VALIDATION.md). |
 | 17 | [Machine Learning Engine](engines/machine_learning.md) (`machine_learning`) | implemented | 6/6 | learning | make_classification(n=600, 8 features, 4 informative, seed 0): random forest test accuracy > 0.85; linear regression on y = 3 x0 - 2 x1 + 0.5 x2 + noise recovers coefficients within 0.05. |
@@ -287,13 +287,14 @@ Statistical forecasting with prediction intervals: ARIMA/SARIMA and dynamic regr
 - **Optional packages:** arch, statsforecast, sktime, darts, prophet
 - **Data modalities:** time-series
 
-**Planned (not implemented):** MinT (trace minimisation) reconciliation; multi-level/grouped hierarchies; statsforecast/sktime/darts adapters; Prophet adapter; EGARCH/GJR-GARCH via arch; TBATS / multiple seasonalities; global ML forecasters
+**Planned (not implemented):** seasonal ARIMA order search; automatic ETS model selection (AICc); Theta method; MinT (trace minimisation) reconciliation; multi-level/grouped hierarchies; statsforecast/sktime/darts adapters; Prophet adapter; EGARCH/GJR-GARCH via arch; TBATS / multiple seasonalities; global ML forecasters
 
 **Limitations:**
 - Model-based intervals assume correct specification and Gaussian errors; check empirical coverage.
 - GARCH is a Gaussian/Student-t GARCH(1,1) only (the 'arch' package is optional and not used).
 - Hierarchical reconciliation supports a two-level hierarchy (total = sum of bottom series).
-- Automatic ARIMA order search is a small AIC grid, not a full stepwise auto.arima.
+- Automatic ARIMA order search is a small AIC grid, not a full stepwise auto.arima, and is non-seasonal unless seasonal_order is given: on M4's hourly series its sMAPE is about twice auto.arima's (docs/EXTERNAL_VALIDATION.md).
+- No automatic ETS model selection (the model is fixed by trend/damped/seasonal) and no Theta method.
 
 ## 15. Temporal Analysis Engine (`temporal`)
 

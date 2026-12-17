@@ -1,6 +1,6 @@
 """Run the external validation suites and write docs/EXTERNAL_VALIDATION.md.
 
-Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB data; NSW data; closed-form references
+Every number in the report is computed by this run on this machine from the reference files (vendored NIST StRD; cached IVP test set, Netlib LP, MIPLIB, GeographicLib and SATLIB data; NSW data; the M4 series, forecasts and results workbook; closed-form references
 for sensitivity indices and SLICOT's CAREX/DAREX examples); nothing is copied from elsewhere.
 
     python validation/run_external_validation.py [--output docs/EXTERNAL_VALIDATION.md] [--mip-time-limit 60]
@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import carex as ARE  # noqa: E402
 import geodtest as GEO  # noqa: E402
 import ivp_testset as IVP  # noqa: E402
+import m4 as M4  # noqa: E402
 import miplib as MIP  # noqa: E402
 import netlib_lp as LP  # noqa: E402
 import nist_strd as N  # noqa: E402
@@ -641,6 +642,121 @@ def _nsw_section(reg) -> list[str]:
     ]
 
 
+def _m4_section(reg) -> list[str]:
+    head = ["## Forecasting: the M4 competition (`forecasting`)", ""]
+    if M4.missing_or_changed():
+        return [*head, "Not run: the M4 files are not cached or differ from the manifest. Run "
+                "`python scripts/fetch_m4.py` first.", ""]
+    if not M4.bsdtar_available():
+        return [*head, "Not run: reading the organisers' forecasts (RAR archives) needs `bsdtar` (libarchive-tools).", ""]
+    pub = M4.published()
+    lvl1 = [M4.run_naive(reg, f) for f in M4.FREQS]
+    off = M4.load_official()
+    lvl2 = [M4.run_sample(reg, f, off) for f in M4.FREQS]
+
+    def pair(a, b):
+        return f"{a:.3f} / {b:.3f}" + ("" if round(a, 3) == b else " ✗")
+
+    t1 = [f"| {r['freq']} | {r['n']:,} | {pair(r['sMAPE']['Naive'], pub['Naive']['sMAPE'][r['freq']])} | "
+          f"{pair(r['sMAPE']['sNaive'], pub['sNaive']['sMAPE'][r['freq']])} | "
+          f"{pair(r['MASE']['Naive'], pub['Naive']['MASE'][r['freq']])} | "
+          f"{pair(r['MASE']['sNaive'], pub['sNaive']['MASE'][r['freq']])} | "
+          f"{pair(r['naive_MSIS'], pub['Naive']['MSIS'][r['freq']])} | "
+          f"{pair(abs(0.95 - r['naive_coverage']), round(pub['Naive']['ACD'][r['freq']], 3))} | "
+          f"{r['max_rel_diff_official']:.0e} | {len(r['failed'])} |" for r in lvl1]
+    exact = all("✗" not in row for row in t1)
+    methods = ("Naive2", "SES", "Holt", "Damped", "Com", "ETS", "ARIMA")
+    t2 = []
+    for r in lvl2:
+        for k in methods:
+            m = r["methods"].get(k)
+            if m is None:
+                t2.append(f"| {r['freq']} | {k} | no successful forecasts | | | | |")
+                continue
+            cov = r["coverage95"].get(k)
+            t2.append(f"| {r['freq']} | {k} | {m['n']} | {m['sMAPE_engine']:.3f} / {m['sMAPE_official']:.3f} | "
+                      f"{m['MASE_engine']:.3f} / {m['MASE_official']:.3f} | {m['share_within_1pct']:.2f} | "
+                      f"{'—' if cov is None else f'{cov:.2f}'} |")
+    by = {r["freq"]: r for r in lvl2}
+
+    def span(k, key="share_within_1pct"):
+        v = [r["methods"][k][key] for r in lvl2 if k in r["methods"]]
+        return f"{min(v):.2f}–{max(v):.2f}"
+
+    fails = {k: sum(r["failures"].get(k, 0) for r in lvl2) for k in methods}
+    n2 = max(r["naive2_max_rel_diff"] for r in lvl2)
+    secs1 = sum(r["seconds"] for r in lvl1)
+    secs2 = {k: sum(r["seconds"].get(k, 0.0) for r in lvl2) for k in methods}
+    metric = max(r["metric_vs_definition"] for r in lvl1)
+    worse = [f for f in M4.FREQS if by[f]["methods"]["ARIMA"]["sMAPE_engine"] > 1.1 * by[f]["methods"]["ARIMA"]["sMAPE_official"]]
+    h, mo = by["Hourly"]["methods"]["ARIMA"], by["Monthly"]["methods"]["ARIMA"]
+    cov_ets = {f: by[f]["coverage95"]["ETS"] for f in M4.FREQS}
+    cov_ar = {f: by[f]["coverage95"]["ARIMA"] for f in M4.FREQS}
+    return [
+        *head,
+        "Reference: the M4 competition (Makridakis, Spiliotis & Assimakopoulos, *International Journal of "
+        "Forecasting* 34:802, 2018, and 36:54, 2020): 100,000 series in six frequencies, each with a fixed horizon. "
+        "The organisers published their statistical benchmarks as R code, their accuracy in `Evaluation and "
+        "Ranks.xlsx` and their forecasts series by series. All are read from the organisers' repository "
+        f"(github.com/Mcompetitions/M4-methods, commit {M4.manifest()['commit'][:12]}; no licence stated, so fetched "
+        "by `scripts/fetch_m4.py` and not committed). Accuracy is sMAPE and MASE as the organisers define them; "
+        "interval scores are MSIS and ACD (absolute difference between coverage and 95%).",
+        "",
+        "### Naive and seasonal naive on all 100,000 series",
+        "",
+        "The engine's `baselines` on every series, scored with the engine's own `forecast_metrics`. These benchmarks "
+        "are deterministic, so each published score (three decimals) must be reproduced exactly; ✗ marks one that is "
+        "not. Cells are engine / published. `forecasts` is the largest relative difference from the organisers' "
+        "per-series forecasts.",
+        "",
+        "| frequency | series | Naive sMAPE | sNaive sMAPE | Naive MASE | sNaive MASE | Naive MSIS | Naive ACD | "
+        "forecasts | failed |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+        *t1,
+        "",
+        f"{'Every score matches.' if exact else 'Not every score matches (✗ above).'} The engine's sMAPE and MASE "
+        f"equal the organisers' definitions, recomputed here, to {metric:.0e}. Run time {secs1:.0f} s.",
+        "",
+        "### Exponential smoothing, ETS and ARIMA on a sample",
+        "",
+        f"{M4.SAMPLE} series per frequency (a fixed random sample, seed 0; ARIMA on the first {M4.SAMPLE_ARIMA} of "
+        "them). Naive2, SES, Holt and Damped forecast a seasonally adjusted series: the organisers test for "
+        "seasonality (90% autocorrelation test) and divide by classical multiplicative indices. That step is ported "
+        "from their R code (`validation/m4.py`) and checked by reproducing their Naive2 forecasts: largest relative "
+        f"difference {n2:.0e}. SES, Holt and Damped are the engine's `exponential_smoothing` (no seasonal term) on "
+        "the adjusted series, against the organisers' R `forecast` fits; Com is their mean. ETS and ARIMA are the "
+        "engine's procedures as a user would call them (ETS(A,Ad,A) and the default ARIMA order search, with the "
+        "season length) against the organisers' automatic `ets` and `auto.arima`: different procedures, so the rows "
+        "measure the gap. Cells are engine / official on the same series; `within 1%` is the share of series whose "
+        "median relative forecast difference is under 1%; `coverage` is the engine's 95% interval coverage.",
+        "",
+        "| frequency | method | series | sMAPE | MASE | within 1% | coverage |",
+        "|---|---|---|---|---|---|---|",
+        *t2,
+        "",
+        "Findings, from the rows above:",
+        "",
+        "- Naive2 is reproduced exactly on every frequency, so the seasonal adjustment port matches the organisers'. "
+        f"SES forecasts are within 1% of the organisers' on {span('SES')} of the series per frequency, Damped on "
+        f"{span('Damped')} and Holt on {span('Holt')}. The rest differ in estimation: statsmodels and R `forecast` "
+        "fit the smoothing parameters and initial states with different optimisers and starting values (not traced "
+        "series by series). The differences go both ways in accuracy (compare the sMAPE columns).",
+        "- The engine has no automatic ETS model selection and no Theta method, so the organisers' automatic `ets` "
+        "and Theta are not reproduced; the engine's fixed ETS(A,Ad,A) is compared with `ets` instead. Its 95% intervals "
+        f"cover {cov_ets['Yearly']:.2f} of the yearly and {cov_ets['Quarterly']:.2f} of the quarterly test values "
+        f"(the organisers' `ets` has ACD {pub['ETS']['ACD']['Yearly']:.3f} and "
+        f"{pub['ETS']['ACD']['Quarterly']:.3f} there on all series).",
+        "- The engine's ARIMA search is non-seasonal unless `seasonal_order` is given, and its interval coverage on "
+        f"yearly series is {cov_ar['Yearly']:.2f}. Its sMAPE is more than 10% worse than `auto.arima` on "
+        f"{', '.join(worse) or 'no frequency'}: hourly {h['sMAPE_engine']:.1f} against {h['sMAPE_official']:.1f} "
+        f"(MASE {h['MASE_engine']:.2f} against {h['MASE_official']:.2f}) and monthly {mo['sMAPE_engine']:.1f} "
+        f"against {mo['sMAPE_official']:.1f}. For seasonal data, pass `seasonal_order` or use ETS.",
+        f"- Failures: {', '.join(f'{k} {v}' for k, v in fails.items() if v) or 'none'}. Time on the sample: "
+        + ", ".join(f"{k} {v:.0f} s" for k, v in secs2.items()) + ".",
+        "",
+    ]
+
+
 def _ivp_section(reg) -> list[str]:
     head = ["## Stiff initial-value problems (`numerical.ode_solve`)", ""]
     bad = IVP.missing_or_changed()
@@ -739,6 +855,7 @@ def main() -> int:
     sat_lines = _sat_section(reg)
     are_lines = _are_section(reg)
     nsw_lines = _nsw_section(reg)
+    m4_lines = _m4_section(reg)
 
     lines = [
         "# External validation",
@@ -807,6 +924,7 @@ def main() -> int:
         *sat_lines,
         *are_lines,
         *nsw_lines,
+        *m4_lines,
         "## Reading the results",
         "",
         "- Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary "
@@ -822,7 +940,8 @@ def main() -> int:
         "GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); "
         "the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`, and SATLIB's labelled "
         "instances validate `formal_verification.sat_solve`; SLICOT's CAREX and DAREX examples validate "
-        "`control_systems.lqr`, and the NSW experimental benchmark validates `causal.estimate_ate`. "
+        "`control_systems.lqr`, and the NSW experimental benchmark validates `causal.estimate_ate`; the M4 competition's benchmarks validate "
+        "the `forecasting` baselines, metrics and exponential smoothing. "
         "Other engines are "
         "validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against "
         "published reference datasets.",
