@@ -1,6 +1,6 @@
 # External validation
 
-Generated 2026-12-17T08:59:37+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
+Generated 2026-12-17T10:56:01+00:00 by `validation/run_external_validation.py` on Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39 / Python 3.12.3 (numpy 2.5.5, scipy 1.18.1, statsmodels 0.15.0).
 
 Reference data: the NIST Statistical Reference Datasets (StRD), https://www.itl.nist.gov/div898/strd/ (public domain). The files are stored unmodified in `validation/reference_data/nist_strd/` and checked against the SHA-256 hashes in its `MANIFEST.json` before every run. Certified values, data and (for nonlinear problems) the model formula are read from those files.
 
@@ -251,7 +251,7 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 | AGG | 488 × 615 | 2862 | -3.59917672866e+07 | 10.9 |  |  | 3e-10 | 0.02 |
 | AGG2 | 516 × 758 | 4740 | -2.02392523560e+07 | 11.0 |  |  | 6e-11 | 0.02 |
 | AGG3 | 516 × 758 | 4756 | 1.03121159351e+07 | 11.0 |  |  | 1e-10 | 0.02 |
-| BANDM | 305 × 472 | 2494 | -1.58628018450e+02 | 11.0 |  |  | 9e-13 | 0.01 |
+| BANDM | 305 × 472 | 2494 | -1.58628018450e+02 | 11.0 |  |  | 9e-13 | 0.02 |
 | BEACONFD | 173 × 295 | 3408 | 3.35924858072e+04 | 11.0 |  |  | 8e-12 | 0.01 |
 | BLEND | 74 × 114 | 522 | -3.08121498458e+01 | 11.0 |  |  | 1e-13 | 0.00 |
 | BORE3D | 233 × 334 | 1448 | 1.37308039421e+03 | 11.0 |  |  | 2e-13 | 0.01 |
@@ -270,7 +270,7 @@ The readme's optimal values come from MINOS 5.3 on a VAX; it warns that solver s
 | LOTFI | 153 × 366 | 1136 | -2.52647060619e+01 | 11.0 |  |  | 9e-10 | 0.01 |
 | PILOT4 | 410 × 1123 | 5264 | -2.58113925888e+03 | 8.7 | 11.0 | 8.9 | 2e-09 | 0.04 |
 | RECIPE | 91 × 204 | 687 | -2.66616000000e+02 | 11.0 |  |  | 0e+00 | 0.01 |
-| SC105 | 105 × 163 | 340 | -5.22020612117e+01 | 11.0 |  |  | 8e-13 | 0.00 |
+| SC105 | 105 × 163 | 340 | -5.22020612117e+01 | 11.0 |  |  | 8e-13 | 0.01 |
 | SC205 | 205 × 317 | 665 | -5.22020612117e+01 | 11.0 |  |  | 9e-12 | 0.01 |
 | SC50A | 50 × 78 | 160 | -6.45750770586e+01 | 11.0 |  |  | 6e-14 | 0.00 |
 | SC50B | 50 × 78 | 148 | -7.00000000000e+01 | 11.0 |  |  | 6e-14 | 0.00 |
@@ -299,44 +299,44 @@ Reference optima: the `=opt=` entries of MIPLIB 2017's `miplib2017-v38.solu` (Gl
 | instance | variables | constraints | nonzeros | published optimum | objective found | LRE | proven bound | gap | status | seconds |
 |---|---|---|---|---|---|---|---|---|---|---|
 | noswot | 128 (75/25/28) | 182 | 735 | -41.00000885 | -41 | 6.7 | -43 | 4.9e-02 | time limit | 60.0 |
-| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4830.688154 | 1.3e-02 | time limit | 60.0 |
-| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.305305 | 9.9e-03 | time limit | 60.0 |
-| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.759978 | 4.6e-03 | time limit | 60.0 |
-| gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6870.286191 | 2.4 | 6774.994256 | 1.4e-02 | time limit | 60.0 |
+| gen-ip002 | 41 (0/41/0) | 24 | 922 | -4783.733392 | -4766.444749 | 2.4 | -4830.302851 | 1.3e-02 | time limit | 60.0 |
+| gen-ip021 | 35 (0/35/0) | 28 | 945 | 2361.45419519 | 2362.76315 | 3.3 | 2339.067845 | 1.0e-02 | time limit | 60.0 |
+| gen-ip036 | 29 (0/29/0) | 46 | 1303 | -4606.67961 | -4603.699211 | 3.2 | -4624.838505 | 4.6e-03 | time limit | 60.0 |
+| gen-ip054 | 30 (0/30/0) | 27 | 532 | 6840.96564179 | 6873.256993 | 2.3 | 6774.392961 | 1.4e-02 | time limit | 60.0 |
 | gen-ip016 | 28 (0/28/0) | 24 | 672 | -9476.155197 | -9454.815985 | 2.6 | -9503.777591 | 5.2e-03 | time limit | 60.0 |
-| pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.254707037 | 8.4e-01 | time limit | 60.0 |
+| pk1 | 86 (55/0/31) | 45 | 915 | 11 | 14 | 0.6 | 2.149673818 | 8.5e-01 | time limit | 60.0 |
 | neos-1425699 | 105 (5/80/20) | 89 | 430 | 3179698976.996124 | 3179698977 | 9.0 | 3179698977 | 0.0e+00 | optimal | 0.1 |
 | blend2 | 353 (239/25/89) | 274 | 1409 | 7.598985 | 7.598985 | 7.0 | 7.598985 | 0.0e+00 | optimal | 2.6 |
 | gr4x6 | 48 (24/0/24) | 34 | 96 | 202.3499999999979 | 202.35 | 9.0 | 202.35 | 0.0e+00 | optimal | 0.0 |
-| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.6 |
+| enlight8 | 128 (64/64/0) | 64 | 352 | 27 | 27 | 9.0 | 27 | 0.0e+00 | optimal | 2.5 |
 | p0201 | 201 (201/0/0) | 133 | 1923 | 7614.999999999997 | 7615 | 9.0 | 7615 | 0.0e+00 | optimal | 0.6 |
 | nsa | 388 (36/0/352) | 1297 | 4204 | 120 | 126 | 1.3 | 95.05040338 | 2.5e-01 | time limit | 60.0 |
 | markshare1 | 62 (50/0/12) | 6 | 312 | 0.9999999999990905 | 25 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
-| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10767.92107 | 1.1e-01 | time limit | 60.0 |
-| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 56.0 |
+| mas74 | 151 (150/0/1) | 13 | 1706 | 11801.18572 | 12121.39523 | 1.6 | 10763.38762 | 1.1e-01 | time limit | 60.0 |
+| markshare_4_0 | 34 (30/0/4) | 4 | 123 | 1 | 1 | 9.0 | 1 | 0.0e+00 | optimal | 56.8 |
 | nexp-50-20-1-1 | 490 (245/0/245) | 540 | 1225 | 28.99999999999999 | 29 | 9.0 | 29 | 0.0e+00 | optimal | 0.1 |
-| k16x240b | 480 (240/0/240) | 256 | 960 | 11392.99999884458 | 11666 | 1.6 | 10422.94619 | 1.1e-01 | time limit | 60.0 |
+| k16x240b | 480 (240/0/240) | 256 | 960 | 11392.99999884458 | 11666 | 1.6 | 10380.11932 | 1.1e-01 | time limit | 60.0 |
 | 22433 | 429 (231/0/198) | 198 | 3408 | 21477 | 21477 | 9.0 | 21477 | 0.0e+00 | optimal | 2.1 |
-| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 23.4 |
-| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39370.6181 | 1.6e-02 | time limit | 60.0 |
+| neos-1430701 | 312 (156/0/156) | 668 | 2868 | -77.00000000000182 | -77 | 9.0 | -77 | 0.0e+00 | optimal | 24.1 |
+| mas76 | 151 (150/0/1) | 12 | 1640 | 40005.05398999999 | 40005.05414 | 8.4 | 39357.23756 | 1.6e-02 | time limit | 60.0 |
 | gt2 | 188 (24/164/0) | 29 | 376 | 21165.99999999978 | 21166 | 9.0 | 21166 | 0.0e+00 | optimal | 0.1 |
-| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 9.1 |
-| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 10.9 |
+| 23588 | 368 (231/0/137) | 137 | 3701 | 8089.999999999998 | 8090 | 9.0 | 8090 | 0.0e+00 | optimal | 9.6 |
+| ran13x13 | 338 (169/0/169) | 195 | 676 | 3252 | 3252 | 9.0 | 3252 | 0.0e+00 | optimal | 13.2 |
 | rlp1 | 461 (450/0/11) | 68 | 836 | 14.99999999990919 | 15 | 9.0 | 15 | 0.0e+00 | optimal | 0.5 |
-| neos5 | 63 (53/0/10) | 63 | 2016 | 15 | 15 | 9.0 | 14.25862069 | 4.9e-02 | time limit | 60.0 |
+| neos5 | 63 (53/0/10) | 63 | 2016 | 15 | 15 | 9.0 | 14.25 | 5.0e-02 | time limit | 60.0 |
 | flugpl | 18 (0/11/7) | 18 | 46 | 1201500 | 1201500 | 9.0 | 1201500 | 0.0e+00 | optimal | 0.1 |
-| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 15.8 |
-| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 51.1 |
+| enlight_hard | 200 (100/100/0) | 100 | 560 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 16.8 |
+| timtab1CUTS | 397 (77/94/226) | 371 | 1742 | 764771.9999997859 | 764772 | 9.0 | 764771.9753 | 3.2e-08 | optimal | 53.7 |
 | beavma | 390 (195/0/195) | 372 | 975 | 383285 | 383285 | 9.0 | 383285 | 0.0e+00 | optimal | 0.3 |
 | markshare_5_0 | 45 (40/0/5) | 5 | 203 | 1 | 9 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
-| neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.4 |
-| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1480 | 1.8 | 342 | 7.7e-01 | time limit | 60.0 |
-| neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.6 |
-| neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.3 |
+| neos-3611447-jijia | 472 (85/0/387) | 377 | 1145 | 107 | 107 | 9.0 | 107 | 0.0e+00 | optimal | 1.8 |
+| neos-3046601-motu | 308 (272/17/19) | 563 | 1430 | 1459 | 1488 | 1.7 | 342 | 7.7e-01 | time limit | 60.0 |
+| neos-3611689-kaihu | 421 (88/0/333) | 323 | 1014 | 119 | 119 | 9.0 | 119 | 0.0e+00 | optimal | 1.5 |
+| neos-3610040-iskar | 430 (85/0/345) | 335 | 1023 | 37 | 37 | 9.0 | 37 | 0.0e+00 | optimal | 1.7 |
 | neos-5192052-neckar | 180 (24/0/156) | 57 | 545 | -11670000 | -11670000 | 9.0 | -11670000 | 0.0e+00 | optimal | 0.0 |
 | neos-5140963-mincio | 196 (183/0/13) | 184 | 834 | 14393 | 14412 | 2.9 | 11234 | 2.2e-01 | time limit | 60.0 |
 | neos-3046615-murg | 274 (240/16/18) | 498 | 1266 | 1600 | 1602 | 2.9 | 370 | 7.7e-01 | time limit | 60.0 |
-| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -828762.0855 | 5.8e+01 | time limit | 60.0 |
+| neos-3754480-nidda | 253 (50/0/203) | 402 | 1488 | 12939.7540104743 | 14632.43063 | 0.9 | -835913.2307 | 5.8e+01 | time limit | 60.0 |
 | neos16 | 377 (336/41/0) | 1018 | 2801 | 446 | 446 | 9.0 | 432 | 3.1e-02 | time limit | 60.0 |
 | b-ball | 100 (88/0/12) | 30 | 209 | -1.50000000000001 | -1.500001 | 6.2 | -1.500001 | 0.0e+00 | optimal | 0.1 |
 | mad | 220 (200/0/20) | 51 | 2808 | 0.0268 | 0.1712 | 0.0 | 0 | 1.0e+00 | time limit | 60.0 |
@@ -344,13 +344,13 @@ Reference optima: the `=opt=` entries of MIPLIB 2017's `miplib2017-v38.solu` (Gl
 | glass4 | 322 (302/0/20) | 396 | 1815 | 1200012599.972384 | 1833350367 | 0.3 | 847746165.1 | 5.4e-01 | time limit | 60.0 |
 | supportcase16 | 319 (319/0/0) | 130 | 1076 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.0 |
 | supportcase14 | 304 (304/0/0) | 234 | 1129 | 288 | 288 | 9.0 | 288 | 0.0e+00 | optimal | 0.1 |
-| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1466.884573 | 1.7e-01 | time limit | 60.0 |
+| supportcase26 | 436 (396/0/40) | 870 | 2492 | 1745.123813 | 1757.862816 | 2.1 | 1461.685877 | 1.7e-01 | time limit | 60.0 |
 | f2gap40400 | 400 (400/0/0) | 40 | 800 | 20771.99999999983 | 20772 | 9.0 | 20772 | 0.0e+00 | optimal | 0.0 |
-| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 14001.26816 | 3.1e-01 | time limit | 60.0 |
-| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5281.908843 | 2.6e-01 | time limit | 60.0 |
-| gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 10.0 |
-| timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 701732.5113 | 8.2e-02 | time limit | 60.0 |
-| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1048 | 9.6e-01 | time limit | 60.0 |
+| graphdraw-domain | 254 (180/20/54) | 865 | 2600 | 19685.99997550038 | 20283 | 1.5 | 13879.16396 | 3.2e-01 | time limit | 60.0 |
+| graphdraw-gemcutter | 166 (112/16/38) | 474 | 1420 | 7118.5 | 7118.5 | 5.0 | 5251.290801 | 2.6e-01 | time limit | 60.0 |
+| gsvm2rl3 | 241 (60/0/181) | 180 | 4020 | 0.33652753 | 0.336527534 | 7.9 | 0.336527534 | 0.0e+00 | optimal | 10.2 |
+| timtab1 | 397 (77/94/226) | 171 | 829 | 764771.99999978 | 764772 | 9.0 | 696283.9037 | 9.0e-02 | time limit | 60.0 |
+| ej | 3 (0/3/0) | 1 | 3 | 25508 | 25508 | 9.0 | 1045 | 9.6e-01 | time limit | 60.0 |
 | assign1-5-8 | 156 (130/0/26) | 161 | 3720 | 211.999999999998 | 212 | 9.0 | 197 | 7.1e-02 | time limit | 60.0 |
 | control30-3-2-3 | 332 (90/0/242) | 512 | 1472 | -17.25658927192 | 2.99721964 | 0.0 | -6526067.44 | 2.2e+06 | time limit | 60.0 |
 
@@ -446,31 +446,31 @@ Every instance runs through the engine with two solvers (cadical153, glucose4; p
 
 | set | label | instances | solver | agree with label | SAT models verified | max s | total s |
 |---|---|---|---|---|---|---|---|
-| uf50-218 | SAT | 1000 | cadical153 | 1000/1000 | 1000/1000 | 0.010 | 1.3 |
-| uf50-218 | SAT | 1000 | glucose4 | 1000/1000 | 1000/1000 | 0.005 | 1.5 |
-| uuf50-218 | UNSAT | 1000 | cadical153 | 1000/1000 | 0/0 | 0.003 | 1.1 |
-| uuf50-218 | UNSAT | 1000 | glucose4 | 1000/1000 | 0/0 | 0.004 | 1.3 |
-| uf100-430 | SAT | 1000 | cadical153 | 1000/1000 | 1000/1000 | 0.011 | 4.3 |
-| uf100-430 | SAT | 1000 | glucose4 | 1000/1000 | 1000/1000 | 0.009 | 3.8 |
-| uuf100-430 | UNSAT | 1000 | cadical153 | 1000/1000 | 0/0 | 0.357 | 5.5 |
-| uuf100-430 | UNSAT | 1000 | glucose4 | 1000/1000 | 0/0 | 0.008 | 3.9 |
-| uf250-1065 | SAT | 100 | cadical153 | 100/100 | 100/100 | 4.703 | 55.4 |
-| uf250-1065 | SAT | 100 | glucose4 | 100/100 | 100/100 | 4.769 | 122.5 |
-| uuf250-1065 | UNSAT | 100 | cadical153 | 100/100 | 0/0 | 7.749 | 308.2 |
-| uuf250-1065 | UNSAT | 100 | glucose4 | 100/100 | 0/0 | 6.399 | 284.8 |
+| uf50-218 | SAT | 1000 | cadical153 | 1000/1000 | 1000/1000 | 0.010 | 1.4 |
+| uf50-218 | SAT | 1000 | glucose4 | 1000/1000 | 1000/1000 | 0.007 | 1.5 |
+| uuf50-218 | UNSAT | 1000 | cadical153 | 1000/1000 | 0/0 | 0.002 | 1.1 |
+| uuf50-218 | UNSAT | 1000 | glucose4 | 1000/1000 | 0/0 | 0.003 | 1.1 |
+| uf100-430 | SAT | 1000 | cadical153 | 1000/1000 | 1000/1000 | 0.015 | 4.4 |
+| uf100-430 | SAT | 1000 | glucose4 | 1000/1000 | 1000/1000 | 0.015 | 3.8 |
+| uuf100-430 | UNSAT | 1000 | cadical153 | 1000/1000 | 0/0 | 0.348 | 5.6 |
+| uuf100-430 | UNSAT | 1000 | glucose4 | 1000/1000 | 0/0 | 0.008 | 4.0 |
+| uf250-1065 | SAT | 100 | cadical153 | 100/100 | 100/100 | 4.652 | 52.2 |
+| uf250-1065 | SAT | 100 | glucose4 | 100/100 | 100/100 | 4.623 | 116.7 |
+| uuf250-1065 | UNSAT | 100 | cadical153 | 100/100 | 0/0 | 8.281 | 315.1 |
+| uuf250-1065 | UNSAT | 100 | glucose4 | 100/100 | 0/0 | 6.614 | 289.5 |
 | aim | SAT/UNSAT | 72 | cadical153 | 72/72 | 48/48 | 0.009 | 0.2 |
 | aim | SAT/UNSAT | 72 | glucose4 | 72/72 | 48/48 | 0.009 | 0.2 |
 | dubois | UNSAT | 13 | cadical153 | 13/13 | 0/0 | 0.003 | 0.0 |
 | dubois | UNSAT | 13 | glucose4 | 13/13 | 0/0 | 0.003 | 0.0 |
-| pigeon-hole | UNSAT | 5 | cadical153 | 5/5 | 0/0 | 44.765 | 48.8 |
-| pigeon-hole | UNSAT | 5 | glucose4 | 5/5 | 0/0 | 106.604 | 119.8 |
+| pigeon-hole | UNSAT | 5 | cadical153 | 5/5 | 0/0 | 44.622 | 48.7 |
+| pigeon-hole | UNSAT | 5 | glucose4 | 5/5 | 0/0 | 102.888 | 116.3 |
 | pret | UNSAT | 8 | cadical153 | 8/8 | 0/0 | 0.010 | 0.1 |
 | pret | UNSAT | 8 | glucose4 | 8/8 | 0/0 | 0.006 | 0.0 |
 
 Findings, from the rows above:
 
 - 8596 of 8596 runs (4298 instances, 2 solvers) agree with the published label. Every satisfying assignment returned passes the independent clause check.
-- Slowest: hole10 with glucose4, 107 s. The pigeon-hole formulas are exponentially hard for resolution-based solvers (Haken 1985), so hole11 and up would run for a very long time. `sat_solve` had no time limit; it now takes `time_limit_s` and also honours the request timeout and cancellation, returning UNKNOWN, for the solvers python-sat can interrupt (glucose4, maplesat, minisat22). CaDiCaL and Lingeling cannot be interrupted, so an explicit limit with them is refused, and a request timeout is enforced for them only when the job runs with process isolation (the engine says so in a warning).
+- Slowest: hole10 with glucose4, 103 s. The pigeon-hole formulas are exponentially hard for resolution-based solvers (Haken 1985), so hole11 and up would run for a very long time. `sat_solve` had no time limit; it now takes `time_limit_s` and also honours the request timeout and cancellation, returning UNKNOWN, for the solvers python-sat can interrupt (glucose4, maplesat, minisat22). CaDiCaL and Lingeling cannot be interrupted, so an explicit limit with them is refused, and a request timeout is enforced for them only when the job runs with process isolation (the engine says so in a warning).
 - 9 SATLIB files do not match their own headers, and the reader repairs them only when the header's clause count confirms the repair: the PRET files (8) end with a lone `0`, which read strictly is an empty clause and would make them trivially unsatisfiable; it is dropped. dubois100: 202 lines lack their terminating 0; read one clause per line, as the header count implies (the strict reading gives 598 clauses). hole9 has a clause split over two lines, which is valid DIMACS and needs no repair.
 
 ## Algebraic Riccati equations (`control_systems.lqr`)
@@ -557,10 +557,85 @@ Cells are the point estimate and the engine's 95% bootstrap interval (200 replic
 Findings, from the rows above:
 
 - The engine estimated only the ATE. On the survey samples that is a different quantity (the effect averaged over survey respondents unlike the trainees) and comes out large and negative; the engine now offers `estimand = "att"` (regression adjustment on the controls, odds-weighted IPW and their doubly robust combination). Its three ATT estimates agree with a direct statsmodels computation to $2.1e-10 on all three samples.
-- The propensity model was fitted with scikit-learn's lbfgs on raw covariates (earnings in dollars next to indicators) with convergence warnings suppressed. On LDW-CPS1 that fit stops at its 2000-iteration cap after 1.1 s, with propensities up to 0.050 away from the maximum-likelihood fit, and a 200-replicate bootstrap repeats it 200 times. It is now a Newton maximum-likelihood fit on standardised covariates, reports whether it converged (`propensity_model_converged`), and the slowest run above took 10.9 s.
+- The propensity model was fitted with scikit-learn's lbfgs on raw covariates (earnings in dollars next to indicators) with convergence warnings suppressed. On LDW-CPS1 that fit stops at its 2000-iteration cap after 1.1 s, with propensities up to 0.050 away from the maximum-likelihood fit, and a 200-replicate bootstrap repeats it 200 times. It is now a Newton maximum-likelihood fit on standardised covariates, reports whether it converged (`propensity_model_converged`), and the slowest run above took 14.2 s.
 - On the experimental sample, adjustment moves the estimate by less than its standard error, as randomisation predicts. On LDW-CPS1 the ATT estimates are 1,133 to 1,489 and every interval covers the benchmark; on LDW-PSID1 they range from 688 to 3,090. On both survey samples the engine flags the disagreement between estimators and the remaining imbalance. Imbens & Xu find the same contrast across many estimators (close to the benchmark on LDW-CPS1, widely spread on LDW-PSID1). Agreement with the benchmark is evidence about the code only together with unconfoundedness given these covariates, which cannot be tested; the engine has no overlap trimming, which Imbens & Xu use to stabilise the estimates.
+
+## Forecasting: the M4 competition (`forecasting`)
+
+Reference: the M4 competition (Makridakis, Spiliotis & Assimakopoulos, *International Journal of Forecasting* 34:802, 2018, and 36:54, 2020): 100,000 series in six frequencies, each with a fixed horizon. The organisers published their statistical benchmarks as R code, their accuracy in `Evaluation and Ranks.xlsx` and their forecasts series by series. All are read from the organisers' repository (github.com/Mcompetitions/M4-methods, commit 6c1067e5a571; no licence stated, so fetched by `scripts/fetch_m4.py` and not committed). Accuracy is sMAPE and MASE as the organisers define them; interval scores are MSIS and ACD (absolute difference between coverage and 95%).
+
+### Naive and seasonal naive on all 100,000 series
+
+The engine's `baselines` on every series, scored with the engine's own `forecast_metrics`. These benchmarks are deterministic, so each published score (three decimals) must be reproduced exactly; ✗ marks one that is not. Cells are engine / published. `forecasts` is the largest relative difference from the organisers' per-series forecasts.
+
+| frequency | series | Naive sMAPE | sNaive sMAPE | Naive MASE | sNaive MASE | Naive MSIS | Naive ACD | forecasts | failed |
+|---|---|---|---|---|---|---|---|---|---|
+| Yearly | 23,000 | 16.342 / 16.342 | 16.342 / 16.342 | 3.974 / 3.974 | 3.974 / 3.974 | 56.554 / 56.554 | 0.234 / 0.234 | 5e-10 | 0 |
+| Quarterly | 24,000 | 11.610 / 11.610 | 12.521 / 12.521 | 1.477 / 1.477 | 1.602 / 1.602 | 14.073 / 14.073 | 0.084 / 0.084 | 5e-10 | 0 |
+| Monthly | 48,000 | 15.256 / 15.256 | 15.988 / 15.988 | 1.205 / 1.205 | 1.260 / 1.260 | 12.300 / 12.300 | 0.023 / 0.023 | 5e-10 | 0 |
+| Weekly | 359 | 9.161 / 9.161 | 9.161 / 9.161 | 2.777 / 2.777 | 2.777 / 2.777 | 26.358 / 26.358 | 0.001 / 0.001 | 0e+00 | 0 |
+| Daily | 4,227 | 3.045 / 3.045 | 3.045 / 3.045 | 3.278 / 3.278 | 3.278 / 3.278 | 32.552 / 32.552 | 0.021 / 0.021 | 4e-10 | 0 |
+| Hourly | 414 | 43.003 / 43.003 | 13.912 / 13.912 | 11.608 / 11.608 | 1.193 / 1.193 | 71.245 / 71.245 | 0.011 / 0.011 | 0e+00 | 0 |
+
+Every score matches. The engine's sMAPE and MASE equal the organisers' definitions, recomputed here, to 6e-14. Run time 72 s.
+
+### Exponential smoothing, ETS and ARIMA on a sample
+
+300 series per frequency (a fixed random sample, seed 0; ARIMA on the first 50 of them). Naive2, SES, Holt and Damped forecast a seasonally adjusted series: the organisers test for seasonality (90% autocorrelation test) and divide by classical multiplicative indices. That step is ported from their R code (`validation/m4.py`) and checked by reproducing their Naive2 forecasts: largest relative difference 5e-10. SES, Holt and Damped are the engine's `exponential_smoothing` (no seasonal term) on the adjusted series, against the organisers' R `forecast` fits; Com is their mean. ETS and ARIMA are the engine's procedures as a user would call them (ETS(A,Ad,A) and the default ARIMA order search, with the season length) against the organisers' automatic `ets` and `auto.arima`: different procedures, so the rows measure the gap. Cells are engine / official on the same series; `within 1%` is the share of series whose median relative forecast difference is under 1%; `coverage` is the engine's 95% interval coverage.
+
+| frequency | method | series | sMAPE | MASE | within 1% | coverage |
+|---|---|---|---|---|---|---|
+| Yearly | Naive2 | 300 | 16.651 / 16.651 | 4.332 / 4.332 | 1.00 | — |
+| Yearly | SES | 300 | 16.912 / 16.897 | 4.357 / 4.356 | 0.98 | — |
+| Yearly | Holt | 300 | 15.461 / 15.088 | 3.678 / 3.590 | 0.73 | — |
+| Yearly | Damped | 300 | 13.931 / 14.207 | 3.474 / 3.454 | 0.70 | — |
+| Yearly | Com | 300 | 13.987 / 14.277 | 3.495 / 3.470 | 0.72 | — |
+| Yearly | ETS | 300 | 13.931 / 14.874 | 3.474 / 3.671 | 0.24 | 0.69 |
+| Yearly | ARIMA | 50 | 11.402 / 11.538 | 3.135 / 3.178 | 0.38 | 0.58 |
+| Quarterly | Naive2 | 300 | 11.306 / 11.306 | 1.376 / 1.376 | 1.00 | — |
+| Quarterly | SES | 300 | 11.015 / 11.019 | 1.340 / 1.340 | 0.99 | — |
+| Quarterly | Holt | 300 | 11.439 / 11.667 | 1.155 / 1.147 | 0.81 | — |
+| Quarterly | Damped | 300 | 10.404 / 10.262 | 1.133 / 1.121 | 0.93 | — |
+| Quarterly | Com | 300 | 10.538 / 10.335 | 1.158 / 1.145 | 0.87 | — |
+| Quarterly | ETS | 300 | 10.203 / 10.336 | 1.115 / 1.109 | 0.41 | 0.88 |
+| Quarterly | ARIMA | 50 | 13.109 / 12.724 | 1.419 / 1.416 | 0.30 | 0.82 |
+| Monthly | Naive2 | 300 | 13.316 / 13.316 | 1.077 / 1.077 | 1.00 | — |
+| Monthly | SES | 300 | 12.489 / 12.545 | 1.035 / 1.036 | 0.98 | — |
+| Monthly | Holt | 300 | 14.068 / 13.700 | 1.037 / 1.013 | 0.71 | — |
+| Monthly | Damped | 300 | 12.341 / 12.198 | 0.980 / 0.978 | 0.89 | — |
+| Monthly | Com | 300 | 12.440 / 12.244 | 0.978 / 0.975 | 0.79 | — |
+| Monthly | ETS | 300 | 11.901 / 12.795 | 0.946 / 0.988 | 0.36 | 0.92 |
+| Monthly | ARIMA | 50 | 16.168 / 13.866 | 0.868 / 0.836 | 0.34 | 0.90 |
+| Weekly | Naive2 | 300 | 8.836 / 8.836 | 2.773 / 2.773 | 1.00 | — |
+| Weekly | SES | 300 | 8.638 / 8.645 | 2.694 / 2.671 | 0.98 | — |
+| Weekly | Holt | 300 | 9.151 / 9.308 | 2.424 / 2.410 | 0.70 | — |
+| Weekly | Damped | 300 | 8.609 / 8.562 | 2.421 / 2.415 | 0.97 | — |
+| Weekly | Com | 300 | 8.532 / 8.610 | 2.447 / 2.437 | 0.82 | — |
+| Weekly | ETS | 300 | 8.609 / 8.458 | 2.421 / 2.570 | 0.70 | 0.94 |
+| Weekly | ARIMA | 50 | 8.519 / 10.987 | 2.477 / 3.453 | 0.42 | 0.95 |
+| Daily | Naive2 | 300 | 3.245 / 3.245 | 3.500 / 3.500 | 1.00 | — |
+| Daily | SES | 300 | 3.243 / 3.243 | 3.502 / 3.502 | 1.00 | — |
+| Daily | Holt | 300 | 3.069 / 3.133 | 3.276 / 3.307 | 0.94 | — |
+| Daily | Damped | 300 | 3.149 / 3.145 | 3.412 / 3.407 | 1.00 | — |
+| Daily | Com | 300 | 3.153 / 3.175 | 3.382 / 3.396 | 0.99 | — |
+| Daily | ETS | 300 | 3.149 / 3.119 | 3.412 / 3.397 | 0.98 | 0.93 |
+| Daily | ARIMA | 50 | 3.920 / 4.132 | 3.880 / 4.237 | 0.90 | 0.92 |
+| Hourly | Naive2 | 300 | 19.189 / 19.189 | 2.295 / 2.295 | 1.00 | — |
+| Hourly | SES | 300 | 18.920 / 18.920 | 2.287 / 2.287 | 1.00 | — |
+| Hourly | Holt | 300 | 28.178 / 30.867 | 6.176 / 8.865 | 0.60 | — |
+| Hourly | Damped | 300 | 20.182 / 20.224 | 2.862 / 2.860 | 0.96 | — |
+| Hourly | Com | 300 | 22.141 / 23.000 | 3.575 / 4.369 | 0.69 | — |
+| Hourly | ETS | 300 | 19.597 / 18.414 | 1.590 / 1.901 | 0.29 | 0.97 |
+| Hourly | ARIMA | 50 | 28.906 / 15.435 | 7.545 / 0.960 | 0.00 | 0.97 |
+
+Findings, from the rows above:
+
+- Naive2 is reproduced exactly on every frequency, so the seasonal adjustment port matches the organisers'. SES forecasts are within 1% of the organisers' on 0.98–1.00 of the series per frequency, Damped on 0.70–1.00 and Holt on 0.60–0.94. The rest differ in estimation: statsmodels and R `forecast` fit the smoothing parameters and initial states with different optimisers and starting values (not traced series by series). The differences go both ways in accuracy (compare the sMAPE columns).
+- The engine has no automatic ETS model selection and no Theta method, so the organisers' automatic `ets` and Theta are not reproduced; the engine's fixed ETS(A,Ad,A) is compared with `ets` instead. Its 95% intervals cover 0.69 of the yearly and 0.88 of the quarterly test values (the organisers' `ets` has ACD 0.111 and 0.018 there on all series).
+- The engine's ARIMA search is non-seasonal unless `seasonal_order` is given, and its interval coverage on yearly series is 0.58. Its sMAPE is more than 10% worse than `auto.arima` on Monthly, Hourly: hourly 28.9 against 15.4 (MASE 7.55 against 0.96) and monthly 16.2 against 13.9. For seasonal data, pass `seasonal_order` or use ETS.
+- Failures: none. Time on the sample: Naive2 2 s, SES 13 s, Holt 22 s, Damped 21 s, Com 0 s, ETS 173 s, ARIMA 271 s.
 
 ## Reading the results
 
 - Low scores are reported, not hidden. NumAcc3/NumAcc4 standard deviations are limited by the binary representation of values such as 1000000.2. Wampler1-5 share one quintic design (identical x, condition number 6.4e+06 computed here); their certified residual standard deviations are 0.000000000000000, 0.000000000000000, 2360.14502379268, 236014.502379268, 23601450.2379268; for Wampler3-5, where it is nonzero, the estimate scores fall as it grows. Lanczos1's certified residual sum of squares is 1.4307867721E-25, so its standard errors sit at the limit of double precision. A start-1 fit with a low score stopped in a different local minimum from the certified one.
-- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`, and SATLIB's labelled instances validate `formal_verification.sat_solve`; SLICOT's CAREX and DAREX examples validate `control_systems.lqr`, and the NSW experimental benchmark validates `causal.estimate_ate`. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
+- Scope: these datasets validate the statistical engine's descriptive statistics, one-way ANOVA, OLS and nonlinear least squares and the probability engine's two MCMC samplers, the IVP test set problems validate `numerical.ode_solve` on stiff problems, the Netlib LP problems validate the LP path of `optimization.linear_program` and the MIPLIB instances its MILP path, and the GeographicLib test sets validate `spatial.geodesic_distance` and `coordinate_transform` (transverse Mercator); the exact indices of the Ishigami and G-functions validate `sensitivity_analysis`, and SATLIB's labelled instances validate `formal_verification.sat_solve`; SLICOT's CAREX and DAREX examples validate `control_systems.lqr`, and the NSW experimental benchmark validates `causal.estimate_ate`; the M4 competition's benchmarks validate the `forecasting` baselines, metrics and exponential smoothing. Other engines are validated against analytic solutions in their own test suites (`docs/BENCHMARK_REPORT.md`), not yet against published reference datasets.
