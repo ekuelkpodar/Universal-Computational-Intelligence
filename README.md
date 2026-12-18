@@ -13,6 +13,42 @@ exactly from its record.
 > [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what is implemented, partial,
 > optional or planned, and [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for known gaps.
 
+## See it in action
+
+The web workbench is the easiest way in: no code needed. Its home page explains what the platform does,
+offers eight plain-language tasks ("Work with equations", "Simulate a system", "Find cause and effect"…)
+and shows how each result is checked.
+
+![UCIP workbench home page: a short introduction, buttons to start, and eight task cards](docs/images/screenshots/home.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/math-lab.png" alt="Mathematical laboratory: derivative and series expansion rendered as equations"></td>
+    <td width="50%"><img src="docs/images/screenshots/ode-solver.png" alt="ODE solver: a predator-prey model with time series and phase portrait"></td>
+  </tr>
+  <tr>
+    <td><b>Work with equations.</b> Type an expression and click an action; each answer is rendered as maths and saved as a job.</td>
+    <td><b>Simulate a system.</b> Pick an example such as Lotka–Volterra, press Solve, and read the trajectories and phase portrait.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screenshots/job.png" alt="Job record: validation checks passed, assumptions and uncertainty"></td>
+    <td><img src="docs/images/screenshots/engines.png" alt="Engine Explorer: searchable cards for all 40 engines with honest status labels"></td>
+  </tr>
+  <tr>
+    <td><b>See how a result was checked.</b> Every run lists its validation checks, assumptions, uncertainty and provenance, and can be reproduced.</td>
+    <td><b>Browse all 40 engines.</b> Search and filter by subject, data type or status; labels say plainly what is implemented, partial or planned.</td>
+  </tr>
+</table>
+
+<details>
+<summary>Dark theme</summary>
+
+![UCIP workbench home page in the dark theme](docs/images/screenshots/home-dark.png)
+
+</details>
+
+To open it yourself, run `ucip serve` and visit http://127.0.0.1:8000 (see [Quick start](#quick-start)).
+
 ```mermaid
 flowchart LR
   subgraph Interfaces
@@ -36,7 +72,8 @@ flowchart LR
 pip install -e ".[all]"            # or: uv pip install -e ".[all]"
 ucip engines                       # list engines and backend availability
 ucip run numerical quad '{"expression": "exp(-x^2)", "lower": -3, "upper": 3}'
-ucip serve                         # API + workbench on http://127.0.0.1:8000 (local-dev mode: no keys set)
+ucip serve                         # API + workbench on http://127.0.0.1:8000 (local-dev mode: no keys set);
+                                   # the workbench home page walks you through a first calculation
 ```
 
 Python SDK:
@@ -128,7 +165,7 @@ and jobs in process isolation with resource limits.
 * **Domains**: physics, biology, systems biology, healthcare, drug discovery, finance, critical
   infrastructure, cybersecurity, supply chains, social systems and energy. Synthetic data only, with field-appropriate disclaimers.
 * **Interfaces**: REST API (OpenAPI at `/api/v1/docs`), SSE job events, Python SDK, CLI, MCP server, and a
-  React workbench with 20 pages ([docs/WEB_WORKBENCH.md](docs/WEB_WORKBENCH.md)).
+  React workbench with a guided home page ([docs/WEB_WORKBENCH.md](docs/WEB_WORKBENCH.md)).
 
 ### Optional LLM assistance
 
