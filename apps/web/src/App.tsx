@@ -5,6 +5,7 @@ import { useHealth } from './lib/queries'
 import { settings, useApiKey, useTheme } from './lib/settings'
 import { Badge, Loading, cx } from './components/ui'
 
+const Home = lazy(() => import('./pages/Home'))
 const Overview = lazy(() => import('./pages/Overview'))
 const Engines = lazy(() => import('./pages/Engines'))
 const EngineDetail = lazy(() => import('./pages/EngineDetail'))
@@ -66,9 +67,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav className="flex h-full flex-col overflow-y-auto px-2 py-3">
       <Link to="/" className="mb-4 flex items-center gap-2 px-2" onClick={onNavigate}>
-        <div className="flex h-7 w-7 items-center justify-center rounded bg-accent font-mono text-sm font-bold text-accent-fg">U</div>
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent font-mono text-sm font-bold text-accent-fg shadow-sm">U</div>
         <div className="leading-tight">
-          <div className="text-[13px] font-semibold tracking-tight">UCIP Workbench</div>
+          <div className="text-[13.5px] font-semibold tracking-tight">UCIP Workbench</div>
           <div className="text-[10.5px] text-muted">Applied Insight</div>
         </div>
       </Link>
@@ -81,10 +82,11 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               to={it.to}
               end={it.to === '/'}
               onClick={onNavigate}
+              title={it.hint}
               className={({ isActive }) =>
                 cx(
-                  'flex items-center gap-2 rounded px-2 py-[5px] text-[13px] transition-colors',
-                  isActive ? 'bg-accent/12 font-medium text-fg' : 'text-muted hover:bg-panel-2 hover:text-fg',
+                  'flex items-center gap-2 rounded-md px-2 py-[5px] text-[13px] transition-colors',
+                  isActive ? 'bg-accent/12 font-medium text-accent' : 'text-muted hover:bg-panel-2 hover:text-fg',
                 )
               }
             >
@@ -176,7 +178,8 @@ export function App() {
             <Boundary resetKey={loc.pathname}>
               <Suspense fallback={<Loading label="Loading view…" />}>
                 <Routes>
-                  <Route path="/" element={<Overview />} />
+                  <Route path="/" element={<Home />} />
+                  <Route path="/dashboard" element={<Overview />} />
                   <Route path="/engines" element={<Engines />} />
                   <Route path="/engines/:id" element={<EngineDetail />} />
                   <Route path="/jobs" element={<Jobs />} />

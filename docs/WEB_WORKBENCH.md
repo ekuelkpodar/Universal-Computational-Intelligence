@@ -26,7 +26,8 @@ Development, build and authentication instructions are in `apps/web/README.md`.
 
 ### Platform
 
-* **Overview** (`/`) — counts of engines/algorithms/jobs/datasets/workflows/experiments/models/hypotheses/research projects, job outcome stats, resource utilisation, algorithm maturity breakdown, recent findings and recent jobs. `GET /overview`, `GET /jobs`.
+* **Home** (`/`) — plain-language introduction for new users: what the platform does, eight task cards that open the laboratories, a four-step "how it works", the external-validation headline figures (from `docs/EXTERNAL_VALIDATION.md`), live counts and recent runs. `GET /overview`, `GET /jobs`.
+* **Dashboard** (`/dashboard`) — counts of engines/algorithms/jobs/datasets/workflows/experiments/models/hypotheses/research projects, job outcome stats, resource utilisation, algorithm maturity breakdown, recent findings and recent jobs. `GET /overview`, `GET /jobs`.
 * **Engine Explorer** (`/engines`) — grid or table of all registered engines with search and filters (subsystem, domain, status, data modality, "available algorithms only"), all filter state in the URL. `GET /engines`.
 * **Engine detail** (`/engines/:id`) — overview (capabilities, packages, assumptions, limitations, planned work), algorithm table, *Run* tab (`RunAlgorithm`, accepts `?algorithm=` and `?inputs=` deep links), engine documentation (Markdown) and health check. `GET /engines/{id}`, `GET /engines/{id}/health`.
 * **Jobs** (`/jobs`, `/jobs/:id`) — filterable job list (auto-refreshes while jobs run) and full `JobView`. `GET /jobs`, `GET /jobs/{id}`.
@@ -68,7 +69,7 @@ full job result; each also has an "all algorithms" launcher for the engines it t
 ## Verification
 
 `npm run build` (strict `tsc -b` + Vite) completes with zero type errors. A Playwright script
-loads every route (33 including detail pages and the 404 page) in dark and light themes and fails
+loads every route (34 including detail pages and the 404 page) in dark and light themes and fails
 on console errors, uncaught exceptions, HTTP ≥ 400 API responses or the error boundary; all
 routes pass. The end-to-end script opens the Engine Explorer, selects *Numerical Engine → Run →
 quad*, fills `exp(-x^2)` on [-5, 5] through the generated form, validates, runs and checks the

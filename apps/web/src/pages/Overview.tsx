@@ -22,7 +22,7 @@ export default function Overview() {
   return (
     <div>
       <PageHeader
-        title="Platform overview"
+        title="Dashboard"
         subtitle="Universal Computational Intelligence Platform — live state of engines, jobs, data and research. Every figure on this page comes from the API."
       />
       {ov.isLoading && <Loading />}
