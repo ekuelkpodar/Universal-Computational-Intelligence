@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UCIP · Universal Computational Intelligence Platform</title>
+<meta name="description" content="UCIP puts 40 scientific computing engines behind one simple interface. Every result shows how it was checked and how to reproduce it.">
+<meta property="og:title" content="UCIP · Scientific computing you can check">
+<meta property="og:description" content="40 computational engines behind one interface: mathematics, simulation, statistics, causal inference, optimisation, networks, forecasting and more.">
+<meta property="og:image" content="https://universalcomputationalintelligence.com/screenshots/home.png">
+<meta name="theme-color" content="#0e7490">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7490'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='16' font-weight='700' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --panel-2: #eef1f4; --line: #d9dde3; --fg: #16191d; --muted: #5b6470;
+    --accent: #0e7490; --accent-fg: #fff; --warn: #a15c07; --soft: rgba(14,116,144,.1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1014; --panel: #14181e; --panel-2: #1b2027; --line: #2a313a; --fg: #e3e7ec; --muted: #8d97a3;
+      --accent: #22a3c3; --accent-fg: #061317; --warn: #e3a64a; --soft: rgba(34,163,195,.12); }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  code, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header.nav { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header.nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; }
+  .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font: 700 15px "JetBrains Mono", monospace; }
+  .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; line-height: 1.1; }
+  nav.links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
+  nav.links a { text-decoration: none; color: var(--muted); }
+  nav.links a:hover { color: var(--fg); }
+  @media (max-width: 760px) { nav.links a.opt { display: none; } }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 10px; font-weight: 500; font-size: 15px; text-decoration: none; border: 1px solid var(--line); background: var(--panel); }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn.primary:hover { opacity: .92; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .hero { padding: 72px 0 40px; position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; width: 520px; height: 520px; right: -160px; top: -200px; border-radius: 50%; background: var(--accent); opacity: .14; filter: blur(90px); }
+  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; letter-spacing: -0.03em; margin: 16px 0 0; max-width: 820px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p.lead { font-size: 19px; color: var(--muted); max-width: 720px; margin: 20px 0 0; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .shot { border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 20px 60px -20px rgba(0,0,0,.25); width: 100%; height: auto; display: block; background: var(--panel); }
+  .hero .shot { margin-top: 48px; }
+  section { padding: 64px 0; }
+  .kicker { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  h2 { font-size: clamp(26px, 3.4vw, 34px); letter-spacing: -0.02em; margin: 6px 0 10px; line-height: 1.2; }
+  .sub { color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+  .grid { display: grid; gap: 14px; }
+  .g4 { grid-template-columns: repeat(4, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); } .g2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 960px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) { .g4, .g2 { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { margin: 12px 0 4px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+  .card .eg { margin-top: 12px; font-size: 13px; color: var(--muted); font-style: italic; }
+  .icon { width: 40px; height: 40px; border-radius: 10px; background: var(--soft); color: var(--accent); display: grid; place-items: center; font: 20px "JetBrains Mono", monospace; }
+  .step { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .trust { background: var(--panel-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .num { font: 600 30px "JetBrains Mono", monospace; letter-spacing: -0.02em; }
+  .checks { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); color: var(--muted); font-size: 14.5px; }
+  @media (max-width: 860px) { .checks { grid-template-columns: 1fr; } }
+  .checks li::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+  figure { margin: 0; }
+  figcaption { margin-top: 12px; font-size: 14.5px; color: var(--muted); }
+  figcaption b { color: var(--fg); }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-size: 14px; line-height: 1.7; margin: 0; }
+  pre .c { color: var(--muted); }
+  .note { border-left: 3px solid var(--warn); background: var(--panel); padding: 14px 18px; border-radius: 0 10px 10px 0; color: var(--muted); font-size: 14.5px; }
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><div class="logo">U</div><div>UCIP<small>Applied Insight</small></div></a>
+    <nav class="links">
+      <a class="opt" href="#tasks">What it does</a>
+      <a class="opt" href="#how">How it works</a>
+      <a class="opt" href="#trust">Validation</a>
+      <a href="#start">Get started</a>
+      <a href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <span class="badge">Universal Computational Intelligence Platform</span>
+      <span class="badge warn">research software · v0.1</span>
+      <h1>Scientific computing you can <span>check</span>.</h1>
+      <p class="lead">UCIP puts 40 computational engines behind one simple interface: mathematics, simulation, statistics,
+        causal inference, optimisation, networks, forecasting and more. Ask a question, fill in a form, and get an answer
+        that shows how it was checked and how to reproduce it.</p>
+      <div class="cta">
+        <a class="btn primary" href="#start">Get started →</a>
+        <a class="btn" href="https://app.universalcomputationalintelligence.com">Open the workbench</a>
+        <a class="btn" href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence">View the code</a>
+      </div>
+      <img class="shot" src="/screenshots/home.png" alt="The UCIP workbench home page: an introduction, start buttons and eight task cards" width="2880" height="1800">
+    </div>
+  </div>
+
+  <section id="tasks">
+    <div class="wrap">
+      <div class="kicker">What it does</div>
+      <h2>One place for the questions science and analysis actually ask</h2>
+      <p class="sub">Each task opens a laboratory in the workbench with ready-made examples. No code needed; everything is also available from Python, a REST API and an MCP server.</p>
+      <div class="grid g4">
+        <div class="card"><div class="icon">∑</div><h3>Work with equations</h3><p>Simplify, differentiate, integrate, solve and plot.</p><div class="eg">e.g. d/dx of x² sin(x)</div></div>
+        <div class="card"><div class="icon">↻</div><h3>Simulate a system</h3><p>ODEs, queues, agents and epidemics over time.</p><div class="eg">e.g. a predator–prey model</div></div>
+        <div class="card"><div class="icon">σ</div><h3>Analyse data</h3><p>Describe data, test hypotheses, fit regressions.</p><div class="eg">e.g. is group A different from B?</div></div>
+        <div class="card"><div class="icon">→</div><h3>Find cause and effect</h3><p>Estimate treatment effects and discover causal graphs.</p><div class="eg">e.g. did training raise pay?</div></div>
+        <div class="card"><div class="icon">⌖</div><h3>Optimise a decision</h3><p>Linear, integer and nonlinear optimisation.</p><div class="eg">e.g. the cheapest production plan</div></div>
+        <div class="card"><div class="icon">⋈</div><h3>Analyse a network</h3><p>Centrality, communities, paths and spreading.</p><div class="eg">e.g. who is most connected?</div></div>
+        <div class="card"><div class="icon">✧</div><h3>Discover equations</h3><p>Recover governing equations from measurements.</p><div class="eg">e.g. what law fits this data?</div></div>
+        <div class="card"><div class="icon">⇶</div><h3>Chain steps together</h3><p>Build reusable workflows from several engines.</p><div class="eg">e.g. fit → simulate → report</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" style="padding-top:0">
+    <div class="wrap">
+      <div class="kicker">How it works</div>
+      <h2>From question to verified answer in four steps</h2>
+      <div class="grid g4" style="margin-top:24px">
+        <div class="card"><div class="step">1</div><h3>Pick a task</h3><p>Start from a laboratory, or choose any of the 40 engines in the Engine Explorer.</p></div>
+        <div class="card"><div class="step">2</div><h3>Fill in a form</h3><p>Every input is checked before anything runs, with plain messages when something is off.</p></div>
+        <div class="card"><div class="step">3</div><h3>Get a checked result</h3><p>Validation checks, uncertainty, assumptions and charts, never just a number.</p></div>
+        <div class="card"><div class="step">4</div><h3>Reproduce and share</h3><p>Each run is recorded with full provenance and can be re-run and compared exactly.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="kicker">See it in action</div>
+      <h2>Answers you can read, results you can audit</h2>
+      <div class="grid g2" style="margin-top:24px; gap:28px">
+        <figure><img class="shot" loading="lazy" src="/screenshots/math-lab.png" alt="Mathematical laboratory showing a derivative and a series expansion" width="2880" height="1800">
+          <figcaption><b>Work with equations.</b> Type an expression and click an action; each answer is rendered as maths and saved as a job.</figcaption></figure>
+        <figure><img class="shot" loading="lazy" src="/screenshots/ode-solver.png" alt="ODE solver showing predator–prey trajectories and a phase portrait" width="2880" height="1800">
+          <figcaption><b>Simulate a system.</b> Pick an example such as Lotka–Volterra, press Solve, and read the trajectories and phase portrait.</figcaption></figure>
+        <figure><img class="shot" loading="lazy" src="/screenshots/job.png" alt="A job record listing passed validation checks, assumptions and uncertainty" width="2880" height="1800">
+          <figcaption><b>See how a result was checked.</b> Every run lists its validation checks, assumptions, uncertainty and provenance.</figcaption></figure>
+        <figure><img class="shot" loading="lazy" src="/screenshots/engines.png" alt="Engine Explorer with searchable cards for all 40 engines" width="2880" height="1800">
+          <figcaption><b>Browse all 40 engines.</b> Labels say plainly what is implemented, partial, optional or planned.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="trust" class="trust">
+    <div class="wrap">
+      <div class="kicker">Why you can trust the results</div>
+      <h2>Tested against published answers, not just our own</h2>
+      <p class="sub">Engines are scored against reference datasets with known correct answers. Weak spots are reported, not hidden; the full report is <a href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence/blob/main/docs/EXTERNAL_VALIDATION.md">docs/EXTERNAL_VALIDATION.md</a>.</p>
+      <div class="grid g4">
+        <div class="card"><div class="num">58</div><p style="color:var(--fg)">statistical datasets</p><p>NIST certified values</p></div>
+        <div class="card"><div class="num">96</div><p style="color:var(--fg)">optimisation problems</p><p>Netlib LP and MIPLIB 2017</p></div>
+        <div class="card"><div class="num">4,298</div><p style="color:var(--fg)">logic instances</p><p>SATLIB published answers</p></div>
+        <div class="card"><div class="num">100,000</div><p style="color:var(--fg)">forecasting series</p><p>M4 competition results</p></div>
+      </div>
+      <ul class="checks">
+        <li>Every result lists its validation checks and assumptions.</li>
+        <li>Status labels are honest: implemented, partial, optional or planned.</li>
+        <li>Untrusted expressions are parsed safely, never executed.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <div class="kicker">Get started</div>
+      <h2>Run it on your own machine in a minute</h2>
+      <p class="sub">Python 3.11–3.13. The workbench opens at http://127.0.0.1:8000 and its home page walks you through a first calculation.</p>
+      <div class="grid g2" style="gap:20px">
+        <pre><span class="c"># install and start the API + workbench</span>
+git clone https://github.com/ekuelkpodar/Universal-Computational-Intelligence
+cd Universal-Computational-Intelligence
+pip install -e ".[all]"
+ucip serve</pre>
+        <pre><span class="c"># or use it from Python</span>
+from ucip.sdk import UCIP
+
+u = UCIP.local()
+r = u.run("numerical", "quad",
+          expression="exp(-x^2)", lower=-3, upper=3)
+print(r.outputs)</pre>
+      </div>
+      <p class="sub" style="margin-top:24px">The hosted workbench at <a href="https://app.universalcomputationalintelligence.com">app.universalcomputationalintelligence.com</a> requires an access key.</p>
+      <div class="note"><b>Status:</b> research software (v0.1). It is not production-certified: an independent security review and deployment hardening are still outstanding. See <a href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence/blob/main/docs/IMPLEMENTATION_STATUS.md">the implementation status</a> for what is implemented, partial, optional or planned.</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>UCIP · Applied Insight</span>
+    <span><a href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence">GitHub</a> · <a href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence/tree/main/docs">Documentation</a> · <a href="https://github.com/ekuelkpodar/Universal-Computational-Intelligence/blob/main/docs/SECURITY_MODEL.md">Security model</a></span>
+  </div>
+</footer>
+</body>
+</html>
