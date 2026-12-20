@@ -48,6 +48,8 @@ and shows how each result is checked.
 </details>
 
 To open it yourself, run `ucip serve` and visit http://127.0.0.1:8000 (see [Quick start](#quick-start)).
+A hosted copy runs at https://app.universalcomputationalintelligence.com (an access key is required), with a
+short introduction at https://universalcomputationalintelligence.com; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ```mermaid
 flowchart LR
