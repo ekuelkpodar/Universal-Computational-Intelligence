@@ -579,6 +579,46 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         audit(p, "replicate_investigation", run_id, {"dataset_id": ds_id, "replication_id": rec["id"]})
         return rec
 
+    @app.get(f"{API}/discovery/runs/{{run_id}}/evidence-chains")
+    def investigation_evidence_chains(run_id: str, p: Principal = Depends(viewer)):
+        """Claim -> evidence -> validation -> prediction -> fit -> preprocessing -> plan -> dataset, access-checked."""
+        from ucip.evidence.chain import build_chains
+
+        inv = owned(plat.store.research_projects.get(run_id), p, "investigation")
+        return build_chains(plat, inv, can_read=lambda rec: can_read(p, rec))
+
+    @app.post(f"{API}/discovery/runs/{{run_id}}/replay")
+    def replay_investigation_chains(run_id: str, budget: int = Query(4, ge=0, le=20), p: Principal = Depends(researcher)):
+        """Re-run, without cache, the jobs behind the highest-priority claims and compare them (shared comparator)."""
+        from ucip.evidence.replay import replay_investigation
+
+        inv = owned(plat.store.research_projects.get(run_id), p, "investigation")
+        rep = replay_investigation(plat, inv, budget=budget, owner=p.name, can_read=lambda rec: can_read(p, rec))
+        audit(p, "replay_investigation", run_id, {"budget": budget, "summary": rep["summary"]})
+        return rep
+
+    @app.get(f"{API}/discovery/runs/{{run_id}}/bundle")
+    def investigation_bundle(run_id: str, include_data: bool = False, p: Principal = Depends(researcher)):
+        """A zipped RO-Crate (Process Run Crate 0.5 layout) research bundle with an offline verifier."""
+        import io
+        import tempfile
+        import zipfile
+
+        from ucip.evidence.bundle import export_bundle
+
+        owned(plat.store.research_projects.get(run_id), p, "investigation")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "bundle"
+            export_bundle(plat, run_id, out, can_read=lambda rec: can_read(p, rec), include_data=include_data)
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for f in sorted(out.rglob("*")):
+                    if f.is_file():
+                        z.write(f, f.relative_to(out).as_posix())
+        audit(p, "export_bundle", run_id, {"include_data": include_data})
+        return Response(buf.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{run_id}-bundle.zip"'})
+
     @app.get(f"{API}/discovery/runs/{{run_id}}")
     def get_investigation(run_id: str, p: Principal = Depends(viewer)):
         return owned(plat.store.research_projects.get(run_id), p, "investigation")

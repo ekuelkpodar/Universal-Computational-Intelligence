@@ -175,6 +175,48 @@ Wall time per dynamics investigation in the calibration run: 3.6–7.5 s mean pe
 
 M2 closed: full suite 868 passed, 33 skipped (303 s); `ruff`, `bandit -ll`, secret scan, `npm run build` clean.
 
+## M3: make conclusions auditable and replayable
+
+| Gate | Status | Evidence |
+|---|---|---|
+| Claim → evidence → validation → prediction → fit → preprocessing → plan → dataset chain, with environment, implementation, parameters (input hash), seed, policy, units, warnings and artifacts | done | `evidence/chain.py` (`ucip.evidence-chain/1`); pipeline now records `simulation_job` and `perturbation_job` per candidate; `tests/integration/test_evidence_replay.py::test_chain_links_claim_to_immutable_dataset` |
+| Access checked on every link | done | `test_cross_owner_access_is_enforced_on_every_link` (another user: every claim `denied`, every chain incomplete, 0 reruns) |
+| Replay selects chains behind the highest-priority claims, not the first k jobs; budget kept; uncovered claims, skipped jobs and causes exposed | done | `evidence/replay.py` (`ucip.chain-replay/1`), used by `research._reproduce` and `POST /discovery/runs/{id}/replay`; `test_winning_simulation_preceded_by_ten_jobs_is_replayed` |
+| Gate: ten profiling jobs precede a winning simulation | done | in the fixture the top claim's simulation job is at index ≥ 10 (observed in a scratch run: indices 65–67 of 74 jobs; the old first-5 replay covered only `descriptive`, `missing_data`, `correlation`, `dimensionality_reduction`, `statistical_outliers`) |
+| Gate: a changed winning prediction fails the audit | done | `test_changed_winning_prediction_fails_audit` (ODE output ×(1+1e-4) on rerun → audit `failed`, verdict `different`) |
+| One comparator for job, research and workflow replay; five facts recorded separately; structure (shape, coordinate order, units, finite masks) before tolerance; eigenspace projectors; prespecified distribution checks; digest-based artifact identity; cached evidence never an independent rerun | done | `evidence/compare.py` (`ucip.compare/1`); `jobs._record_reproduction`, `workflows/dag.compare_workflow_runs` (`reproduced` kept for existing clients); `tests/unit/test_compare.py` (9 tests) |
+| Gate: moving an unchanged array to another storage URI preserves equivalence | done | `test_artifact_digest_independent_of_storage_uri` |
+| Failed jobs, two missing hashes, partial evidence, cache hits, seed 0 vs absent, policy changes, cross-project access, large arrays | done | `test_preconditions_and_independence`, `test_two_missing_digests_never_compare_equal`, `test_failed_job_and_partial_evidence_are_incomplete`, `test_cache_identity_seed_policy_and_scope`, `test_large_arrays_compare` (300 000 values), `test_large_externalized_outputs_reproduce_by_value` (externalised outputs restored by the loader and compared by value) |
+| Cache identity extended (implementation and dependency fingerprint, backend, precision, scientific policy, authorised scope); access rechecked on every hit; producing run preserved | done | `runtime/jobs.execution_identity`, `implementation_fingerprint`; hit served only for the same owner and project; `produced_by` |
+| Portable research bundle (RO-Crate 1.1, Process Run Crate 0.5 layout) with manifest, verification command, digests, licences, permitted inputs; offline validation in a clean directory; unimplemented profile requirements documented | done | `evidence/bundle.py`, `evidence/verify_bundle.py` (stdlib only), `ucip bundle-export` / `ucip bundle-verify`, `GET /discovery/runs/{id}/bundle`; `test_bundle_exports_and_verifies_offline_in_clean_directory` (copied tree, `python -I verify.py . --deep`, all checks passed; one edited byte → manifest mismatch, exit 1); `test_bundle_without_licence_keeps_data_out` |
+
+Command: `python -m pytest -o addopts="" -q -W ignore -p no:cacheprovider tests/unit/test_compare.py tests/integration/test_evidence_replay.py` → 18 passed.
+
+### Behaviour changes (M3)
+
+* Research replay used `seed=r.get("seed") or 0`, so an unseeded job was rerun with seed 0. It now goes
+  through `jobs.reproduce`, which keeps the recorded seed (including `None`), namespaces and approvals rule.
+* The job cache key changed. Cache entries written before M3 can no longer be hit. Their job records are
+  untouched; the next run of each request recomputes once.
+* A cache hit from another owner or project is no longer served (previously the key had no scope).
+* `findings.reproducibility` keeps `job_id`, `rerun_job_id`, `identical_outputs` and adds `verdict`, `claim`,
+  `audit`; `findings.replay` holds the full audit. The workflow `reproduced` flag now means every node
+  compared exact or numerically equivalent, not "the combined output hash is equal".
+
+### Remaining risks (M3)
+
+* JSONB key reordering is handled in the comparator, but no test runs against a live PostgreSQL store here.
+  The local/remote parity claim rests on the comparator design and the SQLite tests.
+* In-process steps (baseline, scoring) are re-derived from the stored evidence bytes
+  (`evidence_recompute`), not by rerunning the pipeline stage.
+* Investigation records have no `project_id` field. Scope is checked per owner and on each linked record's
+  own project.
+* The implementation fingerprint hashes source text. A change in a helper module that the engine imports is
+  not detected (the dependency versions cover third-party packages only).
+* The bundle has not been checked with an external RO-Crate validator (none available offline here).
+
+M3 closed: full suite 886 passed, 33 skipped (310 s); `ruff` and `bandit -ll` clean.
+
 ## Open gates
 
-Next: M3 (auditable replay, evidence chains, RO-Crate export).
+Next: M4 (sparse spectral graph analysis and the 24 graph capabilities).

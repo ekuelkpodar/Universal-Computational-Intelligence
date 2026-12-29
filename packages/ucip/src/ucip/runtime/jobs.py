@@ -168,6 +168,44 @@ def classify_exit(exitcode: int | None, memory_mb: int | None, cpu_s: float | No
     return "crash", f"worker exited with code {exitcode} without a result"
 
 
+def execution_identity(engine, algorithm_id: str, payload: dict[str, Any], *, owner: str | None,
+                       project_id: str | None) -> dict[str, Any]:
+    """Everything besides inputs that determines a result or who may reuse it (part of the cache key)."""
+    from ucip.core.engine import package_version
+    from ucip.discovery.scoring import SCORING_POLICY
+    from ucip.evaluation.policy import BY_ID
+    from ucip.evidence.compare import COMPARE_POLICY
+
+    spec = engine._algo(algorithm_id)
+    return {"implementation": implementation_fingerprint(type(engine), algorithm_id),
+            "dependencies": {p: package_version(p) for p in sorted({"numpy", "scipy", *spec.requires})},
+            "backend": str(payload.get("backend") or spec.backend),
+            "precision": str(payload.get("precision") or payload.get("dtype") or "float64"),
+            "scientific_policy": [SCORING_POLICY, *sorted(BY_ID), COMPARE_POLICY],
+            "scope": {"owner": owner, "project_id": project_id}}
+
+
+_FINGERPRINTS: dict[tuple[type, str], str] = {}
+
+
+def implementation_fingerprint(engine_cls: type, algorithm_id: str) -> str:
+    """SHA-256 of the engine module source and the algorithm function source (cached per process)."""
+    key = (engine_cls, algorithm_id)
+    if key not in _FINGERPRINTS:
+        import hashlib
+        import inspect
+
+        h = hashlib.sha256()
+        try:
+            with open(inspect.getsourcefile(engine_cls) or "", "rb") as fh:
+                h.update(fh.read())
+            h.update(inspect.getsource(engine_cls._algorithms[algorithm_id].func).encode())
+        except (OSError, TypeError):  # frozen or dynamically defined code: fall back to the qualified name
+            h.update(f"{engine_cls.__module__}.{engine_cls.__qualname__}:{algorithm_id}".encode())
+        _FINGERPRINTS[key] = h.hexdigest()
+    return _FINGERPRINTS[key]
+
+
 def _result_failure_kind(status: ExecutionStatus, result: dict[str, Any] | None) -> str | None:
     """failure_kind for a job whose engine reported back (as opposed to a worker that died)."""
     if status == ExecutionStatus.SUCCEEDED:
@@ -275,13 +313,17 @@ class JobManager:
         inputs = resolve_refs(request.inputs, datasets=self.datasets, used=used)
         params = resolve_refs(request.parameters, datasets=self.datasets, used=used)
         resolved = request.model_copy(update={"inputs": inputs, "parameters": params, "dataset_refs": sorted(set(used))})
+        identity = execution_identity(engine, request.algorithm_id, {**inputs, **params}, owner=owner,
+                                      project_id=project_id)
+        # the key covers what can change a result or who may see it: inputs, parameters, seed (None differs from 0),
+        # implementation and dependency fingerprints, backend, precision, scientific policy and authorised scope
         cache_key = stable_hash({"e": engine.id, "v": engine.version, "a": request.algorithm_id, "i": inputs, "p": params,
-                                 "s": request.seed})
+                                 "s": request.seed, "id": identity})
         job_id = new_id("job")
         job = {"id": job_id, "engine_id": request.engine_id, "algorithm_id": request.algorithm_id, "status": "queued",
                "progress": 0.0, "message": "queued", "request": request.model_dump(mode="json"), "owner": owner,
                "priority": priority, "experiment_id": request.experiment_id, "project_id": project_id,
-               "cache_key": cache_key, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
+               "cache_key": cache_key, "identity": identity, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
                "supervisor": supervisor_tag(), "reproduction_of": reproduction_of,
                "trace": metrics.current_trace_carrier() or None,
                "resources": engine.estimate_resources(request.algorithm_id, {**inputs, **params}).model_dump()}
@@ -289,9 +331,11 @@ class JobManager:
         cacheable = request.use_cache and not algo_md.approval_required and (algo_md.deterministic or request.seed is not None)
         if cacheable and (hit := self.store.cache_get(cache_key)):
             prev = self.store.jobs.get(hit)
-            if prev and prev.get("status") == "succeeded":
+            # access is rechecked on every hit: the cached run must belong to the same owner and project
+            in_scope = prev is not None and prev.get("owner") == owner and prev.get("project_id") == project_id
+            if prev and in_scope and prev.get("status") == "succeeded":
                 job.update(status="succeeded", progress=1.0, message="cache hit", result=prev["result"], cached_from=hit,
-                           outputs_hash=prev.get("outputs_hash"),
+                           produced_by=prev.get("produced_by") or hit, outputs_hash=prev.get("outputs_hash"),
                            started_at=job["created_at"], ended_at=utcnow().isoformat())
                 job["result"]["cached"] = True
                 self.store.jobs.put(job)
@@ -351,16 +395,23 @@ class JobManager:
         return self.submit(req, owner=owner, priority=orig.get("priority", 5), reproduction_of=job_id,
                            memory_mb=(orig.get("limits") or {}).get("memory_mb"))
 
-    def _record_reproduction(self, job_id: str, orig_id: str, status: ExecutionStatus, outputs_hash: str | None) -> None:
+    def _record_reproduction(self, job_id: str, orig_id: str, status: ExecutionStatus, outputs_hash: str | None,
+                             result: dict[str, Any] | None = None) -> None:
+        from ucip.evidence import compare as C
+
         orig = self.store.jobs.get(orig_id)
         if orig is None:
             return
         original_hash = orig.get("outputs_hash") or stable_hash((orig.get("result") or {}).get("outputs"))
         identical = status == ExecutionStatus.SUCCEEDED and outputs_hash == original_hash
+        new = {**(self.store.jobs.get(job_id) or {}), "status": status.value, "result": to_jsonable(result)}
+        cmp = C.compare_runs(orig, new, loader=self.store.get_artifact_bytes)
         verdict = {"of": orig_id, "identical_outputs": identical, "original_hash": original_hash, "new_hash": outputs_hash,
-                   "status": status.value, "checked_at": utcnow().isoformat()}
+                   "status": status.value, "checked_at": utcnow().isoformat(), "comparison": cmp,
+                   "verdict": C.verdict(cmp)}
         self.store.jobs.update(job_id, reproduction=verdict)
-        entry = {"job_id": job_id, "identical_outputs": identical, "checked_at": verdict["checked_at"]}
+        entry = {"job_id": job_id, "identical_outputs": identical, "verdict": verdict["verdict"],
+                 "checked_at": verdict["checked_at"]}
         self.store.jobs.modify(orig_id, lambda doc: {"reproductions": [*(doc.get("reproductions") or []), entry]})
 
     def run_sync(self, request: EngineRequest, **kw: Any) -> dict[str, Any]:
@@ -533,7 +584,7 @@ class JobManager:
             self.store.jobs.update(job_id, outputs_hash=outputs_hash)
             result = self._externalize_large(result, job.get("owner"))
         if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
-            self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash)
+            self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash, result)
         self._finish(job_id, status, result, err, failure_kind=kind)
         if status == ExecutionStatus.SUCCEEDED and cacheable:
             self.store.cache_put(job["cache_key"], job_id)

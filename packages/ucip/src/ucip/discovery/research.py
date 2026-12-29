@@ -26,7 +26,6 @@ from pydantic import BaseModel, Field
 
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import EngineRequest, new_id, utcnow
-from ucip.core.serialization import stable_hash
 from ucip.core.systems import Hypothesis
 from ucip.runtime.tasks import supervisor_tag
 
@@ -49,7 +48,7 @@ ROLES: dict[str, str] = {
     "uncertainty_analyst": "Quantifies and propagates uncertainty and reports intervals rather than single numbers.",
     "skeptic": "Red-teams every supported hypothesis: alternative explanations, confounding, overfitting.",
     "experiment_designer": "Proposes the next most informative experiments or data collection.",
-    "reproducibility_auditor": "Re-executes key jobs without cache and compares output hashes.",
+    "reproducibility_auditor": "Re-executes the jobs behind the highest-priority claims without cache and compares them with one comparator.",
     "safety_reviewer": "Checks domain safety constraints (simulation-only control, defensive-only cyber, no clinical advice).",
     "report_writer": "Assembles the report strictly from recorded job outputs, with limitations.",
 }
@@ -256,7 +255,7 @@ class ResearchOrchestrator:
                                                     f"{min(len(datasets), req.budget.max_investigations)} dataset(s)"},
                 {"role": "skeptic", "do": "challenge every provisionally supported hypothesis"},
                 {"role": "experiment_designer", "do": "propose discriminating experiments"},
-                {"role": "reproducibility_auditor", "do": f"re-execute the top {req.reproduce_top_k} jobs without cache"},
+                {"role": "reproducibility_auditor", "do": f"replay the evidence chains of the top claims (budget {req.reproduce_top_k} reruns, no cache)"},
                 {"role": "safety_reviewer", "do": "check domain safety constraints"},
                 {"role": "report_writer", "do": "assemble the report from recorded outputs"}],
                 "budget": req.budget.model_dump(), "stopping_rules": [
@@ -381,25 +380,48 @@ class ResearchOrchestrator:
                                           if job and job["status"] == "succeeded" else None}
 
     def _reproduce(self, doc, req, t0) -> None:
-        checked = []
-        job_ids = [s["job_id"] for s in doc["steps"] if s.get("job_id")]
+        """Replay the evidence chains behind the highest-priority claims (not the first k jobs).
+
+        ``reproduce_top_k`` is the rerun budget shared by all investigations. Each rerun goes through
+        ``jobs.reproduce`` (cache off, seed and namespaces exactly as recorded, approvals never inherited)
+        and is compared with the shared comparator. Claims the budget cannot cover are listed.
+        """
+        from ucip.core.access import Principal, can_read
+        from ucip.evidence.replay import replay_investigation, replay_job
+
+        who = Principal(name=doc.get("owner") or "anonymous", role="researcher")
+        reader = (lambda rec: can_read(who, rec)) if doc.get("owner") else None
+        left, replays, checked = req.reproduce_top_k, [], []
         for inv_id in doc["investigation_ids"]:
-            inv = self.p.store.research_projects.get(inv_id) or {}
-            job_ids += inv.get("jobs", [])[:5]
-        for jid in job_ids[: req.reproduce_top_k]:
             self._check(doc, t0)
-            orig = self.p.jobs.get(jid)
-            if orig.get("status") != "succeeded":
+            inv = self.p.store.research_projects.get(inv_id)
+            if inv is None:
                 continue
-            r = orig["request"]
-            new = self._job(doc, "reproducibility_auditor", r["engine_id"], r["algorithm_id"], {**r["inputs"], **(r.get("parameters") or {})},
-                            use_cache=False, seed=r.get("seed") or 0)
-            if new is None:
+            rep = replay_investigation(self.p, inv, budget=left, owner=doc.get("owner"), can_read=reader)
+            left -= rep["reruns_used"]
+            doc["usage"]["jobs"] += rep["reruns_used"]
+            replays.append(rep)
+            for a in rep["audits"]:
+                checked += [{"job_id": j["job_id"], "rerun_job_id": j.get("rerun_job_id"), "claim": a["hypothesis_id"],
+                             "audit": a["audit"], "verdict": j.get("verdict"), "cause": j.get("cause"),
+                             "identical_outputs": j.get("verdict") == "exact"} for j in a["jobs"]]
+        # jobs the roles ran directly (no claim depends on them) use what budget is left
+        for s in doc["steps"]:
+            if left <= 0 or not s.get("job_id") or any(c["job_id"] == s["job_id"] for c in checked):
                 continue
-            a = stable_hash((orig.get("result") or {}).get("outputs"))
-            b = stable_hash((new.get("result") or {}).get("outputs"))
-            checked.append({"job_id": jid, "rerun_job_id": new["id"], "identical_outputs": a == b})
-        doc["findings"]["reproducibility"] = checked
+            self._check(doc, t0)
+            r = replay_job(self.p, s["job_id"], owner=doc.get("owner"), can_read=reader)
+            if r["status"] == "compared":
+                left -= 1
+                doc["usage"]["jobs"] += 1
+            checked.append({"job_id": s["job_id"], "rerun_job_id": r.get("rerun_job_id"), "claim": None, "audit": None,
+                            "verdict": r.get("verdict"), "cause": r.get("cause"),
+                            "identical_outputs": r.get("verdict") == "exact"})
+        doc["findings"]["reproducibility"] = [c for c in checked if c["rerun_job_id"]]
+        doc["findings"]["replay"] = {"budget": req.reproduce_top_k, "investigations": replays,
+                                     "skipped": [c for c in checked if not c["rerun_job_id"]]}
+        self._log(doc, "reproducibility_auditor", "evidence chains replayed",
+                  reruns=req.reproduce_top_k - left, uncovered=sum(len(r["uncovered"]) for r in replays))
 
     def _safety(self, doc, req, t0) -> None:
         notes = list((doc["findings"].get("domain") or {}).get("safety_notes") or [])
@@ -434,8 +456,14 @@ class ResearchOrchestrator:
             L.append(f"- `{c['hypothesis_id']}`: " + " ".join(c["issues"]))
         L += ["", "## Proposed next experiments", ""] + [f"- {s['design']}" for s in (f.get("experiments") or {}).get("suggestions", [])]
         L += ["", "## Reproducibility", ""] + [
-            f"- job `{c['job_id']}` re-run as `{c['rerun_job_id']}`: identical outputs = {c['identical_outputs']}"
+            f"- job `{c['job_id']}` re-run as `{c['rerun_job_id']}`: {c.get('verdict')}"
+            + (f" (claim `{c['claim']}`, chain audit {c['audit']})" if c.get("claim") else "")
             for c in f.get("reproducibility", [])]
+        for rep in (f.get("replay") or {}).get("investigations", []):
+            L += [f"- investigation `{rep['investigation_id']}`: {rep['summary']}; evidence recompute "
+                  f"{rep['evidence_recompute'].get('status')}"]
+            L += [f"  - not covered: `{u['hypothesis_id']}` ({u['cause']})" for u in rep["uncovered"]]
+        L += [f"- skipped `{c['job_id']}`: {c['cause']}" for c in (f.get("replay") or {}).get("skipped", [])]
         L += ["", "## Safety", ""] + [f"- {n}" for n in f.get("safety", [])]
         L += ["", "## Literature", "", (f.get("literature") or {}).get("note", "")]
         from ucip.discovery.report import LIMITATIONS

@@ -33,7 +33,29 @@ def main(argv: list[str] | None = None) -> int:
                         help="replay legacy investigations under the current scoring policy (dry run unless --apply)")
     rs.add_argument("--apply", action="store_true", help="write linked corrected records and legacy labels")
     rs.add_argument("--summary", action="store_true", help="print counts and conclusion changes only")
+    bx = sub.add_parser("bundle-export", help="write an investigation's RO-Crate research bundle into an empty directory")
+    bx.add_argument("investigation_id")
+    bx.add_argument("out_dir")
+    bx.add_argument("--include-data", action="store_true", help="include dataset bytes when the dataset declares a licence")
+    bx.add_argument("--license", default=None, help="licence URI for the bundle as a whole (default NOASSERTION)")
+    bv = sub.add_parser("bundle-verify", help="verify a research bundle offline (digests, crate, chain references)")
+    bv.add_argument("bundle_dir")
+    bv.add_argument("--deep", action="store_true", help="also re-derive every held-out score from the evidence bytes")
     args = ap.parse_args(argv)
+
+    if args.cmd == "bundle-export":
+        from ucip.evidence.bundle import export_bundle
+        from ucip.runtime.platform import Platform
+
+        res = export_bundle(Platform(), args.investigation_id, args.out_dir, include_data=args.include_data,
+                            license=args.license)
+        json.dump(res, sys.stdout, indent=2)
+        print()
+        return 0
+    if args.cmd == "bundle-verify":
+        from ucip.evidence.verify_bundle import main as verify_main
+
+        return verify_main([args.bundle_dir] + (["--deep"] if args.deep else []))
 
     if args.cmd == "serve":
         import os

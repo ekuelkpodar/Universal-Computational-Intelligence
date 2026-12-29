@@ -519,8 +519,11 @@ class DiscoveryPipeline:
         for c in ctx["candidates"]:
             if c["family"] != "baseline" and c["family"] != "dmd" and not (c.get("calibrated_equations") or c.get("equations")):
                 continue
+            n_jobs = len(doc["jobs"])
             pred, reason = nested.simulate_dynamics(self, doc, "simulation", c, d, split.origin, list(split.future), states,
                                                     t, bound)
+            if len(doc["jobs"]) > n_jobs:
+                c["simulation_job"] = doc["jobs"][-1]  # the job behind this candidate's outer-test prediction
             if pred is not None:
                 c["prediction"] = pred
                 sims += c["family"] != "baseline"
@@ -614,7 +617,10 @@ class DiscoveryPipeline:
             if c["family"] != "sindy" or not c.get("config"):
                 continue
             cfg = c["config"]
+            n_jobs = len(doc["jobs"])
             alt = nested.fit_dynamics(self, doc, "validation", cfg, d, train, states, t, noise=(0.01, req.seed + 1))
+            if len(doc["jobs"]) > n_jobs:
+                v["perturbation_job"] = doc["jobs"][-1]
             if alt is None:
                 v["robust_to_1pct_noise"] = None
                 v["perturbation_check"] = POL.check("perturbation_stability", POL.UNAVAILABLE, rationale="refit job failed")
@@ -858,7 +864,8 @@ class DiscoveryPipeline:
         doc["candidates"] = [{**{k: c.get(k) for k in ("name", "family", "kind", "equations", "calibrated_equations", "expression",
                                                         "complexity", "validation", "status", "hypothesis_id", "latex",
                                                         "variant", "config_id", "config", "inner", "promotion",
-                                                        "simulation_failure")},
+                                                        "simulation_failure", "source_job", "simulation_job",
+                                                        "calibration", "equivalent_configs")},
                               "holdout_prediction": ({v: [c["prediction"][v][i] for i in keep] for v in c["prediction"]}
                                                      if c.get("prediction") and keep is not None else None)}
                              for c in ctx["candidates"]]

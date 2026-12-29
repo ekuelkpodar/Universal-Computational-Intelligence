@@ -136,6 +136,46 @@ averaged lag-1 autocorrelation across states. Records scored that way are labell
 into linked corrected records where the full held-out evidence is stored. It never edits the original
 metrics or hypothesis statuses. See `docs/implementation/UCIP_PROGRESS.md` for the conclusions that changed.
 
+### Auditable replay (`ucip.compare/1`, `ucip.evidence-chain/1`, `ucip.chain-replay/1`)
+
+Every claim an investigation registers has an evidence chain: claim → supporting and contradicting
+evidence → validation (scoring and promotion policy, blocking checks) → outer-test prediction (the
+simulation job; the baseline is computed in-process) → model fit and calibration jobs → preprocessing →
+evaluation plan and split digest → dataset revision (content digest, licence, units). Each job link carries
+its environment, implementation fingerprint, input hash, seed (`None` stays distinct from 0), approvals,
+warnings and artifact digests. The access check runs on every linked record. A denied link withholds its
+content and marks the chain incomplete (`GET /api/v1/discovery/runs/{id}/evidence-chains`).
+
+Replay (`POST /api/v1/discovery/runs/{id}/replay`, and the research orchestrator's reproducibility
+auditor) walks chains in claim priority order. For each chain it re-runs, with the cache off, the jobs the
+prediction depends on, within a rerun budget. Claims the budget cannot cover are listed as `uncovered`.
+Jobs that cannot be rerun (failed, missing, access denied, or needing an approval, which a replay never
+inherits) are listed under `skipped` with the cause. A chain passes only if every required job reran,
+compared `exact` or `numerically_equivalent`, and was an independent execution.
+
+One comparator serves job, research and workflow replay. It requires both executions to have succeeded
+with outputs. It then reports separately: environment match, exact content match, numerical agreement,
+statistical agreement and independent replication. Structure is compared before any tolerance: keys,
+shapes, coordinate-label order, units and finite masks. Mapping key order is ignored, because PostgreSQL
+JSONB reorders keys. Declared eigenpairs are compared through projectors onto each cluster of repeated
+eigenvalues. Declared stochastic outputs use a prespecified two-sample KS test plus a standardised
+mean-difference limit. Artifact references compare by content digest, never by id or storage URI. Two
+unresolvable digests never compare equal. A cache hit can never count as an independent rerun.
+
+The job cache key now also covers the implementation fingerprint (engine module and algorithm source),
+dependency versions, backend, precision, the scientific policies in force, and the authorised scope
+(owner, project). A hit is served only to the same owner and project. It records `produced_by` (the
+original producing run).
+
+`ucip bundle-export INV OUT` (or `GET /api/v1/discovery/runs/{id}/bundle`) writes a portable bundle: RO-Crate
+1.1 metadata structured after the Process Run Crate profile 0.5, the investigation, evidence chains, plan,
+the referenced jobs, the full-resolution evidence, a sha256 manifest and a standard-library-only
+`verify.py`. Dataset bytes are included only on request, and only when the dataset declares a licence.
+`python -I verify.py . --deep` checks the crate, the manifest, the file entities and the chain references
+offline. If `ucip` is importable it also re-derives every held-out score from the evidence bytes;
+otherwise it reports that check as skipped. The Workflow Run Crate profile is not claimed. The gaps are
+listed in the bundle's README and in `ucip.evidence.bundle.PROFILE_GAPS`.
+
 ## What UCIP does not do
 
 * It does not mark hypotheses as proven or true.
