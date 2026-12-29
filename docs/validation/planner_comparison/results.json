@@ -1,0 +1,545 @@
+{
+  "schema": "ucip.planner-comparison/1",
+  "config": {
+    "n_per_kind": 6,
+    "n_rows": 120,
+    "budget_jobs": 260,
+    "alpha": 0.05,
+    "seed": 0,
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "kinds": {
+    "strong": {
+      "slope": 2.0,
+      "noise_sd": 0.5
+    },
+    "weak": {
+      "slope": 0.35,
+      "noise_sd": 1.0
+    },
+    "null": {
+      "slope": 0.0,
+      "noise_sd": 1.0
+    }
+  },
+  "n_questions_per_seed": 18,
+  "aggregate": {
+    "fixed": {
+      "supported_claims": 22,
+      "replicated_by_oracle": 22,
+      "replication_rate": 1.0,
+      "spurious_support": 0,
+      "mean_recall": 0.36666666666666664,
+      "jobs_used": 1190,
+      "seconds": 48.68
+    },
+    "adaptive": {
+      "supported_claims": 30,
+      "replicated_by_oracle": 30,
+      "replication_rate": 1.0,
+      "spurious_support": 0,
+      "mean_recall": 0.5,
+      "jobs_used": 1195,
+      "seconds": 47.4
+    }
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "results": [
+        {
+          "planner": "fixed",
+          "budget_jobs": 260,
+          "jobs_used": 238,
+          "seconds": 10.7,
+          "questions_investigated": 14,
+          "supported_claims": 4,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.3333333333333333,
+          "by_kind": {
+            "strong": 4,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": null
+        },
+        {
+          "planner": "adaptive",
+          "budget_jobs": 260,
+          "jobs_used": 239,
+          "seconds": 9.18,
+          "questions_investigated": 13,
+          "supported_claims": 6,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.5,
+          "by_kind": {
+            "strong": 6,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": [
+            "strong-0",
+            "strong-1",
+            "strong-2",
+            "strong-3",
+            "strong-4",
+            "strong-5",
+            "weak-1",
+            "weak-3",
+            "weak-4"
+          ]
+        }
+      ]
+    },
+    {
+      "seed": 1,
+      "results": [
+        {
+          "planner": "fixed",
+          "budget_jobs": 260,
+          "jobs_used": 238,
+          "seconds": 9.42,
+          "questions_investigated": 14,
+          "supported_claims": 5,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.4166666666666667,
+          "by_kind": {
+            "strong": 5,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": null
+        },
+        {
+          "planner": "adaptive",
+          "budget_jobs": 260,
+          "jobs_used": 239,
+          "seconds": 9.7,
+          "questions_investigated": 13,
+          "supported_claims": 6,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.5,
+          "by_kind": {
+            "strong": 6,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": [
+            "strong-0",
+            "strong-1",
+            "strong-2",
+            "strong-3",
+            "strong-4",
+            "strong-5",
+            "weak-0",
+            "weak-2",
+            "weak-3",
+            "weak-4",
+            "weak-5"
+          ]
+        }
+      ]
+    },
+    {
+      "seed": 2,
+      "results": [
+        {
+          "planner": "fixed",
+          "budget_jobs": 260,
+          "jobs_used": 238,
+          "seconds": 9.33,
+          "questions_investigated": 14,
+          "supported_claims": 4,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.3333333333333333,
+          "by_kind": {
+            "strong": 4,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": null
+        },
+        {
+          "planner": "adaptive",
+          "budget_jobs": 260,
+          "jobs_used": 239,
+          "seconds": 9.42,
+          "questions_investigated": 13,
+          "supported_claims": 6,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.5,
+          "by_kind": {
+            "strong": 6,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": [
+            "strong-0",
+            "strong-1",
+            "strong-2",
+            "strong-3",
+            "strong-4",
+            "strong-5",
+            "weak-0",
+            "weak-1",
+            "weak-2",
+            "weak-3",
+            "weak-4",
+            "weak-5"
+          ]
+        }
+      ]
+    },
+    {
+      "seed": 3,
+      "results": [
+        {
+          "planner": "fixed",
+          "budget_jobs": 260,
+          "jobs_used": 238,
+          "seconds": 9.26,
+          "questions_investigated": 14,
+          "supported_claims": 5,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.4166666666666667,
+          "by_kind": {
+            "strong": 5,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": null
+        },
+        {
+          "planner": "adaptive",
+          "budget_jobs": 260,
+          "jobs_used": 239,
+          "seconds": 9.63,
+          "questions_investigated": 13,
+          "supported_claims": 6,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.5,
+          "by_kind": {
+            "strong": 6,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": [
+            "strong-0",
+            "strong-1",
+            "strong-2",
+            "strong-3",
+            "strong-4",
+            "strong-5",
+            "weak-0",
+            "weak-2",
+            "weak-3",
+            "weak-5"
+          ]
+        }
+      ]
+    },
+    {
+      "seed": 4,
+      "results": [
+        {
+          "planner": "fixed",
+          "budget_jobs": 260,
+          "jobs_used": 238,
+          "seconds": 9.97,
+          "questions_investigated": 14,
+          "supported_claims": 4,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.3333333333333333,
+          "by_kind": {
+            "strong": 4,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": null
+        },
+        {
+          "planner": "adaptive",
+          "budget_jobs": 260,
+          "jobs_used": 239,
+          "seconds": 9.47,
+          "questions_investigated": 13,
+          "supported_claims": 6,
+          "dropped_by_own_replication": 0,
+          "replication_rate": 1.0,
+          "spurious_support": 0,
+          "recall": 0.5,
+          "by_kind": {
+            "strong": 6,
+            "weak": 0,
+            "null": 0
+          },
+          "screened_in": [
+            "strong-0",
+            "strong-1",
+            "strong-2",
+            "strong-3",
+            "strong-4",
+            "strong-5",
+            "weak-1",
+            "weak-3",
+            "weak-5"
+          ]
+        }
+      ]
+    }
+  ],
+  "example_log": [
+    {
+      "role": "data_curator",
+      "action": "screen strong-2",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen null-3",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen weak-1",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen weak-3",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen weak-5",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen weak-2",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen weak-0",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen null-2",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen strong-3",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen strong-0",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen strong-4",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen weak-4",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen null-4",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen null-1",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen null-0",
+      "jobs": 1,
+      "seconds": 0.023
+    },
+    {
+      "role": "data_curator",
+      "action": "screen null-5",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen strong-1",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "data_curator",
+      "action": "screen strong-5",
+      "jobs": 1,
+      "seconds": 0.022
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate strong-5",
+      "jobs": 17,
+      "seconds": 0.67
+    },
+    {
+      "role": "reproducibility_auditor",
+      "action": "replicate strong-5",
+      "jobs": 0,
+      "seconds": 0.006
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate strong-1",
+      "jobs": 17,
+      "seconds": 0.674
+    },
+    {
+      "role": "reproducibility_auditor",
+      "action": "replicate strong-1",
+      "jobs": 0,
+      "seconds": 0.005
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate strong-2",
+      "jobs": 17,
+      "seconds": 0.649
+    },
+    {
+      "role": "reproducibility_auditor",
+      "action": "replicate strong-2",
+      "jobs": 0,
+      "seconds": 0.006
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate strong-0",
+      "jobs": 17,
+      "seconds": 0.693
+    },
+    {
+      "role": "reproducibility_auditor",
+      "action": "replicate strong-0",
+      "jobs": 0,
+      "seconds": 0.005
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate strong-3",
+      "jobs": 17,
+      "seconds": 0.657
+    },
+    {
+      "role": "reproducibility_auditor",
+      "action": "replicate strong-3",
+      "jobs": 0,
+      "seconds": 0.005
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate strong-4",
+      "jobs": 17,
+      "seconds": 0.651
+    },
+    {
+      "role": "reproducibility_auditor",
+      "action": "replicate strong-4",
+      "jobs": 0,
+      "seconds": 0.005
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate weak-3",
+      "jobs": 17,
+      "seconds": 0.694
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate weak-1",
+      "jobs": 17,
+      "seconds": 0.695
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate weak-4",
+      "jobs": 17,
+      "seconds": 0.629
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate weak-5",
+      "jobs": 17,
+      "seconds": 0.74
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate weak-2",
+      "jobs": 17,
+      "seconds": 0.637
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate null-2",
+      "jobs": 17,
+      "seconds": 0.666
+    },
+    {
+      "role": "mechanism_modeler",
+      "action": "investigate null-1",
+      "jobs": 17,
+      "seconds": 0.686
+    }
+  ],
+  "notes": [
+    "The adaptive planner is deterministic code, not a language model.",
+    "Costs are job counts and wall time on this machine; no paid service is used.",
+    "Both planners share the same pipeline, promotion policy and replication protocol.",
+    "Synthetic questions only; no claim about real research workloads."
+  ]
+}

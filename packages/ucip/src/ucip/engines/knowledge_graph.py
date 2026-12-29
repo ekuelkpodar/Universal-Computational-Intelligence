@@ -33,7 +33,7 @@ UCIP_ONTOLOGY_TTL = """\
 
 <https://applied-insight.org/ucip> a owl:Ontology ;
     rdfs:label "UCIP scientific ontology" ;
-    owl:versionInfo "0.1.0" .
+    owl:versionInfo "0.2.0" .
 
 ucip:Concept    a owl:Class ; rdfs:label "Concept" ; rdfs:comment "A scientific concept or construct." .
 ucip:Equation   a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Equation" ; rdfs:comment "A mathematical relation." .
@@ -61,6 +61,42 @@ ucip:HAS_LIMITATION a owl:ObjectProperty ; rdfs:label "has limitation" .
 ucip:GENERALIZES a owl:ObjectProperty , owl:TransitiveProperty ; rdfs:label "generalizes" .
 ucip:IS_INSTANCE_OF a owl:ObjectProperty ; rdfs:label "is instance of" .
 
+# --- scientific evidence extension (0.2.0)
+ucip:Theory        a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Theory" ; rdfs:comment "A body of explanation that equations and claims belong to." .
+ucip:Variable      a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Variable" ; rdfs:comment "A measured or latent quantity, with units where known." .
+ucip:Constraint    a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Constraint" ; rdfs:comment "A conservation law, bound or admissibility condition." .
+ucip:Observation   a owl:Class ; rdfs:label "Observation" ; rdfs:comment "A recorded measurement from a dataset." .
+ucip:Claim         a owl:Class ; rdfs:label "Claim" ; rdfs:comment "A statement asserted by a source or by a UCIP result. A claim is never a measurement." .
+ucip:Intervention  a owl:Class ; rdfs:label "Intervention" ; rdfs:comment "A deliberate change applied in an experiment or proposed as an action." .
+ucip:ApprovalRecord a owl:Class ; rdfs:label "Approval record" ; rdfs:comment "A decision by an accountable approver; generated text cannot create one." .
+ucip:Source        a owl:Class ; rdfs:label "Source" ; rdfs:comment "A cited document; each version is a separate SourceVersion." .
+ucip:SourceVersion a owl:Class ; rdfs:label "Source version" ; rdfs:comment "One dated version of a source, with its correction status." .
+ucip:Passage       a owl:Class ; rdfs:label "Passage" ; rdfs:comment "A located span of a source version that grounds a claim." .
+
+ucip:HAS_VERSION a owl:ObjectProperty ; rdfs:label "has version" ; rdfs:domain ucip:Source ; rdfs:range ucip:SourceVersion .
+ucip:SUPERSEDES a owl:ObjectProperty ; rdfs:label "supersedes" ; rdfs:domain ucip:SourceVersion ; rdfs:range ucip:SourceVersion .
+ucip:IN_VERSION a owl:ObjectProperty ; rdfs:label "in version" ; rdfs:domain ucip:Passage ; rdfs:range ucip:SourceVersion .
+ucip:GROUNDED_IN a owl:ObjectProperty ; rdfs:label "grounded in" ; rdfs:domain ucip:Claim ; rdfs:range ucip:Passage .
+ucip:CONTRADICTS a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:label "contradicts" ; rdfs:domain ucip:Claim ; rdfs:range ucip:Claim .
+ucip:ABOUT a owl:ObjectProperty ; rdfs:label "about" ; rdfs:domain ucip:Claim .
+ucip:PART_OF_THEORY a owl:ObjectProperty ; rdfs:label "part of theory" ; rdfs:range ucip:Theory .
+ucip:RELATES_VARIABLE a owl:ObjectProperty ; rdfs:label "relates variable" ; rdfs:domain ucip:Equation ; rdfs:range ucip:Variable .
+ucip:CONSTRAINED_BY a owl:ObjectProperty ; rdfs:label "constrained by" ; rdfs:range ucip:Constraint .
+ucip:OBSERVES a owl:ObjectProperty ; rdfs:label "observes" ; rdfs:domain ucip:Observation ; rdfs:range ucip:Variable .
+ucip:IN_DATASET a owl:ObjectProperty ; rdfs:label "in dataset" ; rdfs:domain ucip:Observation ; rdfs:range ucip:Dataset .
+ucip:TESTS a owl:ObjectProperty ; rdfs:label "tests" ; rdfs:domain ucip:Experiment .
+ucip:APPLIES_INTERVENTION a owl:ObjectProperty ; rdfs:label "applies intervention" ; rdfs:domain ucip:Experiment ; rdfs:range ucip:Intervention .
+ucip:USED_INPUT a owl:ObjectProperty ; rdfs:label "used input" ; rdfs:comment "a result or claim used this dataset, observation, job or claim" .
+ucip:APPROVES a owl:ObjectProperty ; rdfs:label "approves" ; rdfs:domain ucip:ApprovalRecord .
+
+ucip:published a owl:DatatypeProperty ; rdfs:label "published (date)" ; rdfs:domain ucip:SourceVersion ; rdfs:range xsd:date .
+ucip:versionLabel a owl:DatatypeProperty ; rdfs:label "version label" ; rdfs:domain ucip:SourceVersion .
+ucip:correctionStatus a owl:DatatypeProperty ; rdfs:label "correction status" ; rdfs:domain ucip:SourceVersion ; rdfs:comment "none | corrected | retracted | unknown" .
+ucip:locator a owl:DatatypeProperty ; rdfs:label "locator" ; rdfs:domain ucip:Passage ; rdfs:comment "section and character offsets within the version" .
+ucip:text a owl:DatatypeProperty ; rdfs:label "text" .
+ucip:units a owl:DatatypeProperty ; rdfs:label "units" ; rdfs:domain ucip:Variable .
+ucip:decision a owl:DatatypeProperty ; rdfs:label "decision" ; rdfs:domain ucip:ApprovalRecord .
+
 ucip:status a owl:DatatypeProperty ; rdfs:label "status" ; rdfs:domain ucip:Hypothesis ; rdfs:range xsd:string .
 ucip:confidence a owl:DatatypeProperty ; rdfs:label "confidence" ; rdfs:range xsd:decimal .
 ucip:source a owl:DatatypeProperty ; rdfs:label "source" .
@@ -82,6 +118,23 @@ ucip:HypothesisShape a sh:NodeShape ;
                 "inconclusive" "independently_replicated" ) ;
         sh:message "Every Hypothesis needs exactly one status from the allowed set." ;
     ] .
+
+ucip:ClaimShape a sh:NodeShape ;
+    sh:targetClass ucip:Claim ;
+    sh:property [ sh:path ucip:text ; sh:minCount 1 ; sh:maxCount 1 ; sh:message "A claim states exactly one text." ] ;
+    sh:or ( [ sh:path ucip:GROUNDED_IN ; sh:minCount 1 ] [ sh:path ucip:USED_INPUT ; sh:minCount 1 ] ) ;
+    sh:message "A claim must be grounded in a passage or derived from recorded inputs." .
+
+ucip:SourceVersionShape a sh:NodeShape ;
+    sh:targetClass ucip:SourceVersion ;
+    sh:property [ sh:path ucip:versionLabel ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path ucip:correctionStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "none" "corrected" "retracted" "unknown" ) ] .
+
+ucip:ApprovalRecordShape a sh:NodeShape ;
+    sh:targetClass ucip:ApprovalRecord ;
+    sh:property [ sh:path ucip:decision ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "approve" "deny" ) ] ;
+    sh:property [ sh:path ucip:APPROVES ; sh:minCount 1 ] .
 
 ucip:EvidenceShape a sh:NodeShape ;
     sh:targetClass ucip:Evidence ;

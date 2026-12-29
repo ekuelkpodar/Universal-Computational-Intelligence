@@ -395,3 +395,62 @@ M6 closed: full suite 990 passed, 21 skipped (436 s) with `UCIP_TEST_DATABASE_UR
 ## Open gates
 
 Next: M7 (evidence panel, ontology, contracts, integrations).
+
+## M7: evidence panel, ontology, literature, lifecycle, contracts, integrations
+
+| Requirement | State | Evidence |
+|---|---|---|
+| Evidence panel: split timeline, initialization vs forecast, policy version, baseline, native errors, uncertainty, passed and missing checks, conflicts, reproducibility, data tables, job links | done | `apps/web/src/components/EvidencePanel.tsx` (Evidence tab of an investigation) reading `ucip.result-summary/1` from `evidence/summary.py`; every value is copied from the record, and a missing value shows its reason |
+| Chart downsampling and full-resolution export | done | display-only min/max bucketing (`lib/evidence.ts::displayIndices`), notice of points shown, CSV of stored points, link to the full-resolution evidence artifact; `evidence.test.ts` (vitest, 4 tests), `test_api_openapi_and_web_agree` (export hash = evidence hash) |
+| Legacy records and unavailable optional services | done | `summarize` marks legacy records with warnings and accepts minimal records; `optional_services` lists what is unavailable; schema-checked in `test_discovery_summary_conforms` |
+| OpenAPI, SDK, CLI, MCP and web updated together | done | `GET /discovery/runs/{id}/summary`, `UCIP.evidence_summary`, `ucip evidence-summary`, MCP `get_evidence_summary`; `test_sdk_cli_and_mcp_agree`; the web schema constant is checked against Python |
+| MCP applies the same read and write rule | done (gap fixed) | `get_job` and `cancel_job` previously skipped the owner check; `test_mcp_applies_the_read_rule` |
+| Ontology: theories, equations, variables, constraints, datasets, observations, claims, experiments, interventions, approval records | done | UCIP ontology 0.2.0 (`engines/knowledge_graph.py`) plus SHACL shapes for Claim, SourceVersion and ApprovalRecord; `test_graph_conforms_to_shapes` |
+| Versioned citations, contradiction queries, claim-to-input traversal | done | `knowledge/evidence_graph.py` (`citation`, `contradictions`, `claim_inputs` via SPARQL property paths); `test_graph_contradictions_citations_and_traversal` |
+| Local literature retrieval on licensed fixtures; passage grounding; date, version and correction status | done | `knowledge/literature.py` (BM25, latest version by default, retracted never supports); `examples/literature_fixtures/corpus.json` (invented sources, CC0, labelled); `ucip literature` |
+| Irrelevant documents, contradictory evidence, abstention | done | `test_irrelevant_and_retracted_only_questions_abstain`, `test_contradictory_evidence_is_reported_not_resolved`, `test_grounded_answer_cites_passage_version_date_and_correction` |
+| Generated text cannot alter results, approvals or hypothesis status | done | retrieval and graph building are pure; `test_literature_cannot_alter_results_approvals_or_hypotheses` fingerprints the store before and after |
+| Research lifecycle, question to reporting, on the existing roles | done (map); partial (stages) | `discovery/lifecycle.py`: 18 stages, 12 implemented and 6 partial, each with its gap stated; `test_every_lifecycle_stage_is_mapped_honestly` |
+| Planner vs fixed workflow under equal budgets: replication rate, spurious support, time, cost | done | `studies/planner_comparison.py`, `benchmarks/planner_comparison/run.py` → `docs/validation/planner_comparison/`; `test_planners_respect_equal_budgets_and_report_all_metrics` |
+| Versioned JSON Schema contracts (graph snapshot, event stream, run request, evidence bundle, result summary, approval decision) | done | `contracts/v1/*.schema.json`, `ucip.contracts.validate` (schema plus semantic rules); `test_every_contract_is_a_valid_versioned_schema`, `test_semantic_rules_beyond_the_schema` |
+| End-to-end fixture NDE → UCIP → CII with an independent AEGIS-T2A approval boundary | done (synthetic) | `integrations/critical_infrastructure.py`, `integrations/approval_boundary.py` (Ed25519; UCIP holds the public key only); `test_actions_are_gated_by_the_independent_boundary_and_stay_disabled` |
+| Mappings for Complexity Atlas, Cloud Ontologies, MarketAnalytics360, Regulatory Intelligence, Disease Intelligence Graph, AI Ecosystem Intelligence, defensive monitoring | documented, **unverified** | `docs/integrations/MAPPINGS.md`; no compatibility is claimed, because no real schemas were available for contract tests |
+| External actions disabled | done | `EXTERNAL_ACTIONS_ENABLED = False`; the best case is a recorded dry run; the test blocks `socket.create_connection` |
+
+### Observed results (M7)
+
+* **Planner comparison** (5 seeds × 18 synthetic questions, 260 jobs per planner per seed):
+
+  | Planner | Supported | Replicated by oracle | Spurious | Mean recall | Jobs | Seconds |
+  |---|---|---|---|---|---|---|
+  | Adaptive | 30 | 30 | 0 | 0.50 | 1195 | 47.4 |
+  | Fixed | 22 | 22 | 0 | 0.37 | 1190 | 48.7 |
+
+  The adaptive planner's advantage is ordering alone. It investigates the questions its screen ranks
+  strongest first, so more strong laws fit inside the budget. Neither planner promoted any weak law (slope
+  0.35, noise 1.0), so recall cannot exceed 0.50 in this design. The null questions produced no spurious
+  support under either planner, so this design does not tell the planners apart on spurious support.
+  The adaptive planner is deterministic code, not a language model.
+* **Literature fixtures.**
+  - Of 4 probe questions, 2 abstain: one irrelevant, one covered only by a retracted source.
+  - 1 is grounded, citing a corrected version.
+  - 1 is contested, citing both sides.
+  - The contradiction search finds 1 current contradiction and 2 when superseded versions are included.
+
+### Behaviour changes (M7)
+
+* The UCIP ontology is now version 0.2.0. It adds 10 classes, so the ontology summary now counts 20.
+* The MCP `get_job` and `cancel_job` tools return "not found" for jobs the principal may not read. Before,
+  they returned any job.
+* `list_datasets` and `list_hypotheses` in MCP are filtered by the read rule.
+
+### Risks (M7)
+
+* The evidence panel is covered by unit tests of its pure helpers and a production build. No browser test
+  drives the rendered panel yet.
+* Contradiction detection uses curated, structured claims. It does not extract claims from free text.
+* The integration mappings are proposals until they are tested against the real schemas.
+
+M7 closed: full suite 1010 passed, 21 skipped (412 s; the skips are the opt-in example runs) with PostgreSQL enabled; web `vitest` 4 passed, `npm run build` clean; `ruff`, `bandit -ll`, secret scan clean.
+
+Next: M8 (executable coverage registry for every engine algorithm).

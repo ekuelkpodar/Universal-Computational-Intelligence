@@ -72,7 +72,10 @@ packages = ["packages/ucip/src/ucip"]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["ignore::SyntaxWarning", "ignore::DeprecationWarning"]
-markers = ["slow: long-running scientific benchmarks"]
+markers = [
+    "slow: long-running scientific benchmarks",
+    "acceptance(engine, kind, reference=None): scientific acceptance test for an engine row (kind: reference, metamorphic or edge); see ucip.coverage",
+]
 
 [tool.ruff]
 line-length = 110

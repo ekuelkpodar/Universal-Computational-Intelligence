@@ -46,11 +46,13 @@ def test_benchmark_shacl_detects_violations(run):
 
 def test_constants_parse(run):
     r = run("knowledge_graph", "build_graph", rdf_text=UCIP_ONTOLOGY_TTL)
-    assert r.outputs["class_counts"]["owl:Class"] == 10
+    assert r.outputs["class_counts"]["owl:Class"] == 20  # 10 core classes + 10 from the 0.2.0 evidence extension
     assert run("knowledge_graph", "build_graph", rdf_text=UCIP_SHAPES_TTL).outputs["n_triples"] > 10
     o = run("knowledge_graph", "ontology_summary").outputs
     names = {c["iri"] for c in o["classes"]}
     assert {"ucip:Hypothesis", "ucip:Evidence", "ucip:Domain"} <= names
+    assert {"ucip:Theory", "ucip:Variable", "ucip:Constraint", "ucip:Observation", "ucip:Claim", "ucip:Intervention",
+            "ucip:ApprovalRecord", "ucip:Source", "ucip:SourceVersion", "ucip:Passage"} <= names
     props = {pp["iri"]: pp for pp in o["properties"]}
     assert "ucip:SUPPORTS_HYPOTHESIS" in props and props["ucip:SUPPORTS_HYPOTHESIS"]["range"] == ["ucip:Hypothesis"]
     assert "TransitiveProperty" in props["ucip:DERIVED_FROM"]["characteristics"]

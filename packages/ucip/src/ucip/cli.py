@@ -60,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     es = sub.add_parser("evidence-summary", help="print an investigation's evidence summary (ucip.result-summary/1)")
     es.add_argument("investigation_id")
     sub.add_parser("queue-maintain", help="requeue jobs whose worker lease expired and publish pending results")
+    lit = sub.add_parser("literature", help="answer from a local licensed corpus with passage citations, or abstain")
+    lit.add_argument("question")
+    lit.add_argument("--corpus", default=None, help="corpus JSON (default: the bundled synthetic fixtures)")
     args = ap.parse_args(argv)
 
     if args.cmd in ("backup", "orphans", "queue-maintain"):
@@ -80,6 +83,12 @@ def main(argv: list[str] | None = None) -> int:
 
             print(json.dumps({**leases.reap_expired(store), "published": leases.publish_pending(store)}, indent=2))
         return 0
+    if args.cmd == "literature":
+        from ucip.knowledge import literature as LIT
+
+        a = LIT.answer(LIT.load(args.corpus or LIT.FIXTURE), args.question)
+        print(json.dumps(a, indent=2))
+        return 0 if a["status"] != "abstained" else 3
     if args.cmd == "evidence-summary":
         from ucip.sdk.client import UCIP
 

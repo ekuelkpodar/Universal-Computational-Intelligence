@@ -1,0 +1,410 @@
+{
+  "schema": "ucip.acceptance-matrix/1",
+  "source": "UCIP Claude Code implementation brief, M8 table (review baseline)",
+  "notes": [
+    "review_status and review_algorithm_count are the review baseline; the registry reconciles them against the live catalog.",
+    "supported_range, known_failures and gaps are maintained by hand with the acceptance tests; required_tests must run and pass."
+  ],
+  "rows": [
+    {
+      "engine": "mathematical",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Sweep matrix condition numbers and precision. Compare backward error with a high-precision reference and warn on unstable forward estimates.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "numerical",
+      "review_status": "partial",
+      "review_algorithm_count": 9,
+      "proposed_test": "Keep E5 as an explicit unresolved case. Compare scaled tolerances, analytic Jacobians and sparse Jacobian structure against reference trajectories.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "statistical",
+      "review_status": "implemented",
+      "review_algorithm_count": 12,
+      "proposed_test": "Check interval coverage under heteroscedasticity and clustered observations. Report empirical coverage and Monte Carlo error.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "probability",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Compare multiple chains on a multimodal target. Require mixing diagnostics and effective sample size before summarizing uncertainty.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "graph",
+      "review_status": "implemented",
+      "review_algorithm_count": 17,
+      "proposed_test": "Check residual norms, eigenvalue multiplicity and relabeling invariance against dense fixtures.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "network_dynamics",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Replay an event stream at multiple window sizes. Confirm future edges never enter past feature snapshots.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "propagation",
+      "review_status": "implemented",
+      "review_algorithm_count": 14,
+      "proposed_test": "Compare small-graph outcomes with exact enumeration and pair intervention seeds. Report cascade-size distributions.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "simulation",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Test stable and overloaded queues. Report warm-up bias and confidence intervals across independent replications.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "agent_based",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Compare synchronous and asynchronous update rules over fixed seed sets. Quantify sensitivity to scheduler choice.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "system_dynamics",
+      "review_status": "partial",
+      "review_algorithm_count": 7,
+      "proposed_test": "Verify mass balance and delay semantics under timestep refinement using a published reference model.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "optimization",
+      "review_status": "implemented",
+      "review_algorithm_count": 15,
+      "proposed_test": "Check feasibility, dual bounds, objective gaps and timeouts independently. Separate feasible from certified optimal.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "decision",
+      "review_status": "implemented",
+      "review_algorithm_count": 10,
+      "proposed_test": "Compare small policies with exhaustive enumeration and quantify regret under misspecified transition probabilities.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "causal",
+      "review_status": "implemented",
+      "review_algorithm_count": 14,
+      "proposed_test": "Separate ATE and ATT. Record identification assumptions and test overlap failure, negative controls and latent confounding simulations.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "forecasting",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Backtest rolling origins by horizon against seasonal naive forecasts. Report interval coverage and error by regime.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "temporal",
+      "review_status": "implemented",
+      "review_algorithm_count": 13,
+      "proposed_test": "Test duplicates, time zones, daylight-saving transitions and late observations with point-in-time joins.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "spatial",
+      "review_status": "implemented",
+      "review_algorithm_count": 13,
+      "proposed_test": "Round-trip coordinate transforms near projection limits and the antimeridian. Report units and invalid regions.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "machine_learning",
+      "review_status": "implemented",
+      "review_algorithm_count": 6,
+      "proposed_test": "Add entity-disjoint nested evaluation and training-only preprocessing. Confirm duplicate records cannot cross folds.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "knowledge_graph",
+      "review_status": "partial",
+      "review_algorithm_count": 12,
+      "proposed_test": "Version vocabularies and validate shape constraints. Rebuild a named graph from the run bundle and compare query results.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "reasoning",
+      "review_status": "partial",
+      "review_algorithm_count": 8,
+      "proposed_test": "Test inconsistent premises and unsupported operators. Keep unknown outcomes separate from false conclusions.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "complexity_analysis",
+      "review_status": "implemented",
+      "review_algorithm_count": 15,
+      "proposed_test": "Compare finite-size estimates on periodic, chaotic and noisy series against matched surrogate data.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "resilience",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Compare restoration ordering with exact small-instance schedules under identical resource bounds.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "uncertainty",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Propagate correlated inputs and verify empirical interval coverage against analytic cases.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "digital_twin",
+      "review_status": "partial",
+      "review_algorithm_count": 11,
+      "proposed_test": "Replay recorded synthetic telemetry with delayed and missing readings. Require a stale-state warning and validated recalibration.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "visualization",
+      "review_status": "partial",
+      "review_algorithm_count": 19,
+      "proposed_test": "Verify displayed points, axes and units against stored results after downsampling. Include accessible tabular alternatives.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "experimentation",
+      "review_status": "partial",
+      "review_algorithm_count": 6,
+      "proposed_test": "Freeze the experiment plan and distinguish planned from exploratory comparisons. Reproduce the full trial ledger.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "symbolic_computing",
+      "review_status": "implemented",
+      "review_algorithm_count": 10,
+      "proposed_test": "Test domain restrictions, singularities and extraneous roots with symbolic and numeric cross-checks.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "information_theory",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Measure finite-sample bias on independent and known-dependent variables across estimator settings.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "signal_processing",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Recover planted frequencies under noise and missing observations. Check aliasing and boundary effects.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "control_systems",
+      "review_status": "partial",
+      "review_algorithm_count": 14,
+      "proposed_test": "Compare analytical and simulated closed-loop responses under bounded disturbances and saturation in simulation.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "game_theory",
+      "review_status": "partial",
+      "review_algorithm_count": 11,
+      "proposed_test": "Verify regret bounds on mixed strategies, multiple equilibria and degenerate payoffs.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "topological",
+      "review_status": "partial",
+      "review_algorithm_count": 10,
+      "proposed_test": "Check known Betti numbers, stability under perturbations and approximation errors under subsampling.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "multiscale",
+      "review_status": "partial",
+      "review_algorithm_count": 11,
+      "proposed_test": "Audit conservation across coupled scales and repeat at smaller synchronization steps.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "stochastic_processes",
+      "review_status": "implemented",
+      "review_algorithm_count": 12,
+      "proposed_test": "Check weak and strong convergence separately using paired paths and analytical moments.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "anomaly_detection",
+      "review_status": "implemented",
+      "review_algorithm_count": 10,
+      "proposed_test": "Assess event-level detection, delay and false alarms under benign regime shifts and missing data.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "sensitivity_analysis",
+      "review_status": "implemented",
+      "review_algorithm_count": 4,
+      "proposed_test": "Recheck FAST and Sobol on analytical cases across sample sizes. Reject unsupported dependent-input assumptions.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "inverse_problems",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Use synthetic truth with a different forward discretization. Report non-identifiability and regularization sensitivity.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "data_assimilation",
+      "review_status": "implemented",
+      "review_algorithm_count": 9,
+      "proposed_test": "Compare innovation statistics and forecast errors with an open-loop baseline under observation dropout.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "formal_verification",
+      "review_status": "partial",
+      "review_algorithm_count": 12,
+      "proposed_test": "Independently replay counterexample traces on small state machines. Preserve timeout and unknown outcomes.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "scientific_discovery",
+      "review_status": "partial",
+      "review_algorithm_count": 15,
+      "proposed_test": "Test noise-only, known equations and out-of-family systems on unseen trajectories. Evaluate structure and prediction independently.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    },
+    {
+      "engine": "autonomous_research",
+      "review_status": "partial",
+      "review_algorithm_count": 3,
+      "proposed_test": "Inject a failed winning run and enforce evidence coverage, stop conditions and a complete audit trail.",
+      "supported_range": null,
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": []
+    }
+  ]
+}
