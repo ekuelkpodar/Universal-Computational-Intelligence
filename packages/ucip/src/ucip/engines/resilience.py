@@ -329,6 +329,13 @@ def _rbd_validate(b: Block, comps: list[Block], path: str = "system") -> None:
 
 
 # ============================================================================ engine
+class StructuralChangeStudyInputs(Inputs):
+    calibration_seeds: list[int] = Field([0, 1, 2], min_length=1, max_length=4)
+    test_seeds: list[int] = Field([100, 101, 102], min_length=1, max_length=4)
+    false_alarm_budget_per_day: float = Field(0.05, gt=0, lt=1)
+    warning_window: int = Field(10, ge=1, le=30)
+
+
 class ResilienceEngine(Engine):
     id = "resilience"
     number = 21
@@ -1100,6 +1107,32 @@ class ResilienceEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ indicators
+    @algorithm("structural_change_study", inputs=StructuralChangeStudyInputs,
+               capabilities=["early_warning_study", "structural_change_detection", "frozen_calibration"],
+               backend="ucip.studies.structural_change (synthetic, offline)",
+               complexity="O(runs * days * detector cost); about 40 s for the default small study",
+               assumptions=["Synthetic dependency networks and simulated service loss only; no real-outage claim",
+                            "Seeds of the calibration and test splits must be disjoint"])
+    def structural_change_study(self, p: StructuralChangeStudyInputs, ctx) -> Out:
+        """Flagship M5 study: do structural-change detectors warn of simulated service loss earlier than traffic or
+        degree thresholds at the same calibrated false-alarm budget?"""
+        from ucip.studies.structural_change import StudyConfig, run_study
+
+        if set(p.calibration_seeds) & set(p.test_seeds):
+            raise InputValidationError("calibration and test seeds must be disjoint")
+        cfg = StudyConfig(calibration_seeds=tuple(p.calibration_seeds), test_seeds=tuple(p.test_seeds),
+                          false_alarm_budget_per_day=p.false_alarm_budget_per_day, warning_window=p.warning_window,
+                          label="workflow")
+        res = run_study(cfg, progress=lambda f, m: (ctx.check_cancelled(), ctx.progress(f, m)))
+        out = Out({k: res[k] for k in ("verdict", "best_baseline", "paired_vs_best_baseline", "detectors", "events",
+                                       "split_check", "frozen_calibration", "policy_benefit", "negative_results",
+                                       "temporal_link_prediction", "evidence", "results_digest", "limitations")})
+        out.check("splits_disjoint", all(res["split_check"].values()), res["split_check"])
+        out.check("test_controls_have_no_loss", res["events"]["test_controls_with_loss"] == 0, res["events"],
+                  severity="warning")
+        out.warnings.append("Synthetic study: results say nothing about real outages.")
+        return out
+
     @algorithm("resilience_indicators", inputs=IndicatorInputs, capabilities=["resilience_metrics", "resilience_triangle", "recovery_time"],
                backend="numpy", complexity="O(n)", references=["Bruneau et al. 2003", "Ouyang, Duenas-Osorio & Min 2012"])
     def resilience_indicators(self, p: IndicatorInputs, ctx) -> Out:

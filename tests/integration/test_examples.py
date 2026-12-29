@@ -11,9 +11,12 @@ EX = Path(__file__).resolve().parents[2] / "examples"
 SCRIPTS = sorted(EX.glob("[0-9][0-9]_*.py"))
 
 
-def test_twenty_examples_exist():
-    assert len(SCRIPTS) == 20
-    assert len(list((EX.parent / "notebooks").glob("*.ipynb"))) == 20
+def test_examples_and_generated_notebooks_match():
+    # 20 domain examples plus the M5 flagship study; every script has a generated notebook of the same stem
+    # (scripts/make_notebooks.py) and no notebook exists without its script.
+    assert len(SCRIPTS) == 21
+    notebooks = sorted(p.stem for p in (EX.parent / "notebooks").glob("*.ipynb"))
+    assert notebooks == [p.stem for p in SCRIPTS]
 
 
 @pytest.mark.skipif(os.environ.get("UCIP_RUN_EXAMPLES") != "1", reason="set UCIP_RUN_EXAMPLES=1 to run examples")

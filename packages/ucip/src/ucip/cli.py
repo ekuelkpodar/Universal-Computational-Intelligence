@@ -41,7 +41,26 @@ def main(argv: list[str] | None = None) -> int:
     bv = sub.add_parser("bundle-verify", help="verify a research bundle offline (digests, crate, chain references)")
     bv.add_argument("bundle_dir")
     bv.add_argument("--deep", action="store_true", help="also re-derive every held-out score from the evidence bytes")
+    st = sub.add_parser("study-structural-change", help="run the M5 flagship study (synthetic, offline) into OUT")
+    st.add_argument("out_dir")
+    st.add_argument("--large", action="store_true", help="opt-in larger benchmark (more seeds, 90 days)")
+    sv = sub.add_parser("study-verify", help="clean replay of a study directory: regenerate and compare its digest")
+    sv.add_argument("out_dir")
     args = ap.parse_args(argv)
+
+    if args.cmd == "study-structural-change":
+        from ucip.studies.structural_change import LARGE, StudyConfig, run_study
+
+        res = run_study(LARGE if args.large else StudyConfig(), out_dir=args.out_dir)
+        print(json.dumps({"verdict": res["verdict"], "results_digest": res["results_digest"],
+                          "report": f"{args.out_dir}/REPORT.md", "wall_s": round(res["wall_s"], 1)}, indent=2))
+        return 0
+    if args.cmd == "study-verify":
+        from ucip.studies.structural_change import verify
+
+        rep = verify(args.out_dir)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["reproduced"] else 1
 
     if args.cmd == "bundle-export":
         from ucip.evidence.bundle import export_bundle

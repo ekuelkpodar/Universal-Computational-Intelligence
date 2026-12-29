@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '../lib/api'
 import { fmtTime } from '../lib/format'
-import { setPendingWorkflow, templates, type WorkflowDef } from '../lib/workflow'
+import { builtinStudies, setPendingWorkflow, templates, type WorkflowDef } from '../lib/workflow'
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Loading, PageHeader, Table, Td, Textarea, Th, Tr } from '../components/ui'
 
 interface WfSummary {
@@ -106,6 +106,14 @@ export default function Workflows() {
               ))}
             </ul>
           )}
+          <div className="mt-3 border-t border-border pt-2">
+            <div className="mb-1 text-[11px] font-medium text-muted">Built-in studies</div>
+            {builtinStudies.map((d) => (
+              <button key={d.name} type="button" className="block cursor-pointer text-left text-xs hover:text-accent" onClick={() => openDef({ ...d, version: 1 })}>
+                {d.name}
+              </button>
+            ))}
+          </div>
           <div className="mt-3 text-[11px] text-muted">
             Domain workflows can be imported from the <Link to="/domains" className="text-accent">Domain Marketplace</Link>.
           </div>

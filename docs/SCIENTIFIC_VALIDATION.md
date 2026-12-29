@@ -232,6 +232,63 @@ known answer, a failure case, a complexity limit and an example. All of these ar
   other observations, and 3 unsupported (causal structure, function, systemic coupling). The reason for the
   unsupported three: topology alone cannot establish them.
 
+### Flagship study: structural change as early warning (M5)
+
+**Question.** Can structural change warn of simulated service loss earlier than traffic or degree thresholds, at
+the same false-alarm budget?
+
+**Data.** `ucip.studies.structural_change` generates synthetic modular dependency networks. They have:
+
+* supply and demand nodes, and redundant links between modules;
+* daily benign churn and weekly seasonal traffic;
+* 3 % of observations missing;
+* separate event and ingestion times (up to one day of delay).
+
+Each changed run has one labelled change (path removal, a shared dependency, or load concentration) followed by
+one stress 3–8 days later. Each changed run is paired with a matched control: same network, seed and stress,
+and a benign change of the same edit size. Change labels and later impact labels are stored apart from the
+observations, and detectors never receive them. A test checks that rewriting every observation ingested after a
+decision day, and poisoning the labels, leaves that day's scores unchanged.
+
+**Splits.** The study holds out graph families, seeds and the later window at once. Thresholds are calibrated
+on the calibration split to 0.05 false alarms per monitored day, then frozen under a digest before test scores
+are computed.
+
+**Protocol.** These rules are fixed in `EvalProtocol` before evaluation:
+
+* A day alerts when |score| exceeds the threshold.
+* Consecutive alert days form one episode, and the first day of an episode counts.
+* A warning is an episode that starts in [onset − 10 days, onset).
+* A miss is reported, and its lead time is not imputed.
+* Every alerted day outside an event window is one false alarm.
+
+The last rule closes a loophole found during this work. With episode-level counting, a constant alarm met the
+budget, and three detectors produced identical, meaningless rows. `test_constant_alarm_cannot_meet_the_budget`
+now guards it.
+
+**Detectors.** Baselines: persistence, traffic, degree, and the existing OddBall. Structural: spectral drift,
+role change, community drift and redundancy loss. Combined: the maximum of the structural scores. Ablations drop
+one structural member at a time.
+
+**Statistics.** Intervals are bootstrapped over independent runs. The comparison with the best baseline is a
+paired bootstrap over events. A post hoc table re-sets thresholds on the test split, as a diagnostic of
+calibration shift; it is not a deployable result.
+
+**Policies.** Simulated recovery policies run on the same runs and seeds with the same per-day edit cap: no
+action, reactive repair and alert-triggered reinforcement. Their outcomes are reported separately from detector
+performance. Temporal link prediction is optional and was skipped explicitly: no licensed TGB copy is available
+offline, and no download was attempted.
+
+**Outcome.** On the generated data, structural change did not beat the best baseline at the calibrated budget (traffic or
+degree in the small study, traffic in the large one):
+
+* small study: 6 test events, paired recall difference −0.33, 95 % CI [−0.83, 0.33];
+* opt-in large study: 18 events, −0.28, 95 % CI [−0.56, 0.00].
+
+Redundancy loss stayed within budget on test (0.026 alarms per day), while traffic exceeded it (0.053). See
+`docs/validation/structural_change*/REPORT.md`. The simple baseline winning is recorded as the result. None of
+this is evidence about real outages.
+
 ## What UCIP does not do
 
 * It does not mark hypotheses as proven or true.

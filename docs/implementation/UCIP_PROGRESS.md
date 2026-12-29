@@ -283,6 +283,57 @@ Commands:
 
 M4 closed: full suite 928 passed, 33 skipped (334 s); `ruff` and `bandit -ll` clean.
 
+## M5: flagship study (structural change as early warning of simulated service loss)
+
+| Requirement | State | Evidence |
+|---|---|---|
+| Offline deterministic small example, CLI, generated notebook, workbench workflow, opt-in larger benchmark | done | `ucip.studies.structural_change`; `ucip study-structural-change OUT [--large]`, `ucip study-verify OUT`; `examples/21_structural_change_study.py` → `notebooks/21_structural_change_study.ipynb` (`scripts/make_notebooks.py`); `resilience.structural_change_study` + `examples/workflows/structural_change_study.json` + built-in study in the Workflows page; `docs/validation/structural_change{,_large}/` |
+| Example count assertions kept meaningful | done | `test_examples_and_generated_notebooks_match`: 21 scripts, and the notebook stems must equal the script stems |
+| Synthetic modular dependency networks with redundant paths, churn, seasonality, missing events, event vs ingestion time, explicit demand; benign changes (path removal, shared dependency, load concentration); change and impact labels separate; matched negative controls; no future data or labels in features | done | `generate_run`, `RunLabels`, `visible()`; `test_features_use_only_ingested_data_and_never_labels`, `test_splits_hold_out_families_seeds_and_later_windows` (no control shows loss) |
+| Hold out families, seeds and later windows; frozen calibration and budgets; matching window, duplicate policy and misses defined before evaluation | done | `StudyConfig`, `EvalProtocol` (digest), `frozen_calibration.digest`; `test_calibration_is_frozen_before_test_scoring`, `test_matching_window_duplicates_and_misses_are_defined`, `test_constant_alarm_cannot_meet_the_budget` |
+| Persistence, traffic, degree, OddBall vs spectral drift, role change, community drift, redundancy loss; ablations | done | `DETECTORS`, `structural_combined`, `traffic_or_degree`, `ablate_*` |
+| Precision/recall, false alarms per day, lead time, misses, runtime, memory, bootstrap CIs over independent runs and events | done (runtime and memory as totals and a one-run peak, without intervals) | report tables; `_paired_recall_difference` |
+| Detector performance separate from policy benefit; paired policies with equal per-day budgets and seeds, including no action; loss over time, restoration time, cost | done | `simulate_policy` (`no_action`, `reactive_repair`, `alert_reinforce`) |
+| Optional temporal link prediction with official split, or an explicit skip | explicit skip | `temporal_link_prediction.status = skipped` (TGB not installed; no licensed copy offline; no download attempted) |
+| Replayable report, figures, baseline table, negative results, sensitivity, evidence links; clean replay tested | done | `REPORT.md`, `results.json`, `replay.json`, `figures/example_scores.svg`; `test_clean_replay_reproduces_digest`, `test_replay_detects_changed_protocol`; `ucip study-verify docs/validation/structural_change` → reproduced |
+
+Commands:
+
+* `python -m pytest -o addopts="" -q -W ignore -p no:cacheprovider tests/integration/test_structural_change_study.py` → 10 passed.
+* `ucip study-structural-change docs/validation/structural_change` (35 s), then `ucip study-verify` → reproduced.
+* `ucip study-structural-change docs/validation/structural_change_large --large` (136 s).
+
+### Observed result (M5)
+
+The simple baseline won. At the frozen 0.05 alarms-per-day budget, the best baseline warned more events than
+the structural combination:
+
+| Study | Test events | Best baseline | Baseline recall | Structural recall | Paired difference (95 % CI) |
+|---|---|---|---|---|---|
+| Small | 6 | traffic_or_degree | 0.83 | 0.50 | −0.33 [−0.83, 0.33] |
+| Large | 18 | traffic | 0.78 | 0.50 | −0.28 [−0.56, 0.00] |
+
+Traffic overshot its budget on the test families (large: 0.053 per day, against 0.046 on calibration).
+Redundancy loss stayed under budget (0.026). After a post hoc re-set of thresholds on the test split, traffic
+still led (large: 0.72 vs 0.50). Redundancy loss carries the structural combination: dropping it takes recall to
+0.0 in both studies. In the simulation, alert-triggered reinforcement reduced the loss area from 1.11 to 0.63
+for 1.2 edits. Reactive repair reached 0.57 for 11.4 edits.
+
+An earlier version of the protocol counted false alarms per episode. A constant alarm then met the budget, and
+persistence, degree and redundancy loss gave identical rows. This was found in the large run and fixed before
+the numbers above were produced.
+
+### Remaining risks (M5)
+
+* All data are synthetic. Detector rankings depend on the generator: traffic sees rerouted load directly. No
+  claim about real outages is made.
+* There are few independent events (6 small, 18 large), so intervals are wide.
+* The policy comparison caps edits per day equally, but the policies spend different totals. Spend is reported,
+  not normalised.
+* Runtime and memory have no intervals. Memory is the peak Python allocation of one run (tracemalloc), not RSS.
+
+M5 closed: full suite 939 passed, 34 skipped (390 s); example 21 runs (exit 0); `ruff` and `bandit -ll` clean.
+
 ## Open gates
 
-Next: M5 (flagship structural-change study).
+Next: M6 (durable, governed infrastructure).
