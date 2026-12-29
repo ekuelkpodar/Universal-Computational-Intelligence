@@ -22,7 +22,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import ucip
-from ucip.api.security import KeyStore, Principal, RateLimiter, can_read, principal_dependency, require
+from ucip.api.oidc import OIDCVerifier
+from ucip.api.security import (
+    KeyStore,
+    Principal,
+    can_read,
+    can_submit,
+    can_write,
+    make_rate_limiter,
+    principal_dependency,
+    require,
+)
 from ucip.core.errors import (
     AlgorithmNotFoundError,
     EngineNotFoundError,
@@ -48,6 +58,7 @@ class ExecuteBody(BaseModel):
     use_cache: bool = True
     priority: int = Field(5, ge=0, le=9)
     memory_mb: int | None = Field(None, ge=64, description="memory budget (MB) for an isolated worker above its baseline; capped by the server")
+    project_id: str | None = Field(None, max_length=120, description="project the job belongs to; project-scoped principals must be members with researcher rights")
     approvals: list[Literal["external_connection"]] = Field(
         [], description="approvals the caller grants for this run (audited); needed by live industrial reads")
 
@@ -106,8 +117,8 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     plat = platform or Platform(isolation=os.environ.get("UCIP_ISOLATION", "process"))
     if recover_on_start or (recover_on_start is None and platform is None):
         plat.recover()
-    keys = KeyStore(plat.store)
-    limiter = RateLimiter(float(os.environ.get("UCIP_RATE_PER_S", "50")), int(os.environ.get("UCIP_RATE_BURST", "200")))
+    keys = KeyStore(plat.store, oidc=OIDCVerifier.from_env())
+    limiter = make_rate_limiter(plat.store)
     auth = principal_dependency(keys, limiter)
     viewer, researcher, admin = require("viewer", auth), require("researcher", auth), require("admin", auth)
 
@@ -133,6 +144,11 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     def audit(p: Principal, action: str, target: str = "", detail: Any = None) -> None:
         plat.store.audit(p.name, action, target, detail)
+
+    def _writable(doc: dict | None, p: Principal, what: str) -> dict:
+        if not can_write(p, owned(doc, p, what)):
+            raise HTTPException(403, f"not allowed to change this {what}")
+        return doc
 
     def owned(doc: dict | None, p: Principal, what: str) -> dict:
         if doc is None or not can_read(p, doc):
@@ -233,10 +249,13 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         req = EngineRequest(engine_id=engine_id, algorithm_id=body.algorithm_id, inputs=body.inputs, parameters=body.parameters,
                             seed=body.seed, experiment_id=body.experiment_id, timeout_s=body.timeout_s, use_cache=body.use_cache,
                             approvals=body.approvals)
+        if not can_submit(p, body.project_id):
+            raise HTTPException(403, "not a member of this project with researcher rights")
         if body.approvals:
             audit(p, "approval_granted", f"{engine_id}.{body.algorithm_id}", {"approvals": body.approvals})
         try:
-            job = plat.jobs.submit(req, owner=p.name, priority=body.priority, memory_mb=body.memory_mb)
+            job = plat.jobs.submit(req, owner=p.name, priority=body.priority, memory_mb=body.memory_mb,
+                                   project_id=body.project_id)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except PermissionError as exc:
@@ -333,8 +352,8 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     @app.delete(f"{API}/datasets/{{dataset_id}}")
     def delete_dataset(dataset_id: str, p: Principal = Depends(researcher)):
         doc = owned(plat.store.datasets.get(dataset_id), p, "dataset")
-        if doc.get("owner") not in (None, p.name) and p.role != "admin":
-            raise HTTPException(403, "only the owner can delete")
+        if not can_write(p, doc):
+            raise HTTPException(403, "only the owner, or a project admin, can delete")
         plat.store.datasets.delete(dataset_id)
         audit(p, "dataset_delete", dataset_id)
         return {"deleted": dataset_id}
@@ -355,7 +374,8 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.post(f"{API}/jobs/{{job_id}}/cancel")
     def cancel_job(job_id: str, p: Principal = Depends(researcher)):
-        owned(plat.store.jobs.get(job_id), p, "job")
+        if not can_write(p, owned(plat.store.jobs.get(job_id), p, "job")):
+            raise HTTPException(403, "only the owner, or a project admin, can cancel this job")
         audit(p, "job_cancel", job_id)
         return plat.jobs.cancel(job_id)
 
@@ -619,6 +639,16 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         return Response(buf.getvalue(), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{run_id}-bundle.zip"'})
 
+    @app.get(f"{API}/discovery/runs/{{run_id}}/summary")
+    def get_evidence_summary(run_id: str, p: Principal = Depends(viewer)):
+        """Normalized evidence summary (``ucip.result-summary/1``) behind the workbench evidence panel."""
+        from ucip.evidence.summary import summarize
+
+        doc = owned(plat.store.research_projects.get(run_id), p, "investigation")
+        reps = [r for r in plat.store.research_projects.list(kind="replication", limit=500)
+                if r.get("investigation_id") == run_id and can_read(p, r)]
+        return summarize(doc, replications=reps, optional_services=plat.optional_services())
+
     @app.get(f"{API}/discovery/runs/{{run_id}}")
     def get_investigation(run_id: str, p: Principal = Depends(viewer)):
         return owned(plat.store.research_projects.get(run_id), p, "investigation")
@@ -655,7 +685,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.post(f"{API}/research/{{project_id}}/approve", status_code=202)
     def approve_research(project_id: str, body: ApprovalBody, p: Principal = Depends(researcher)):
-        owned(plat.store.research_projects.get(project_id), p, "research project")
+        _writable(plat.store.research_projects.get(project_id), p, "research project")
         plat.research.approve(project_id, body.approvals, actor=p.name)
         audit(p, "research_approval", project_id, body.approvals)
         _bg("research", "research_projects", project_id, plat.research.run, project_id, owner=p.name)
@@ -663,7 +693,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.post(f"{API}/research/{{project_id}}/cancel")
     def cancel_research(project_id: str, p: Principal = Depends(researcher)):
-        owned(plat.store.research_projects.get(project_id), p, "research project")
+        _writable(plat.store.research_projects.get(project_id), p, "research project")
         return plat.research.cancel(project_id)
 
     # --------------------------------------------------------------- knowledge
@@ -702,7 +732,7 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     @app.get(f"{API}/artifacts/{{artifact_id}}")
     def get_artifact(artifact_id: str, p: Principal = Depends(viewer)):
         meta = plat.store.artifact_meta(artifact_id)
-        if meta is None or (meta.get("owner") not in (None, p.name) and p.role != "admin"):
+        if meta is None or not can_read(p, {"owner": meta.get("owner")}):
             raise HTTPException(404, "artifact not found")
         data = plat.store.get_artifact_bytes(artifact_id)
         return Response(data, media_type="application/octet-stream",

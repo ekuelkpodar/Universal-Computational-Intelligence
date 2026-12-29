@@ -334,6 +334,64 @@ the numbers above were produced.
 
 M5 closed: full suite 939 passed, 34 skipped (390 s); example 21 runs (exit 0); `ruff` and `bandit -ll` clean.
 
+## M6: durable, governed infrastructure
+
+| Requirement | State | Evidence |
+|---|---|---|
+| Immutable uploads verified before the metadata commit; orphans handled; retention documented | done | `Store.put_artifact` (read-back hash check before INSERT); `runtime/durability.py` (`orphans`, `collect_orphans` with grace period); `test_corrupted_upload_is_never_committed`, `test_orphans_are_collected_only_after_the_grace_period` |
+| Backup and restore verification in a fresh store; ephemeral labels and export path | done | `ucip backup`, `ucip restore-drill` (manifest hash, table counts/digests, every artifact hash, sample record); `test_backup_and_restore_drill` (SQLite and PostgreSQL), `test_restore_drill_detects_a_tampered_backup`; `UCIP_EPHEMERAL_STORAGE` label |
+| Scoped project membership; OIDC through an established library | done | `runtime/membership.py`, `core/access.py` (`can_read`/`can_write`/`can_submit`), `api/oidc.py` (PyJWT + JWKS, RS256/ES256 only); `test_scoped_principals_see_only_their_projects`, `test_api_enforces_membership_role_changes_and_revocation`, `test_oidc_tokens_are_verified_strictly`, `test_oidc_memberships_in_store_override_claims` |
+| Consistent checks across objects, datasets, job events, caches, workflows, exports and MCP | done (one rule) | all interfaces call `ucip.core.access`; cache hits require the same owner and project; delete, cancel and research approval use `can_write` |
+| PostgreSQL RLS with a non-owner role; two fixture tenants; role changes; revocation; SQLite parity | done | `runtime/rls.py`, `ucip rls-install`; `tests/unit/test_rls_postgres.py` (5 tests, executed against PostgreSQL 16): policy = `can_read` for 6 principals, fail-closed connection, cross-tenant write refused, API filtered by the database with the app check disabled |
+| No credentials in logs, exports or fixtures | done | `test_backup_holds_no_plaintext_credentials`; a failed OIDC token is not logged (`test_oidc_tokens_are_verified_strictly`); fixtures generate keys at run time |
+| Bounded pools, fair scheduling, admission | done | `max_workers`, `max_queue`, `UCIP_MAX_QUEUED_PER_OWNER`; `claim_next(fair_by="owner")`; `test_fair_claim_prefers_the_owner_with_fewer_running`, `test_admission_caps_one_owners_waiting_jobs` |
+| Renewable leases, fencing tokens, attempt history, idempotent publication, cancellation, transient-only retry | done | `runtime/leases.py`, JobManager integration; `tests/unit/test_leases.py` (16 with PostgreSQL) |
+| Worker loss before and after persistence; exactly one authoritative result | done | `test_loss_before_persistence_gives_exactly_one_authoritative_result`, `test_loss_after_persistence_is_published_once`, `test_job_manager_stale_worker_cannot_overwrite`; benchmark worker-loss run: 0 stale writes accepted |
+| Approval and budget state persisted | already present (M2/M3) | research approvals and budgets live in the `research_projects` record; approvals are on the job's stored request |
+| Untrusted workloads isolated, external access denied by default | done | `deny_network()` in each isolated worker (network namespace here; Python guard fallback) unless an approval-gated algorithm has its approval; `tests/unit/test_worker_network.py` |
+| Shared rate limiting for replicas | done | `SharedRateLimiter` (`UCIP_RATE_LIMIT_SHARED=1`); `test_shared_rate_limiter_is_one_budget_across_replicas` |
+| Metrics with bounded labels: queue wait, runtime, failures, retries, cancellation, memory, throughput, transfer, cost per study | done | `runtime/metrics.py`: new peak memory, rejected, retries, leases lost, cancelled, bytes transferred, study cost; throughput from the job counters |
+| Mixed-workload benchmarks | done | `benchmarks/queue_mixed/run.py` → `docs/validation/queue_mixed/results_{postgresql,sqlite}.json` |
+| Dask/Ray/GPU only on demonstrated need, never in CI | not adopted | no demonstrated need (see runbook) |
+| Deployment and rollback runbook, restore drill results, risks; no live deploy | done | `docs/operations/RUNBOOK.md` |
+
+Test environment: a local PostgreSQL 16 cluster was started in this session at 127.0.0.1:55432. With
+`UCIP_TEST_DATABASE_URL` set, the PostgreSQL-gated tests ran instead of skipping. Earlier milestones' "skipped"
+counts were without it.
+
+### Observed results (M6)
+
+* **Restore drills.** SQLite (20 jobs, 1 MB): verified. PostgreSQL 16 (200 jobs, 20 × 0.5 MB): verified;
+  backup took 0.38 s, restore and verification 0.053 s.
+* **Fair claiming.** With 2 replicas × 2 workers, 60 bulk jobs and then 6 interactive jobs, fair claiming cut
+  the interactive median wait from 35.6 s to 7.0 s on PostgreSQL, and from 35.3 s to 8.5 s on SQLite. Bulk
+  median wait rose from 16.2 s to 19.9 s, and throughput was unchanged (1.71 / 1.76 jobs/s).
+* **Worker loss.** 6 of 12 jobs were claimed by a lost worker. All 6 were requeued, 12/12 succeeded, the stale
+  worker's 6 late writes were all refused, and every job was published once.
+
+### Behaviour changes (M6)
+
+* `can_read` now honours project scope. A principal with any membership record is scoped, and a scoped admin
+  no longer sees other projects. Principals without memberships behave as before.
+* `POST /engines/{id}/execute` accepts `project_id`. Scoped principals need researcher rights in that project.
+* Job cancellation, dataset deletion and research approval/cancel now require write rights. Before, cancel
+  and research approval only required read rights.
+* Isolated workers have no outbound network unless an approval-gated algorithm's approval is on the request.
+* PostgreSQL `init_schema` skips DDL when all tables exist, so a non-owner role can connect.
+* Job records gain `attempt`, `attempts`, `lease`, `published_at` and `usage` (payload only; no migration).
+
+### Remaining risks (M6)
+
+See `docs/operations/RUNBOOK.md` § Known risks. In short:
+
+* There was no multi-host or real-IdP test.
+* Fair-claim and admission scans are not indexed.
+* The network guard falls back to Python where namespaces are unavailable.
+* Shared rate limiting was not load-tested.
+* Leases depend on replica clocks.
+
+M6 closed: full suite 990 passed, 21 skipped (436 s) with `UCIP_TEST_DATABASE_URL` pointing at the local PostgreSQL 16 cluster; `ruff`, `bandit -ll`, secret scan clean. (The skips are opt-in examples and optional extras, listed by `pytest -rs`.)
+
 ## Open gates
 
-Next: M6 (durable, governed infrastructure).
+Next: M7 (evidence panel, ontology, contracts, integrations).

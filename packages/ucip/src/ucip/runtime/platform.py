@@ -116,6 +116,15 @@ class Platform:
 
         return ResearchOrchestrator(self)
 
+    def optional_services(self) -> dict[str, bool]:
+        """Optional components the evidence views may use; a missing one degrades its panel, nothing else."""
+        import importlib.util
+
+        return {"knowledge_graph": importlib.util.find_spec("rdflib") is not None,
+                "shape_validation": importlib.util.find_spec("pyshacl") is not None,
+                "postgresql": self.store.describe().get("backend") == "postgresql",
+                "tracing": importlib.util.find_spec("opentelemetry") is not None}
+
     def overview(self) -> dict[str, Any]:
         reg = self.registry.summary()
         s = self.store

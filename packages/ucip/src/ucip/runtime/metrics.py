@@ -157,6 +157,20 @@ JOBS_FINISHED = REGISTRY.add(Counter("ucip_jobs_finished_total", "Jobs finished,
 JOB_CACHE_HITS = REGISTRY.add(Counter("ucip_job_cache_hits_total", "Jobs answered from the result cache.", ("engine",)))
 JOB_DURATION = REGISTRY.add(Histogram("ucip_job_duration_seconds", "Job run time (start to finish).", ("engine",)))
 JOB_QUEUE_WAIT = REGISTRY.add(Histogram("ucip_job_queue_wait_seconds", "Time from submission to start.", ("engine",)))
+MEMORY_BUCKETS = (16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384)
+JOB_PEAK_MEMORY = REGISTRY.add(Histogram("ucip_job_peak_memory_mb", "Peak resident memory of isolated job workers.",
+                                         ("engine",), buckets=MEMORY_BUCKETS))
+JOBS_REJECTED = REGISTRY.add(Counter("ucip_jobs_rejected_total", "Submissions refused by admission control.",
+                                     ("reason",)))
+JOB_RETRIES = REGISTRY.add(Counter("ucip_job_retries_total", "Jobs returned to the queue after a transient loss.",
+                                   ("reason",)))
+LEASES_LOST = REGISTRY.add(Counter("ucip_job_leases_lost_total", "Workers that found their lease taken by a newer "
+                                   "attempt (their writes were fenced off)."))
+BYTES_TRANSFERRED = REGISTRY.add(Counter("ucip_bytes_transferred_total", "Bytes moved through artifact and dataset "
+                                         "storage, by direction.", ("direction",)))
+JOBS_CANCELLED = REGISTRY.add(Counter("ucip_jobs_cancelled_total", "Jobs cancelled, queued or running.", ("engine",)))
+STUDY_COST = REGISTRY.add(Counter("ucip_study_cost_cpu_seconds_total", "Job CPU-wall seconds attributed to a study "
+                                  "kind (bounded: algorithm id, not run id).", ("study",)))
 
 
 def register_job_gauges(jobs: Any) -> None:

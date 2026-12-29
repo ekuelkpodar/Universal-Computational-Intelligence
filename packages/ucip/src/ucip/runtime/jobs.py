@@ -37,7 +37,7 @@ from ucip.core.schemas import (
     utcnow,
 )
 from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, stable_hash, to_jsonable
-from ucip.runtime import metrics
+from ucip.runtime import leases, metrics
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
 from ucip.runtime.mp import worker_context
 from ucip.runtime.store import Store, get_store
@@ -78,8 +78,40 @@ def threadpool_controller() -> Any:
     return _THREADPOOL_CONTROLLER
 
 
+def deny_network() -> str:
+    """Cut this process off from the network. Returns how: ``namespace`` (an empty network namespace, which
+    the kernel enforces; only loopback, which is down) or ``python-guard`` (socket creation for internet
+    families refused inside Python; native code could bypass it, so the limits record says which applied)."""
+    import socket
+
+    how = "python-guard"
+    for flags in (getattr(os, "CLONE_NEWNET", 0), getattr(os, "CLONE_NEWNET", 0) | getattr(os, "CLONE_NEWUSER", 0)):
+        if not flags or not hasattr(os, "unshare"):
+            break
+        try:
+            os.unshare(flags)
+            how = "namespace"
+            break
+        except OSError:
+            continue
+    real = socket.socket
+
+    class _Guarded(real):  # type: ignore[misc, valid-type]
+        def __init__(self, family=-1, type=-1, proto=-1, fileno=None):  # noqa: A002 - socket's own signature
+            fam = socket.AF_INET if family == -1 else family
+            if fileno is None and fam in (socket.AF_INET, socket.AF_INET6):
+                raise PermissionError("network access is disabled for this job (external access requires approval)")
+            super().__init__(family, type, proto, fileno)
+
+    socket.socket = _Guarded  # type: ignore[misc]
+    socket.create_connection = lambda *a, **k: (_ for _ in ()).throw(  # type: ignore[assignment]
+        PermissionError("network access is disabled for this job (external access requires approval)"))
+    return how
+
+
 def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | None, cpu_s: float | None,
-                threads: int | None = None, max_output_elements: int | None = None) -> None:
+                threads: int | None = None, max_output_elements: int | None = None,
+                allow_network: bool = False) -> None:
     """Entry point of an isolated worker process."""
     try:
         os.setsid()  # own process group: the supervisor kills helpers this job starts along with it
@@ -89,7 +121,8 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
     # but if another component started the forkserver without the preload they are loaded here
     get_registry()
     baseline_mb = _vm_size_mb()
-    applied: dict[str, Any] = {"baseline_mb": baseline_mb}
+    applied: dict[str, Any] = {"baseline_mb": baseline_mb,
+                               "network": "allowed (approved external access)" if allow_network else deny_network()}
     try:
         import resource
 
@@ -136,6 +169,8 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
         ctx = ExecutionContext(execution_id=execution_id, seed=req.seed, timeout_s=req.timeout_s, progress_cb=progress,
                                artifact_sink=sink, max_output_elements=max_output_elements)
         res = reg.get(req.engine_id).execute(req, ctx)
+        import resource as _r
+        conn.send(("usage", {"peak_rss_mb": _r.getrusage(_r.RUSAGE_SELF).ru_maxrss / 1024}))  # Linux: KiB
         conn.send(("result", res.model_dump_json()))
     except MemoryError:
         conn.send(("error", "MemoryError: worker exceeded its memory limit"))
@@ -240,8 +275,16 @@ class JobManager:
                  isolation: str = "thread", default_timeout_s: float = 600.0, max_queue: int = 1000,
                  default_memory_mb: int | None = 4096, max_memory_mb: int | None = None,
                  worker_threads: int | None = None, max_output_elements: int | None = None,
-                 shared_queue: bool | None = None) -> None:
+                 shared_queue: bool | None = None, max_queued_per_owner: int | None = None,
+                 lease_s: float | None = None, max_attempts: int | None = None, fair: bool = True) -> None:
         self.store = store or get_store()
+        # admission: a cap on one submitter's waiting jobs, so a burst from one owner cannot fill the whole queue
+        env_cap = os.environ.get("UCIP_MAX_QUEUED_PER_OWNER")
+        self.max_queued_per_owner = max_queued_per_owner or (int(env_cap) if env_cap else None)
+        self.lease_s = lease_s or leases.LEASE_S
+        self.max_attempts = max_attempts or leases.MAX_ATTEMPTS
+        self.fair = fair
+        self._tokens: dict[str, int] = {}  # fencing token of each shared-queue job this process runs
         # Shared queue: jobs wait in the store and any process using it (other replicas included) may run them.
         # Otherwise jobs wait in this process's memory and only it runs them.
         self.shared_queue = (os.environ.get("UCIP_SHARED_QUEUE", "").lower() in ("1", "true", "yes")
@@ -289,11 +332,26 @@ class JobManager:
         self._wake.set()
 
     def _heartbeat_loop(self) -> None:
-        while not self._hb_stop.wait(HEARTBEAT_INTERVAL_S):
+        while not self._hb_stop.wait(min(HEARTBEAT_INTERVAL_S, self.lease_s / 3)):
             try:
                 self.store.heartbeat(supervisor_tag())
+                for job_id, token in list(self._tokens.items()):
+                    if not leases.renew(self.store, job_id, token, self.lease_s):
+                        metrics.LEASES_LOST.inc()
+                if self.shared_queue:
+                    self.maintain()
             except Exception:  # a database hiccup must not kill the job manager; the next beat retries
                 log.warning("heartbeat write failed", exc_info=True)
+
+    def maintain(self) -> dict[str, Any]:
+        """Return jobs whose worker vanished (expired lease) to the queue, or fail them after ``max_attempts``,
+        and publish finished jobs whose worker died between persisting the result and publishing it."""
+        out = leases.reap_expired(self.store, max_attempts=self.max_attempts)
+        if out["requeued"]:
+            metrics.JOB_RETRIES.inc(len(out["requeued"]), reason="worker_lost")
+            self._wake.set()
+        out["published"] = leases.publish_pending(self.store)
+        return out
 
     # --------------------------------------------------------------- public
     def submit(self, request: EngineRequest, *, owner: str | None = None, priority: int = 5, project_id: str | None = None,
@@ -308,7 +366,11 @@ class JobManager:
         if memory_mb is not None and not (64 <= memory_mb <= self.max_memory_mb):
             raise ValueError(f"memory_mb must be between 64 and {self.max_memory_mb}")
         if self._queued_count() >= self.max_queue:
+            metrics.JOBS_REJECTED.inc(reason="queue_full")
             raise RuntimeError("job queue is full; try again later")
+        if self.max_queued_per_owner is not None and self._queued_for(owner) >= self.max_queued_per_owner:
+            metrics.JOBS_REJECTED.inc(reason="owner_quota")
+            raise RuntimeError(f"admission refused: {self.max_queued_per_owner} jobs of this owner are already waiting")
         used: list[str] = list(request.dataset_refs)
         inputs = resolve_refs(request.inputs, datasets=self.datasets, used=used)
         params = resolve_refs(request.parameters, datasets=self.datasets, used=used)
@@ -359,6 +421,13 @@ class JobManager:
             self._q.put((priority, next(self._seq), job_id, resolved.model_dump_json(), cacheable, memory_mb))
         return job
 
+    def _queued_for(self, owner: str | None) -> int:
+        with self.store.db.connection() as c:
+            n = 0
+            for (payload,) in c.execute("SELECT payload FROM jobs WHERE status='queued'").fetchall():
+                n += json.loads(payload).get("owner") == owner
+        return n
+
     def _queued_count(self) -> int:
         return self.store.jobs.count(status="queued") if self.shared_queue else self._q.qsize()
 
@@ -371,6 +440,8 @@ class JobManager:
         n = 0
         for st in ("queued", "running"):
             for job in self.store.jobs.list(status=st, limit=100_000):
+                if st == "running" and job.get("lease"):
+                    continue  # leased (shared queue): an expired lease is requeued or failed by maintain()
                 if job["id"] in self._cancel or supervisor_alive(job.get("supervisor"), self.store):
                     continue  # still owned by this or another live process
                 if st == "queued" and (job.get("queue") or {}).get("shared") and self.shared_queue:
@@ -482,7 +553,11 @@ class JobManager:
             if doc.get("status") != "queued":
                 return None
             out["ok"] = True
-            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running"}
+            attempt = int(doc.get("attempt") or 0) + 1
+            hist = [*(doc.get("attempts") or []), {"attempt": attempt, "holder": supervisor_tag(),
+                                                   "started_at": utcnow().isoformat(), "outcome": None}]
+            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running",
+                    "attempt": attempt, "attempts": hist}
 
         try:
             doc = self.store.jobs.modify(job_id, fn)
@@ -493,11 +568,17 @@ class JobManager:
     def _claim_shared(self) -> tuple[str, dict[str, Any], str, bool, int | None] | None:
         """Take the next queued job from the shared queue in the store, whichever process submitted it."""
         # only jobs submitted to the shared queue: a server running its own in-memory queue keeps its jobs
-        job = self.store.jobs.claim_next("queued", {"status": "running", "started_at": utcnow().isoformat(),
-                                                    "message": "running", "supervisor": supervisor_tag()},
-                                         where={"shared_queue": True})
+        holder = supervisor_tag()
+
+        def fields(doc: dict[str, Any]) -> dict[str, Any]:
+            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running",
+                    "supervisor": holder, **leases.claim_fields(doc, holder, self.lease_s)}
+
+        job = self.store.jobs.claim_next("queued", fields, where={"shared_queue": True},
+                                         fair_by="owner" if self.fair else None)
         if job is None:
             return None
+        self._tokens[job["id"]] = job["lease"]["token"]
         self._cancel.setdefault(job["id"], threading.Event())
         try:
             req = EngineRequest.model_validate(job["request"])
@@ -571,7 +652,10 @@ class JobManager:
                   "timeout_enforcement": "kill" if process else "cooperative",
                   "memory_mb": mem if process else None, "cpu_s": timeout * 2 if process else None,
                   "threads": self.worker_threads if process else None}
-        self.store.jobs.update(job_id, limits=limits)
+        if not self._fenced(job_id, limits=limits):
+            self._tokens.pop(job_id, None)
+            self._cancel.pop(job_id, None)
+            return ExecutionStatus.FAILED, "lease_lost"
         if process:
             status, result, err, kind = self._run_process(job_id, req_json, req, timeout, mem)
         else:
@@ -581,14 +665,26 @@ class JobManager:
         if result is not None:
             # hash before large outputs move to artifacts, so reproductions compare the actual values
             outputs_hash = stable_hash(result.get("outputs"))
-            self.store.jobs.update(job_id, outputs_hash=outputs_hash)
+            self._fenced(job_id, outputs_hash=outputs_hash)
             result = self._externalize_large(result, job.get("owner"))
         if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
             self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash, result)
-        self._finish(job_id, status, result, err, failure_kind=kind)
+        authoritative = self._finish(job_id, status, result, err, failure_kind=kind)
+        if not authoritative:  # another attempt owns the job now: its result stands, this one is discarded
+            metrics.LEASES_LOST.inc()
+            log.warning("job %s: result discarded, lease lost to a newer attempt", job_id)
+            return status, "lease_lost"
         if status == ExecutionStatus.SUCCEEDED and cacheable:
             self.store.cache_put(job["cache_key"], job_id)
+        leases.publish_once(self.store, job_id, {"status": status.value, "by": supervisor_tag()})
         return status, kind
+
+    def _fenced(self, job_id: str, **fields: Any) -> bool:
+        """Write fields only while this process still holds the job's lease (always, for unleased jobs)."""
+        try:
+            return leases.fenced_update(self.store, job_id, self._tokens.get(job_id), fields) is not None
+        except KeyError:
+            return False
 
     def _sink(self, job_id: str):
         owner = (self.store.jobs.get(job_id) or {}).get("owner")
@@ -617,13 +713,16 @@ class JobManager:
         ctx = worker_context()
         cpu_s = timeout * 2
         parent_conn, child_conn = ctx.Pipe(duplex=False)
+        algo_md = (lambda e: e.algorithm_metadata(e._algo(req.algorithm_id)))(self.registry.get(req.engine_id))
+        # external reads are allowed only for algorithms that require a person's approval, and only once granted
+        allow_net = bool(algo_md.approval_required) and algo_md.approval_required in req.approvals
         proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, cpu_s, self.worker_threads,
-                                                          self.max_output_elements),
+                                                          self.max_output_elements, allow_net),
                            daemon=True)
         proc.start()
         sink = self._sink(job_id)
         child_conn.close()
-        self.store.jobs.update(job_id, worker_pid=proc.pid)
+        self._fenced(job_id, worker_pid=proc.pid)
         t0 = time.time()
         ev = self._cancel[job_id]
         try:
@@ -648,7 +747,10 @@ class JobManager:
                         sink(name, data, media_type, description, artifact_id=art_id)
                     elif msg[0] == "limits":
                         job_limits = (self.store.jobs.get(job_id) or {}).get("limits") or {}
-                        self.store.jobs.update(job_id, limits={**job_limits, **msg[1]})
+                        self._fenced(job_id, limits={**job_limits, **msg[1]})
+                    elif msg[0] == "usage":
+                        metrics.JOB_PEAK_MEMORY.observe(msg[1]["peak_rss_mb"], engine=req.engine_id)
+                        self._fenced(job_id, usage=msg[1])
                     elif msg[0] == "result":
                         res = json.loads(msg[1])
                         status = ExecutionStatus(res["status"])
@@ -686,16 +788,23 @@ class JobManager:
         status, checked and written in one transaction (a queued job cancelled while a worker claims it)."""
         seen: dict[str, Any] = {}
 
+        token = self._tokens.pop(job_id, None)
+
         def fields(doc: dict[str, Any]) -> dict[str, Any] | None:
             if only_if_status is not None and doc.get("status") != only_if_status:
                 return None
+            if token is not None and (doc.get("lease") or {}).get("token") != token:
+                return None  # fenced: a newer attempt holds the job
             seen.update(doc)
+            hist = [dict(a) for a in doc.get("attempts") or []]
+            if hist and hist[-1].get("outcome") is None:
+                hist[-1].update(outcome=status.value, ended_at=utcnow().isoformat())
             started = doc.get("started_at")
             runtime = (utcnow() - _parse_ts(started)).total_seconds() if started else None
             seen["_runtime"] = runtime
             return {"status": status.value, "result": to_jsonable(result), "error": err, "ended_at": utcnow().isoformat(),
                     "progress": 1.0 if status == ExecutionStatus.SUCCEEDED else doc.get("progress", 0.0),
-                    "message": status.value, "runtime_s": runtime,
+                    "message": status.value, "runtime_s": runtime, "attempts": hist, "lease": None,
                     "failure_kind": failure_kind if status != ExecutionStatus.SUCCEEDED else None}
 
         try:
@@ -710,6 +819,10 @@ class JobManager:
                                   failure_kind=(failure_kind or "") if status != ExecutionStatus.SUCCEEDED else "")
         if runtime is not None:
             metrics.JOB_DURATION.observe(runtime, engine=engine)
+            if str(job.get("algorithm_id", "")).endswith("_study"):  # bounded label set: study algorithm ids
+                metrics.STUDY_COST.inc(runtime, study=job["algorithm_id"])
+            if status == ExecutionStatus.CANCELLED:
+                metrics.JOBS_CANCELLED.inc(engine=engine)
         with self._lock:
             key = status.value if status.value in self._stats else None
             if key:

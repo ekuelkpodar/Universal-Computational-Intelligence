@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,13 @@ class BlobStore:
         raise NotImplementedError
 
     def describe(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def list(self) -> Iterator[tuple[str, float]]:
+        """Every stored digest with its modification time (seconds since the epoch)."""
+        raise NotImplementedError
+
+    def delete(self, sha: str) -> None:
         raise NotImplementedError
 
 
@@ -66,6 +74,14 @@ class LocalBlobStore(BlobStore):
 
     def describe(self) -> dict[str, Any]:
         return {"backend": "local", "root": str(self.root)}
+
+    def list(self) -> Iterator[tuple[str, float]]:
+        for p in self.root.glob("??/*"):
+            if _SHA.fullmatch(p.name):
+                yield p.name, p.stat().st_mtime
+
+    def delete(self, sha: str) -> None:
+        self._path(sha).unlink(missing_ok=True)
 
 
 class S3BlobStore(BlobStore):
@@ -110,6 +126,18 @@ class S3BlobStore(BlobStore):
             if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
                 raise FileNotFoundError(sha) from None
             raise
+
+    def list(self) -> Iterator[tuple[str, float]]:
+        pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket,
+                                                                      Prefix=f"{self.prefix}/" if self.prefix else "")
+        for page in pages:
+            for obj in page.get("Contents", []):
+                name = obj["Key"].rsplit("/", 1)[-1]
+                if _SHA.fullmatch(name):
+                    yield name, obj["LastModified"].timestamp()
+
+    def delete(self, sha: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=self._key(sha))
 
     def describe(self) -> dict[str, Any]:
         return {"backend": "s3", "bucket": self.bucket, "prefix": self.prefix, "endpoint_url": self.endpoint_url}

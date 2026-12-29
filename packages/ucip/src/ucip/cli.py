@@ -46,7 +46,57 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--large", action="store_true", help="opt-in larger benchmark (more seeds, 90 days)")
     sv = sub.add_parser("study-verify", help="clean replay of a study directory: regenerate and compare its digest")
     sv.add_argument("out_dir")
+    bk = sub.add_parser("backup", help="copy the configured store into a new directory (SQLite + bytes + manifest)")
+    bk.add_argument("out_dir")
+    rd = sub.add_parser("restore-drill", help="restore a backup into a fresh store and verify every row and byte")
+    rd.add_argument("backup_dir")
+    rd.add_argument("--into", default=None, help="restore here instead of a temporary directory")
+    og = sub.add_parser("orphans", help="list (or with --delete, remove) artifact bytes no record refers to")
+    og.add_argument("--delete", action="store_true")
+    og.add_argument("--grace-s", type=float, default=None, help="only bytes older than this (default 24 h)")
+    ri = sub.add_parser("rls-install", help="enable PostgreSQL row-level security (run as the table owner)")
+    ri.add_argument("--admin-database-url", required=True)
+    ri.add_argument("--app-role", required=True, help="the non-owner role the API connects as")
+    es = sub.add_parser("evidence-summary", help="print an investigation's evidence summary (ucip.result-summary/1)")
+    es.add_argument("investigation_id")
+    sub.add_parser("queue-maintain", help="requeue jobs whose worker lease expired and publish pending results")
     args = ap.parse_args(argv)
+
+    if args.cmd in ("backup", "orphans", "queue-maintain"):
+        from ucip.runtime import durability
+        from ucip.runtime.store import Store
+
+        store = Store()
+        if args.cmd == "backup":
+            res = durability.backup(store, args.out_dir, progress=lambda m: print(m, file=sys.stderr))
+            print(json.dumps({"backup": args.out_dir, "rows": {t: v["rows"] for t, v in res["tables"].items()},
+                              "artifacts": len(res["artifacts"]), "next": f"ucip restore-drill {args.out_dir}"},
+                             indent=2))
+        elif args.cmd == "orphans":
+            kw = {"grace_s": args.grace_s} if args.grace_s is not None else {}
+            print(json.dumps(durability.collect_orphans(store, dry_run=not args.delete, **kw), indent=2))
+        else:
+            from ucip.runtime import leases
+
+            print(json.dumps({**leases.reap_expired(store), "published": leases.publish_pending(store)}, indent=2))
+        return 0
+    if args.cmd == "evidence-summary":
+        from ucip.sdk.client import UCIP
+
+        print(json.dumps(UCIP.local().evidence_summary(args.investigation_id), indent=2, default=str))
+        return 0
+    if args.cmd == "restore-drill":
+        from ucip.runtime.durability import restore_drill
+
+        rep = restore_drill(args.backup_dir, into=args.into)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["verified"] else 1
+    if args.cmd == "rls-install":
+        from ucip.runtime import rls
+
+        rls.install(args.admin_database_url, args.app_role)
+        print(f"row-level security enabled on {len(rls.RLS_TABLES)} tables for role {args.app_role}")
+        return 0
 
     if args.cmd == "study-structural-change":
         from ucip.studies.structural_change import LARGE, StudyConfig, run_study

@@ -7,6 +7,7 @@ import { useDataset, type LauncherTarget } from '../../lib/queries'
 import { runJob } from '../../lib/run'
 import type { Dict } from '../../lib/types'
 import { DatasetSelect } from '../../components/DatasetSelect'
+import { EvidencePanel } from '../../components/EvidencePanel'
 import { JsonTree } from '../../components/JsonTree'
 import { LabLauncher } from '../../components/LabLauncher'
 import { Latex } from '../../components/Latex'
@@ -425,6 +426,7 @@ function InvestigationView({ id }: { id: string }) {
       </Card>
       <Tabs
         tabs={[
+          { id: 'evidence', label: 'Evidence' },
           { id: 'cands', label: `Candidates (${cands.length})` },
           { id: 'fit', label: 'Observed vs predicted' },
           { id: 'hyp', label: `Hypotheses (${inv.hypothesis_ids?.length ?? 0})` },
@@ -432,6 +434,9 @@ function InvestigationView({ id }: { id: string }) {
           { id: 'raw', label: 'Raw record' },
         ]}
       >
+        <TabPanel id="evidence">
+          {RUNNING.has(inv.status) ? <EmptyState title="Evidence appears when the investigation finishes" /> : <EvidencePanel runId={inv.id} />}
+        </TabPanel>
         <TabPanel id="cands">
           {cands.length === 0 ? (
             <EmptyState title={RUNNING.has(inv.status) ? 'Candidates appear after the mechanism and comparison stages' : 'No candidates were produced'} />

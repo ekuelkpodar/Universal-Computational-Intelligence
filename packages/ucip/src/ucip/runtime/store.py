@@ -26,6 +26,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ucip.core.schemas import ComputationalArtifact, new_id, utcnow
 from ucip.core.serialization import to_jsonable
+from ucip.runtime import metrics
 from ucip.runtime.blobs import BlobStore, blob_store_from_env
 
 COLLECTIONS = ("datasets", "jobs", "experiments", "models", "hypotheses", "workflows", "workflow_runs",
@@ -144,6 +145,8 @@ class PostgresBackend(_SQLBackend):
                                    kwargs={"autocommit": True, "application_name": "ucip"})
         self.pool.wait(timeout=float(os.environ.get("UCIP_DB_CONNECT_TIMEOUT_S", "15")))
         self._local = threading.local()
+        # row-level security: every transaction states who is asking (see ucip.runtime.rls)
+        self.rls = os.environ.get("UCIP_RLS", "").lower() in ("1", "true", "yes")
 
     @contextmanager
     def connection(self):
@@ -153,10 +156,24 @@ class PostgresBackend(_SQLBackend):
             return
         with self.pool.connection() as conn, conn.transaction():
             self._local.conn = _PgConn(conn)
+            if self.rls:
+                from ucip.runtime import rls
+
+                rls.apply(self._local.conn)
             try:
                 yield self._local.conn
             finally:
                 self._local.conn = None
+
+    def init_schema(self) -> None:
+        # a deployment running as a non-owner role (row-level security) cannot run DDL; the owner created the
+        # schema, so skip it when every table is already there
+        names = [*COLLECTIONS, "artifacts", "cache"]
+        with self.connection() as c:
+            have = {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()").fetchall()}
+        if set(names) <= have:
+            return
+        super().init_schema()
 
     def json_eq(self, key: str) -> str:
         return f"(payload::jsonb -> '{key}') = ?::jsonb"
@@ -234,12 +251,16 @@ class Collection:
     def update(self, doc_id: str, **fields: Any) -> dict[str, Any]:
         return self.modify(doc_id, lambda _doc: fields)
 
-    def claim_next(self, status: str, fields: dict[str, Any], where: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    def claim_next(self, status: str, fields: dict[str, Any] | Callable[[dict[str, Any]], dict[str, Any]],
+                   where: dict[str, Any] | None = None, *, fair_by: str | None = None,
+                   window: int = 50) -> dict[str, Any] | None:
         """Atomically take the next document with ``status`` (lowest ``priority``, then oldest) and merge ``fields``.
 
         The shared job queue: any number of processes, on any number of hosts, may call this at once and each
         document is handed to exactly one of them (``FOR UPDATE SKIP LOCKED`` on PostgreSQL; on SQLite the
-        write transaction is exclusive).
+        write transaction is exclusive). ``fields`` may be a function of the claimed document (fencing tokens).
+        With ``fair_by`` (a top-level key such as ``owner``) the first ``window`` candidates are considered and the
+        one whose key has the fewest documents already running is taken, so one submitter cannot starve others.
         """
         q, args = f"SELECT id, payload FROM {self.name} WHERE status=?", [status]  # nosec B608: identifier from the COLLECTIONS whitelist
         for k, v in (where or {}).items():
@@ -247,13 +268,23 @@ class Collection:
                 raise ValueError("invalid filter key")
             q += " AND " + self._db.json_eq(k)  # key validated above; value bound
             args.append(self._db.json_arg(v))
-        q += f" ORDER BY {self._db.priority_expr}, created_at, id LIMIT 1{self._db.skip_locked}"
+        if fair_by is not None and not fair_by.replace("_", "").isalnum():
+            raise ValueError("invalid fairness key")
+        q += f" ORDER BY {self._db.priority_expr}, created_at, id LIMIT {int(window) if fair_by else 1}{self._db.skip_locked}"
         with self._db.connection() as c:
-            row = c.execute(q, args).fetchone()
-            if row is None:
+            rows = c.execute(q, args).fetchall()
+            if not rows:
                 return None
+            row = rows[0]
+            if fair_by and len(rows) > 1:
+                running: dict[Any, int] = {}
+                for (payload,) in c.execute(f"SELECT payload FROM {self.name} WHERE status='running'").fetchall():  # nosec B608: identifier from the COLLECTIONS whitelist
+                    key = json.loads(payload).get(fair_by)
+                    running[key] = running.get(key, 0) + 1
+                # stable: among equal load the queue order (priority, then age) decides
+                row = min(rows, key=lambda r: running.get(json.loads(r[1]).get(fair_by), 0))
             doc = json.loads(row[1])
-            doc.update(to_jsonable(fields))
+            doc.update(to_jsonable(fields(doc) if callable(fields) else fields))
             self._write(c, doc, row[0], None)
             return doc
 
@@ -338,6 +369,11 @@ class Store:
                      description: str = "", owner: str | None = None, artifact_id: str | None = None) -> ComputationalArtifact:
         sha = hashlib.sha256(data).hexdigest()
         self.blobs.put(sha, data)
+        # verify the stored bytes before the metadata row makes the artifact visible: a truncated or corrupted
+        # upload is never committed (bytes left behind without a row are orphans; see ucip.runtime.durability)
+        if hashlib.sha256(self.blobs.get(sha)).hexdigest() != sha:
+            raise OSError(f"artifact upload {sha[:12]}: stored bytes do not match; metadata not written")
+        metrics.BYTES_TRANSFERRED.inc(len(data), direction="write")
         art = ComputationalArtifact(name=_safe_name(name), media_type=media_type, sha256=sha, size_bytes=len(data),
                                     uri=f"ucip-artifact://{sha}", description=description)
         if artifact_id is not None:  # an id minted by an isolated worker, so its result can reference it
@@ -361,6 +397,7 @@ class Store:
         if not (len(sha) == 64 and all(ch in "0123456789abcdef" for ch in sha)):
             raise ValueError("corrupt artifact record")
         data = self.blobs.get(sha)
+        metrics.BYTES_TRANSFERRED.inc(len(data), direction="read")
         if hashlib.sha256(data).hexdigest() != sha:
             raise ValueError(f"artifact {artifact_id}: stored bytes do not match their SHA-256")
         return data

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ucip.local/contracts/v1/run-request.schema.json",
+  "title": "UCIP run request",
+  "version": "1.0.0",
+  "type": "object",
+  "required": [
+    "schema",
+    "engine_id",
+    "algorithm_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "ucip.run-request/1"
+    },
+    "engine_id": {
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+    },
+    "algorithm_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "inputs": {
+      "type": "object"
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "seed": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "timeout_s": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "project_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dataset_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "use_cache": {
+      "type": "boolean"
+    },
+    "experiment_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

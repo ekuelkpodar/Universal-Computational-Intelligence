@@ -220,6 +220,10 @@ class UCIP:
     def hypotheses(self) -> list[dict[str, Any]]:
         return self._b.hypotheses()
 
+    def evidence_summary(self, investigation_id: str) -> dict[str, Any]:
+        """The normalized evidence summary (``ucip.result-summary/1``) of an investigation."""
+        return self._b.evidence_summary(investigation_id)
+
     def replicate(self, investigation_id: str, dataset_id: str, independence_note: str) -> dict[str, Any]:
         """Evaluate an investigation's frozen promoted models on fresh data (no refitting)."""
         return self._b.replicate(investigation_id, dataset_id, independence_note)
@@ -307,6 +311,16 @@ class _Local:
 
         threading.Thread(target=self.p.discovery.run, args=(rec["id"],), daemon=True).start()
         return rec
+
+    def evidence_summary(self, inv_id):
+        from ucip.evidence.summary import summarize
+
+        doc = self.p.store.research_projects.get(inv_id)
+        if doc is None:
+            raise KeyError(inv_id)
+        reps = [r for r in self.p.store.research_projects.list(kind="replication", limit=500)
+                if r.get("investigation_id") == inv_id]
+        return summarize(doc, replications=reps, optional_services=self.p.optional_services())
 
     def research(self, body, wait, timeout):
         from ucip.discovery.research import ResearchRequest
@@ -409,6 +423,9 @@ class _Remote:
 
     def hypotheses(self):
         return self._j(self.c.get("/hypotheses"))
+
+    def evidence_summary(self, inv_id):
+        return self._j(self.c.get(f"/discovery/runs/{inv_id}/summary"))
 
     def replicate(self, investigation_id, dataset_id, independence_note):
         return self._j(self.c.post(f"/discovery/runs/{investigation_id}/replicate",

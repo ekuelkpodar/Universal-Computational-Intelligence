@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ucip.local/contracts/v1/graph-snapshot.schema.json",
+  "title": "UCIP graph snapshot",
+  "version": "1.0.0",
+  "description": "A graph as known at one time. as_of is event time; ingested_at is when the snapshot was assembled. Read-only input.",
+  "type": "object",
+  "required": [
+    "schema",
+    "snapshot_id",
+    "as_of",
+    "directed",
+    "nodes",
+    "edges",
+    "provenance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "ucip.graph-snapshot/1"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "as_of": {
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "format": "date-time"
+        }
+      ]
+    },
+    "ingested_at": {
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "format": "date-time"
+        }
+      ]
+    },
+    "directed": {
+      "type": "boolean"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "attrs": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "weight": {
+            "type": "number"
+          },
+          "attrs": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "source",
+        "synthetic"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "synthetic": {
+          "type": "boolean"
+        },
+        "license": {
+          "type": "string"
+        },
+        "generator": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
