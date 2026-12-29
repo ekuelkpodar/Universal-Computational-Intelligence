@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorText, get, post } from '../../lib/api'
@@ -35,7 +35,15 @@ interface Candidate {
   holdout_prediction?: Record<string, number[]> | null
 }
 
+interface ForecastOrigin {
+  time: number
+  state: Record<string, number>
+  role?: string
+}
+
 interface Holdout {
+  origin?: ForecastOrigin | null
+  scoring_policy?: string
   x_label: string
   x: number[]
   variables: string[]
@@ -55,6 +63,12 @@ interface Investigation {
   hypothesis_ids: string[]
   candidates: Candidate[]
   holdout?: Holdout | null
+  scoring_policy?: string | null
+  legacy_metrics?: boolean | null
+  corrected_record_id?: string | null
+  corrected_from?: string | null
+  conclusion_changes?: Dict[] | null
+  forecast_origin?: ForecastOrigin | null
   request: Dict
   dataset_id?: string | null
   report_markdown?: string
@@ -134,6 +148,66 @@ function StageStepper({ inv }: { inv: Investigation }) {
 
 const COLORS = ['#3b82c4', '#e07b39', '#3aa676', '#c9485b']
 
+function scoreOf(v: Dict | null | undefined): number | undefined {
+  if (!v) return undefined
+  const s = v.ranking_score ?? v.holdout_rmse
+  return typeof s === 'number' ? s : undefined
+}
+
+function scoreText(v: Dict | null | undefined): string {
+  if (!v) return '–'
+  if (v.status === 'solver_failed') return 'solver failed'
+  const s = scoreOf(v)
+  if (s === undefined) return '–'
+  const metric = v.ranking_metric === 'holdout_nrmse' ? 'nRMSE' : 'RMSE'
+  return `${metric} ${s.toPrecision(4)}`
+}
+
+function perStateTitle(v: Dict | null | undefined): string {
+  const ps = v?.per_state as Record<string, Dict> | undefined
+  if (!ps) return ''
+  return Object.entries(ps).map(([k, x]) => `${k}: RMSE ${fmtNum(x.rmse as number)} (native units), R² ${x.r2 == null ? `undefined (${String(x.r2_reason)})` : fmtNum(x.r2 as number)}`).join('\n')
+}
+
+function depBadge(v: Dict | null | undefined) {
+  const d = v?.residual_dependence as Dict | undefined
+  const st = d?.status as string | undefined
+  if (!st) return <Badge tone="muted" title="not computed (legacy record or no prediction)">missing</Badge>
+  const tone = st === 'passed' ? 'ok' : st === 'failed' ? 'err' : 'muted'
+  const failing = (d?.failing_states as string[] | undefined)?.join(', ')
+  return <Badge tone={tone as 'ok'} title={failing ? `failing states: ${failing}` : String(d?.reason ?? '')}>{st}</Badge>
+}
+
+function ScoringPolicyNotice({ inv }: { inv: Investigation }) {
+  const policy = inv.scoring_policy ?? 'ucip.scoring/1'
+  if (inv.corrected_from) {
+    return (
+      <Notice className="mt-2">
+        Corrected record ({policy}), replayed from the legacy record <Link className="font-mono underline" to={`/labs/discovery?inv=${inv.corrected_from}`}>{inv.corrected_from}</Link>.
+        {' '}Hypothesis statuses in the registry were not changed; {inv.conclusion_changes?.length ?? 0} conclusion(s) would change under the current policy.
+      </Notice>
+    )
+  }
+  if (policy === 'ucip.scoring/1') {
+    return (
+      <Notice tone="warn" className="mt-2">
+        <b>Legacy scoring policy (ucip.scoring/1).</b> For dynamics, these held-out metrics included the training endpoint (the simulation&apos;s initial condition) as if it were a held-out point, which inflates R² and lowers RMSE.
+        {inv.corrected_record_id ? (
+          <> A corrected record exists: <Link className="font-mono underline" to={`/labs/discovery?inv=${inv.corrected_record_id}`}>{inv.corrected_record_id}</Link>.</>
+        ) : (
+          <> Run <code>ucip rescore-investigations</code> to replay it, or rerun the investigation.</>
+        )}
+      </Notice>
+    )
+  }
+  return (
+    <div className="mt-2 text-[11px] text-muted">
+      Scoring policy <span className="font-mono">{policy}</span>
+      {inv.forecast_origin ? ` · forecast origin t=${fmtNum(inv.forecast_origin.time)} is the initial condition and is not scored` : ''}
+    </div>
+  )
+}
+
 function ObservedVsPredicted({ inv, cands }: { inv: Investigation; cands: Candidate[] }) {
   // investigations store the held-out data each candidate was scored on; older records fall back to re-simulation
   return inv.holdout ? <StoredHoldoutFit holdout={inv.holdout} cands={cands} /> : <ResimulatedFit inv={inv} cands={cands} />
@@ -148,6 +222,9 @@ function StoredHoldoutFit({ holdout, cands }: { holdout: Holdout; cands: Candida
     const tr: Dict[] = []
     holdout.variables.forEach((v, i) => {
       const color = COLORS[i % COLORS.length]
+      if (holdout.origin && typeof holdout.origin.state?.[v] === 'number') {
+        tr.push({ type: 'scatter', mode: 'markers', name: `${v} forecast origin (initial condition, not scored)`, x: [holdout.origin.time], y: [holdout.origin.state[v]], marker: { size: 9, symbol: 'diamond-open', color } })
+      }
       tr.push({ type: 'scatter', mode: 'markers', name: `${v} observed`, x: holdout.x, y: holdout.observed[v], marker: { size: 4, color } })
       tr.push({ type: 'scatter', mode: holdout.x_label === 'row' ? 'markers' : 'lines', name: `${v} predicted`, x: holdout.x, y: c.holdout_prediction![v], line: { color }, marker: { symbol: 'x', size: 5, color } })
     })
@@ -162,8 +239,8 @@ function StoredHoldoutFit({ holdout, cands }: { holdout: Holdout; cands: Candida
           {withPred.map((x) => <option key={x.name}>{x.name}</option>)}
         </Select>
         <span className="text-[11px] text-muted">
-          held-out window exactly as validated (RMSE {typeof v.holdout_rmse === 'number' ? v.holdout_rmse.toPrecision(4) : '–'})
-          {holdout.downsampled ? ` · ${holdout.stored_points} of ${holdout.n_points} points shown` : ''}
+          held-out window exactly as validated ({scoreText(v)}{typeof v.n_scored === 'number' ? ` on ${v.n_scored} future points` : ''})
+          {holdout.downsampled ? ` · chart downsampled: ${holdout.stored_points} of ${holdout.n_points} points shown; scores use all points (full-resolution evidence artifact)` : ''}
         </span>
       </div>
       <Plot data={traces} layout={{ title: { text: `Held-out observed vs predicted — ${sel}` }, xaxis: { title: { text: holdout.x_label } } }} height={360} />
@@ -261,22 +338,22 @@ function InvestigationView({ id }: { id: string }) {
   const inv = q.data
   const cands = useMemo(() => inv?.candidates ?? [], [inv])
   const scatter = useMemo(() => {
-    const pts = cands.filter((c) => typeof c.complexity === 'number' && typeof c.validation?.holdout_rmse === 'number')
+    const pts = cands.filter((c) => typeof c.complexity === 'number' && typeof scoreOf(c.validation) === 'number')
     return [
       {
         type: 'scatter',
         mode: 'markers+text',
         x: pts.map((c) => c.complexity),
-        y: pts.map((c) => c.validation!.holdout_rmse),
+        y: pts.map((c) => scoreOf(c.validation)),
         text: pts.map((c) => c.name),
         textposition: 'top center',
         textfont: { size: 9 },
         marker: { size: 10, color: pts.map((c) => (c.family === 'baseline' ? '#8d97a3' : c.status === 'provisionally_supported' ? '#3aa676' : '#3b82c4')) },
-        hovertemplate: '%{text}<br>complexity %{x}<br>hold-out RMSE %{y:.4g}<extra></extra>',
+        hovertemplate: '%{text}<br>complexity %{x}<br>hold-out score %{y:.4g}<extra></extra>',
       },
     ]
   }, [cands])
-  const scLayout = useMemo(() => ({ title: { text: 'Complexity vs hold-out error (lower-left is better)' }, xaxis: { title: { text: 'complexity (terms)' } }, yaxis: { title: { text: 'hold-out RMSE' }, type: 'log' } }), [])
+  const scLayout = useMemo(() => ({ title: { text: 'Complexity vs hold-out error (lower-left is better)' }, xaxis: { title: { text: 'complexity (terms)' } }, yaxis: { title: { text: 'hold-out error (RMSE, or normalised RMSE for several states)' }, type: 'log' } }), [])
 
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorBox error={q.error} />
@@ -293,6 +370,7 @@ function InvestigationView({ id }: { id: string }) {
         actions={<StatusBadge status={inv.status} />}
       >
         <StageStepper inv={inv} />
+        <ScoringPolicyNotice inv={inv} />
         {inv.error && <ErrorBox className="mt-2" error={inv.error} title="Investigation failed" />}
       </Card>
       <Tabs
@@ -315,9 +393,10 @@ function InvestigationView({ id }: { id: string }) {
                     <Th>Candidate</Th>
                     <Th>Equation(s)</Th>
                     <Th>Complexity</Th>
-                    <Th>Hold-out RMSE</Th>
+                    <Th>Hold-out score</Th>
                     <Th>Hold-out R²</Th>
                     <Th>Skill vs baseline</Th>
+                    <Th>Residual dependence</Th>
                     <Th>Status</Th>
                   </tr>
                 </thead>
@@ -339,9 +418,16 @@ function InvestigationView({ id }: { id: string }) {
                         {c.calibrated_equations && <Badge tone="info">calibrated</Badge>}
                       </Td>
                       <Td mono>{fmtNum(c.complexity)}</Td>
-                      <Td mono>{fmtNum(c.validation?.holdout_rmse as number | undefined)}</Td>
-                      <Td mono>{fmtNum(c.validation?.holdout_r2 as number | undefined)}</Td>
-                      <Td mono>{fmtNum(c.validation?.skill_vs_baseline as number | undefined)}</Td>
+                      <Td mono>
+                        <span title={perStateTitle(c.validation)}>{scoreText(c.validation)}</span>
+                      </Td>
+                      <Td mono>
+                        <span title={String(c.validation?.holdout_r2_reason ?? '')}>{c.validation?.holdout_r2 == null && c.validation?.holdout_r2_reason ? 'undefined' : fmtNum(c.validation?.holdout_r2 as number | undefined)}</span>
+                      </Td>
+                      <Td mono>
+                        <span title={String(c.validation?.skill_reason ?? '')}>{fmtNum(c.validation?.skill_vs_baseline as number | undefined)}</span>
+                      </Td>
+                      <Td>{depBadge(c.validation)}</Td>
                       <Td>{c.status ? <StatusBadge status={c.status} /> : <Badge tone="muted">{c.family === 'baseline' ? 'baseline' : '—'}</Badge>}</Td>
                     </tr>
                   ))}
@@ -420,7 +506,11 @@ export default function DiscoveryLab() {
   const cols = ds.data?.schema?.map((c) => c.name) ?? []
   const [sp] = useSearchParams()
   const [sel, setSel] = useState<string | null>(sp.get('inv'))
-  const runs = useQuery({ queryKey: ['investigations'], queryFn: () => get<{ id: string; question: string; status: string; created_at: string; stage: string | null }[]>('/discovery/runs'), refetchInterval: 5000 })
+  const invParam = sp.get('inv')
+  useEffect(() => {
+    if (invParam) setSel(invParam) // follow links between legacy and corrected records
+  }, [invParam])
+  const runs = useQuery({ queryKey: ['investigations'], queryFn: () => get<{ id: string; question: string; status: string; created_at: string; stage: string | null; scoring_policy?: string; corrected_record_id?: string | null; corrected_from?: string | null }[]>('/discovery/runs'), refetchInterval: 5000 })
   const submit = useMutation({
     mutationFn: () =>
       post<Investigation>('/discovery/investigate', {
@@ -516,6 +606,8 @@ export default function DiscoveryLab() {
                           <Td>
                             <StatusBadge status={r.status} />
                             {r.stage && RUNNING.has(r.status) && <div className="text-[10px] text-muted">{r.stage}</div>}
+                            {r.scoring_policy === 'ucip.scoring/1' && <Badge tone="warn" className="mt-0.5" title="metrics computed under the legacy scoring policy">legacy scoring</Badge>}
+                            {r.corrected_from && <Badge tone="info" className="mt-0.5">corrected</Badge>}
                           </Td>
                         </Tr>
                       ))}

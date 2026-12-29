@@ -422,7 +422,8 @@ class ResearchOrchestrator:
         for inv in f.get("investigations", []):
             L.append(f"### `{inv['id']}` (dataset `{inv['dataset_id']}`): {inv['status']}")
             for r in inv.get("ranking") or []:
-                L.append(f"- {r['rank']}. {r['name']}: held-out RMSE {r['holdout_rmse']:.4g}, status {r['status']}")
+                L.append(f"- {r['rank']}. {r['name']}: held-out {r.get('ranking_metric', 'holdout_rmse')} "
+                         f"{(r.get('ranking_score') if r.get('ranking_score') is not None else r.get('holdout_rmse')):.4g}, status {r['status']}")
             L.append("")
         L += ["## Hypotheses", ""]
         for hid in doc["hypothesis_ids"]:

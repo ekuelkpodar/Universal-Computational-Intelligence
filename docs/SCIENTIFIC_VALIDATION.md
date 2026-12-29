@@ -55,17 +55,35 @@ floors about one digit below the measured scores. Weak cases are listed in the r
 
 ## Discovery pipeline criteria
 
-Candidate models are reported against **separate** criteria. No single confidence percentage is computed:
+Candidate models are reported against **separate** criteria. No single confidence percentage is computed.
+Scores follow a versioned scoring policy, recorded on every result (`scoring_policy`). The current
+policy is `ucip.scoring/2` (`packages/ucip/src/ucip/discovery/scoring.py`):
 
-* held-out RMSE and R² (never on the training portion),
-* skill versus baseline `1 - RMSE_model / RMSE_baseline`,
-* residual lag-1 autocorrelation (structure left in the residuals),
-* complexity (number of terms),
-* stability of the model support under perturbation.
+* **Dynamics:** the training endpoint is the ODE initial condition (the *forecast origin*). It is stored
+  as metadata and never scored. Candidates, the persistence baseline, residuals, metrics, plots and
+  exports all use the same strictly future observations. The solver reports at the observed times
+  (`ode_solve.t_eval`), and integrations that stop early, diverge or go non-finite are recorded as
+  solver failures, never extrapolated.
+* **Errors** are kept per state in native units. Across several states they are aggregated as the mean of
+  RMSE / scale, where the scale is the training-only standard deviation (or a declared `state_scales`).
+* **R²** is reported per state, about the mean of the scored observations. It is `null`, with a reason, for
+  constant targets or fewer than two points.
+* **Skill** versus baseline is `1 - score_model / score_baseline`, `null` with a reason when the baseline error is zero.
+* **Residual dependence** is the sample autocorrelation of each state's residuals at lags 1..min(5, n/10),
+  in both signs; it fails when |ρ| ≥ 0.8 at any used lag in any state. Zero residuals make it
+  `inapplicable`; too few points or zero-variance lagged slices make it `unavailable`.
+* Complexity (number of terms) and stability of the model support under 1% noise are also reported.
 
 The automated status rule (`provisionally_supported` if skill > 0.5, held-out R² > 0.8, residual
-lag-1 autocorrelation < 0.8, and support not changed by 1% noise) is a screening heuristic. It is documented as such in every report, and every report
-states that independent replication is required.
+dependence `passed` or `inapplicable`, and support not changed by 1% noise) is a screening heuristic.
+A missing or unavailable diagnostic never counts as a pass. The rule is documented as such in every
+report, and every report states that independent replication is required.
+
+Policy `ucip.scoring/1` (before December 2026) scored the forecast origin as a held-out point and
+averaged lag-1 autocorrelation across states. Records scored that way are labelled
+`ucip.scoring/1`. `ucip rescore-investigations` (dry run by default, `--apply` to write) replays them
+into linked corrected records where the full held-out evidence is stored. It never edits the original
+metrics or hypothesis statuses. See `docs/implementation/UCIP_PROGRESS.md` for the conclusions that changed.
 
 ## What UCIP does not do
 

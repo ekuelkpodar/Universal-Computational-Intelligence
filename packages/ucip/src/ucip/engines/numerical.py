@@ -26,7 +26,13 @@ class ODEInputs(Inputs):
     rtol: float = Field(1e-8, gt=0, lt=1)
     atol: float = Field(1e-10, gt=0)
     n_points: int = Field(500, ge=2, le=100_000)
+    t_eval: list[float] | None = Field(None, min_length=2, max_length=100_000,
+                                       description="report the solution at exactly these strictly increasing times "
+                                                   "inside t_span (overrides n_points); use for irregular observation times")
     max_step: float | None = Field(None, gt=0)
+    divergence_bound: float | None = Field(None, gt=0, description="stop the integration (reported as incomplete, "
+                                           "success=false) when any |state| exceeds this bound; guards against "
+                                           "finite-time blow-up, on which some methods otherwise stall")
     global_error_check: bool = Field(False, description="re-solve with rtol and atol 100x tighter and report the "
                                                         "difference as an estimate of the global error (about 2-5x cost)")
 
@@ -156,9 +162,27 @@ class NumericalEngine(Engine):
         """Solve an initial-value problem with adaptive step size."""
         state = list(p.initial_conditions)
         f = ode_rhs(p.equations, state, p.parameters)
-        t_eval = np.linspace(p.t_span[0], p.t_span[1], p.n_points)
+        if p.t_eval is not None:
+            t_eval = np.asarray(p.t_eval, float)
+            lo, hi = min(p.t_span), max(p.t_span)
+            step = np.diff(t_eval)
+            monotone = np.all(step > 0) if p.t_span[1] > p.t_span[0] else np.all(step < 0)
+            if not np.all(np.isfinite(t_eval)) or not monotone:
+                raise InputValidationError("t_eval must be finite and strictly monotone in the direction of t_span")
+            if t_eval.min() < lo or t_eval.max() > hi:
+                raise InputValidationError("t_eval must lie inside t_span")
+        else:
+            t_eval = np.linspace(p.t_span[0], p.t_span[1], p.n_points)
         y0 = [p.initial_conditions[v] for v in state]
-        kw = {"max_step": p.max_step} if p.max_step else {}
+        kw: dict = {"max_step": p.max_step} if p.max_step else {}
+        if p.divergence_bound:
+            bound = p.divergence_bound
+
+            def diverged(_t, y):
+                return bound - float(np.max(np.abs(y))) if np.all(np.isfinite(y)) else -1.0
+
+            diverged.terminal = True
+            kw["events"] = diverged
 
         def solve(rtol: float, atol: float):
             sol = integrate.solve_ivp(f, p.t_span, y0, method=p.method, t_eval=t_eval, rtol=rtol, atol=atol, **kw)
@@ -166,12 +190,16 @@ class NumericalEngine(Engine):
             return sol, np.asarray(sol.y, dtype=float).reshape(len(state), -1)
 
         sol, Y = solve(p.rtol, p.atol)
-        out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": bool(sol.success),
-                   "message": sol.message, "nfev": int(sol.nfev), "method": p.method,
+        stopped = bool(p.divergence_bound and sol.status == 1)
+        success = bool(sol.success) and not stopped
+        message = (f"stopped: |state| exceeded divergence_bound {p.divergence_bound:g} at t={float(sol.t_events[0][0]):.6g}"
+                   if stopped and sol.t_events and len(sol.t_events[0]) else sol.message)
+        out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": success, "diverged": stopped,
+                   "message": message, "nfev": int(sol.nfev), "method": p.method,
                    "tolerances": {"rtol": p.rtol, "atol": p.atol}})
-        out.check("solver_success", sol.success, sol.message)
+        out.check("solver_success", success, message)
         out.check("finite_solution", bool(np.all(np.isfinite(Y))), None)
-        if p.global_error_check and sol.success:
+        if p.global_error_check and success:
             fine, Yf = solve(p.rtol / 100, max(p.atol / 100, 1e-300))
             if fine.success and Yf.shape == Y.shape:
                 diff = np.abs(Y - Yf)

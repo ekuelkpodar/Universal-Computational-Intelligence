@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import EngineRequest, new_id, utcnow
 from ucip.core.systems import Evidence, Hypothesis
+from ucip.discovery import scoring
 from ucip.runtime.tasks import supervisor_tag
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -46,6 +47,9 @@ class InvestigationRequest(BaseModel):
     max_polynomial_degree: int = Field(2, ge=1, le=4)
     budget_s: float = Field(600, gt=0, le=86_400)
     seed: int = 0
+    state_scales: dict[str, float] | None = Field(
+        None, description="dynamics: declared per-state scale (native units) used to aggregate errors across states; "
+                          "default: the training-only standard deviation of each state")
     allowed_engines: list[str] | None = Field(
         None, description="restrict the engines this run may use (None = any registered engine); calls to others are "
                           "skipped and logged")
@@ -71,7 +75,8 @@ class DiscoveryPipeline:
         check_allowed_engines(self.p.registry, req.allowed_engines)
         doc = {"id": new_id("inv"), "kind": "investigation", "status": "queued", "stage": None, "question": req.question,
                "request": req.model_dump(mode="json"), "owner": owner, "dataset_id": req.dataset_id,
-               "stages": {s: {"status": "pending"} for s in STAGES}, "jobs": [], "hypothesis_ids": [], "candidates": []}
+               "stages": {s: {"status": "pending"} for s in STAGES}, "jobs": [], "hypothesis_ids": [], "candidates": [],
+               "scoring_policy": scoring.SCORING_POLICY, "scoring_policy_detail": scoring.POLICY_2}
         self.p.store.research_projects.put(doc, kind="investigation")
         return doc
 
@@ -232,9 +237,16 @@ class DiscoveryPipeline:
             if t is None:
                 raise InputValidationError("dynamics objective needs a time column")
             states = req.target_columns or [c for c in ctx["numeric"] if c != t]
-            d = df[[t, *states]].dropna().sort_values(t)
+            raw = df[[t, *states]]
+            d = raw.dropna().sort_values(t, kind="mergesort")
+            vals = d[[t, *states]].to_numpy(float)
+            if not np.all(np.isfinite(vals)):
+                raise InputValidationError("dynamics data contain infinite values")
             n_train = self._split(len(d), req.holdout_fraction)
-            ctx.update(states=states, d=d, n_train=n_train)
+            split = scoring.forecast_split(d[t].to_numpy(float), n_train)  # ordering, duplicates, enough future points
+            ctx.update(states=states, d=d, n_train=n_train, split=split,
+                       data_preparation={"rows": int(len(raw)), "rows_with_missing_values_dropped": int(len(raw) - len(d)),
+                                         "sorted_by": t, "n_train": n_train, "n_future": len(split.future)})
             tr = d.iloc[:n_train]
             X, tt = tr[states].to_numpy().tolist(), tr[t].tolist()
             seen: set[str] = set()
@@ -375,50 +387,54 @@ class DiscoveryPipeline:
         if ctx["objective"] != "dynamics":
             return {"note": "static relationship candidates evaluated directly on held-out data"}
         d, t, states, n_train = ctx["d"], ctx["time_column"], ctx["states"], ctx["n_train"]
-        te = d.iloc[n_train - 1:]
-        t_eval = te[t].astype(float).tolist()
+        split = ctx.get("split") or scoring.forecast_split(d[t].to_numpy(float), n_train)
+        ctx["split"] = split
+        solver_times = split.solver_times
+        origin_state = {s: float(d[s].iloc[split.origin]) for s in states}
+        # The training endpoint is the initial condition: recorded as origin metadata, never scored.
+        ctx["forecast_origin"] = {"index": split.origin, "time": split.origin_time, "state": origin_state,
+                                  "role": "initial condition (training endpoint); not a held-out observation"}
+        ctx["test_times"] = split.future_times
+        nf = len(split.future)
         sims = 0
         for c in ctx["candidates"]:
             eqs = c.get("calibrated_equations") or c.get("equations")
             if c["family"] == "baseline":
-                c["prediction"] = {s: [float(te[s].iloc[0])] * len(te) for s in states}
+                c["prediction"] = {s: [origin_state[s]] * nf for s in states}
                 continue
             if not eqs:
                 continue
             res = self._call(doc, "simulation", "numerical", "ode_solve",
-                             {"equations": eqs, "initial_conditions": {s: float(te[s].iloc[0]) for s in states},
-                              "t_span": [t_eval[0], t_eval[-1]], "n_points": len(t_eval), "method": "LSODA",
-                              "rtol": 1e-6, "atol": 1e-9})
-            if res and res["outputs"].get("success"):
-                tt = np.asarray(res["outputs"]["t"], float)
-                c["prediction"] = {s: np.interp(t_eval, tt, np.asarray(res["outputs"]["y"][s], float)).tolist() for s in states}
+                             {"equations": eqs, "initial_conditions": origin_state,
+                              "t_span": [solver_times[0], solver_times[-1]], "t_eval": solver_times,
+                              "n_points": len(solver_times), "method": "LSODA", "rtol": 1e-6, "atol": 1e-9,
+                              "divergence_bound": _divergence_bound(d, states)})
+            pred, reason = _future_prediction(res, solver_times, states)
+            if pred is not None:
+                c["prediction"] = pred
                 sims += 1
             else:
                 c["simulation_failed"] = True
-        ctx["test_times"] = t_eval
-        return {"simulated_candidates": sims, "horizon": [t_eval[0], t_eval[-1]], "n_test_points": len(t_eval)}
+                c["simulation_failure"] = reason
+        return {"simulated_candidates": sims, "forecast_origin": ctx["forecast_origin"],
+                "horizon": [ctx["test_times"][0], ctx["test_times"][-1]], "n_test_points": nf,
+                "failed": [{"candidate": c["name"], "reason": c["simulation_failure"]} for c in ctx["candidates"]
+                           if c.get("simulation_failed")]}
 
     def _stage_validation(self, doc, req, ctx) -> dict[str, Any]:
         from ucip.core.expressions import compile_numeric, parse_expression
 
         obj = ctx["objective"]
+        ctx["scoring_policy"] = scoring.SCORING_POLICY
         results = []
         for c in ctx["candidates"]:
             v: dict[str, Any] = {"name": c["name"], "family": c["family"], "complexity": c.get("complexity")}
             if obj == "dynamics" and "prediction" in c:
-                d, states, n_train = ctx["d"], ctx["states"], ctx["n_train"]
-                te = d.iloc[n_train - 1:]
-                errs, r2s, resid_ac = [], [], []
-                for s in states:
-                    y, yh = te[s].to_numpy(float), np.asarray(c["prediction"][s])
-                    r = y - yh
-                    errs.append(float(np.sqrt(np.mean(r**2))))
-                    ss = float(np.sum((y - y.mean()) ** 2))
-                    r2s.append(1 - float(np.sum(r**2)) / ss if ss > 0 else float("nan"))
-                    if len(r) > 3 and np.std(r) > 0:
-                        resid_ac.append(float(np.corrcoef(r[:-1], r[1:])[0, 1]))
-                v.update(holdout_rmse=float(np.mean(errs)), holdout_r2=float(np.nanmean(r2s)),
-                         residual_lag1_autocorr=float(np.mean(resid_ac)) if resid_ac else None)
+                observed, scales = self._future_observations(ctx, req)
+                v.update(scoring.score_dynamics(observed, c["prediction"], scales))
+            elif obj == "dynamics" and c.get("simulation_failed"):
+                v.update(status="solver_failed", reason=c.get("simulation_failure"), scoring_policy=scoring.SCORING_POLICY,
+                         note="numerical failure of the forward simulation; not evidence for or against the model")
             elif obj == "relationship" and c.get("expression"):
                 d, feats, target = ctx["d"], ctx["feats"], ctx["target"]
                 te = d.iloc[ctx["test_idx"]]
@@ -427,9 +443,12 @@ class DiscoveryPipeline:
                     yh = np.broadcast_to(np.asarray(f(*[te[x].to_numpy(float) for x in feats]), float), (len(te),))
                     y = te[target].to_numpy(float)
                     c["prediction"] = {target: yh.tolist()}
-                    ss = float(np.sum((y - y.mean()) ** 2))
-                    v.update(holdout_rmse=float(np.sqrt(np.mean((y - yh) ** 2))),
-                             holdout_r2=1 - float(np.sum((y - yh) ** 2)) / ss if ss > 0 else None)
+                    r2, r2_reason = scoring.r2_score(y, yh)
+                    rmse = float(np.sqrt(np.mean((y - yh) ** 2)))
+                    v.update(holdout_rmse=rmse, holdout_r2=r2, holdout_r2_reason=r2_reason, n_scored=int(len(y)),
+                             ranking_metric="holdout_rmse", ranking_score=rmse, scoring_policy=scoring.SCORING_POLICY,
+                             residual_dependence={"status": "inapplicable",
+                                                  "reason": "iid_row_split: rows are scored in random order"})
                 except Exception as exc:
                     v["error"] = f"could not evaluate candidate: {exc}"
             elif c["kind"] == "linear_operator":
@@ -437,10 +456,13 @@ class DiscoveryPipeline:
                 v["reconstruction_error"] = (c.get("detail") or {}).get("reconstruction_error")
             c["validation"] = v
             results.append(v)
-        base = next((r for r in results if r["family"] == "baseline" and r.get("holdout_rmse") is not None), None)
+        base = next((r for r in results if r["family"] == "baseline" and r.get("ranking_score") is not None), None)
         for r in results:
-            if base and r.get("holdout_rmse") is not None and r is not base:
-                r["skill_vs_baseline"] = 1 - r["holdout_rmse"] / base["holdout_rmse"] if base["holdout_rmse"] > 0 else None
+            if r is base or r.get("ranking_score") is None:
+                continue
+            r["skill_vs_baseline"], r["skill_reason"] = scoring.skill(r["ranking_score"], base["ranking_score"] if base else None)
+            if base and r.get("per_state"):
+                r["skill_per_state"] = scoring.per_state_skill(r, base)
         # robustness: refit every promising SINDy candidate on data with 1% added noise and compare model support
         robust = []
         if obj == "dynamics":
@@ -451,7 +473,7 @@ class DiscoveryPipeline:
             Xn = (Xn + rng.normal(0, 0.01 * np.std(Xn, axis=0), Xn.shape)).tolist()
             promising = [c for c in ctx["candidates"] if c["family"] == "sindy"
                          and (c.get("validation", {}).get("skill_vs_baseline") or 0) > 0.5]
-            for c in sorted(promising, key=lambda c: c["validation"]["holdout_rmse"])[:6]:
+            for c in sorted(promising, key=lambda c: c["validation"]["ranking_score"])[:6]:
                 weak = c.get("variant") == "weak_form"
                 args = {"X": Xn, "t": tr[t].tolist(), "variables": states, "degree": c["degree"],
                         "threshold": c.get("threshold", 0.05)}
@@ -466,13 +488,15 @@ class DiscoveryPipeline:
         ctx["validation"] = results
         return {"results": results, "baseline": base["name"] if base else None,
                 "robustness": {"perturbation": "1% Gaussian noise added to training data", "checks": robust},
-                "criteria": ["held-out error (temporal or random split, never used in fitting)", "skill vs baseline",
-                             "residual lag-1 autocorrelation < 0.8 (no systematic structure left)", "complexity (number of terms)",
-                             "support stability under perturbation"]}
+                "scoring_policy": scoring.SCORING_POLICY,
+                "criteria": ["held-out error on strictly future points (dynamics) or a random row split (relationship), "
+                             "never used in fitting", "skill vs baseline",
+                             "residual autocorrelation |rho| < 0.8 per state at every justified lag, either sign",
+                             "complexity (number of terms)", "support stability under perturbation"]}
 
     def _stage_comparison(self, doc, req, ctx) -> dict[str, Any]:
-        ranked = sorted([c for c in ctx["candidates"] if c.get("validation", {}).get("holdout_rmse") is not None],
-                        key=lambda c: (c["validation"]["holdout_rmse"], c.get("complexity") or 0))
+        ranked = sorted([c for c in ctx["candidates"] if c.get("validation", {}).get("ranking_score") is not None],
+                        key=lambda c: (c["validation"]["ranking_score"], c.get("complexity") or 0))
         hyps = []
         for c in ranked:
             if c["family"] == "baseline":
@@ -490,24 +514,28 @@ class DiscoveryPipeline:
                            related_datasets=[req.dataset_id] if req.dataset_id else [])
             rec = self.p.hypotheses.create(h, owner=doc.get("owner"))
             skill = v.get("skill_vs_baseline")
-            ac = v.get("residual_lag1_autocorr")
-            good = (skill is not None and skill > 0.5 and (v.get("holdout_r2") or 0) > 0.8
-                    and (ac is None or ac < 0.8))
+            dep = (v.get("residual_dependence") or {}).get("status")
+            good = scoring.meets_support_criteria(v)  # a missing diagnostic is not a pass
             ev = Evidence(kind="supporting" if good else ("contradicting" if skill is not None and skill <= 0 else "inconclusive"),
-                          description=f"Held-out RMSE={v['holdout_rmse']:.4g}, R²={_fmt(v.get('holdout_r2'))}, "
-                                      f"skill vs baseline={_fmt(skill)}, complexity={c.get('complexity')}",
-                          metric="holdout_rmse", value=v["holdout_rmse"], quality="moderate",
+                          description=f"Held-out {v['ranking_metric']}={v['ranking_score']:.4g} on {v.get('n_scored')} "
+                                      f"points, R²={_fmt(v.get('holdout_r2'))}, skill vs baseline={_fmt(skill)}, "
+                                      f"residual dependence {dep}, complexity={c.get('complexity')} "
+                                      f"[scoring policy {scoring.SCORING_POLICY}]",
+                          metric=v["ranking_metric"], value=v["ranking_score"], quality="moderate",
                           source=f"investigation:{doc['id']}", execution_id=c.get("source_job"))
             self.p.hypotheses.add_evidence(rec["id"], ev)
-            if ac is not None and ac >= 0.8:
+            if dep == "failed":
+                rd = v["residual_dependence"]
+                worst = {s: (v["per_state"][s]["residual_dependence"].get("max_abs_lag"),
+                             v["per_state"][s]["residual_dependence"].get("sign")) for s in rd["failing_states"]}
                 self.p.hypotheses.add_evidence(rec["id"], Evidence(kind="contradicting", quality="moderate", source=f"investigation:{doc['id']}",
-                                                                   description=f"Residuals strongly autocorrelated (lag-1 = {ac:.2f}): "
-                                                                               "systematic structure is left unexplained"))
+                                                                   description="Residuals strongly autocorrelated (|rho| >= 0.8) "
+                                                                               f"in {worst} (state: (lag, sign)): systematic "
+                                                                               "structure is left unexplained"))
             if v.get("robust_to_1pct_noise") is False:
                 self.p.hypotheses.add_evidence(rec["id"], Evidence(kind="contradicting", quality="moderate", source=f"investigation:{doc['id']}",
                                                                    description="Model support changed when 1% noise was added (unstable)"))
-            new_status = "provisionally_supported" if good and v.get("robust_to_1pct_noise") is not False else \
-                ("contradicted" if ev.kind == "contradicting" else "inconclusive")
+            new_status = scoring.status_under_policy(v)
             self.p.hypotheses.set_status(rec["id"], new_status, "automated held-out validation in discovery pipeline")
             c["hypothesis_id"] = rec["id"]
             c["status"] = new_status
@@ -516,38 +544,47 @@ class DiscoveryPipeline:
                 self.p.models.register({"name": f"{req.question[:60]} :: {c['name']}", "kind": "symbolic_equation" if c.get("expression") else "mathematical",
                                         "representation": {"equations": c.get("calibrated_equations") or c.get("equations"),
                                                            "expression": c.get("expression")},
-                                        "calibration_dataset": req.dataset_id, "metrics": {k: v[k] for k in ("holdout_rmse", "holdout_r2") if v.get(k) is not None},
+                                        "calibration_dataset": req.dataset_id,
+                                        "metrics": {**{k: v[k] for k in ("holdout_rmse", "holdout_nrmse", "holdout_r2")
+                                                       if v.get(k) is not None}},
                                         "validation": v, "assumptions": h.assumptions, "source_execution": c.get("source_job"),
                                         "limitations": ["Validated only on a held-out split of one dataset; needs independent replication"],
                                         "intended_use": "Research hypothesis; not for operational decisions"}, owner=doc.get("owner"))
         doc["hypothesis_ids"] = hyps
         holdout, keep = self._holdout_record(ctx)
+        if holdout is not None:
+            holdout["evidence"] = self._store_full_evidence(doc, ctx)
         doc["holdout"] = holdout
+        doc["forecast_origin"] = ctx.get("forecast_origin")
+        doc["data_preparation"] = ctx.get("data_preparation")
         doc["candidates"] = [{**{k: c.get(k) for k in ("name", "family", "kind", "equations", "calibrated_equations", "expression",
                                                         "complexity", "validation", "status", "hypothesis_id", "latex",
                                                         "variant")},
                               "holdout_prediction": ({v: [c["prediction"][v][i] for i in keep] for v in c["prediction"]}
                                                      if c.get("prediction") and keep is not None else None)}
                              for c in ctx["candidates"]]
-        table = [{"rank": i + 1, "name": c["name"], "holdout_rmse": c["validation"]["holdout_rmse"],
-                  "holdout_r2": c["validation"].get("holdout_r2"), "skill_vs_baseline": c["validation"].get("skill_vs_baseline"),
+        table = [{"rank": i + 1, "name": c["name"], "ranking_metric": c["validation"]["ranking_metric"],
+                  "ranking_score": c["validation"]["ranking_score"], "holdout_rmse": c["validation"].get("holdout_rmse"),
+                  "holdout_nrmse": c["validation"].get("holdout_nrmse"), "holdout_r2": c["validation"].get("holdout_r2"),
+                  "residual_dependence": (c["validation"].get("residual_dependence") or {}).get("status"), "skill_vs_baseline": c["validation"].get("skill_vs_baseline"),
                   "complexity": c.get("complexity"), "status": c.get("status", "baseline")} for i, c in enumerate(ranked)]
         ctx["ranking"] = table
-        return {"ranking": table, "hypotheses": hyps,
+        return {"ranking": table, "hypotheses": hyps, "scoring_policy": scoring.SCORING_POLICY,
                 "note": "Criteria are reported separately (predictive skill, complexity, stability); no single confidence percentage is computed."}
 
     @staticmethod
-    def _holdout_record(ctx: dict[str, Any], max_points: int = MAX_STORED_POINTS) -> tuple[dict[str, Any] | None, list[int] | None]:
+    def _holdout_record(ctx: dict[str, Any], max_points: int | None = None) -> tuple[dict[str, Any] | None, list[int] | None]:
         """The held-out observations every candidate was scored on, and which points are stored.
 
         Predictions are stored at the same (uniformly downsampled) indices, so the record shows exactly
         what validation compared, without re-simulating.
         """
+        max_points = MAX_STORED_POINTS if max_points is None else max_points
         d = ctx.get("d")
         if d is None:
             return None, None
         if ctx.get("objective") == "dynamics" and ctx.get("test_times") is not None:
-            te = d.iloc[ctx["n_train"] - 1:]
+            te = d.iloc[list(ctx["split"].future)]  # the same future index set the candidates were scored on
             x, x_label, variables = list(ctx["test_times"]), ctx["time_column"], ctx["states"]
         elif ctx.get("objective") == "relationship" and ctx.get("test_idx") is not None:
             te = d.iloc[ctx["test_idx"]]
@@ -557,15 +594,90 @@ class DiscoveryPipeline:
         n = len(te)
         keep = list(range(n)) if n <= max_points else np.linspace(0, n - 1, max_points).round().astype(int).tolist()
         record = {"x_label": x_label, "x": [x[i] for i in keep], "variables": variables, "n_points": n,
-                  "stored_points": len(keep), "downsampled": n > max_points,
+                  "stored_points": len(keep), "downsampled": n > max_points, "scoring_policy": scoring.SCORING_POLICY,
+                  "origin": ctx.get("forecast_origin"),
                   "observed": {v: [float(te[v].iloc[i]) for i in keep] for v in variables}}
         return record, keep
+
+    def _future_observations(self, ctx, req) -> tuple[dict[str, np.ndarray], dict[str, dict[str, Any]]]:
+        if "observed_future" not in ctx:
+            d, states, split, n_train = ctx["d"], ctx["states"], ctx["split"], ctx["n_train"]
+            fut = list(split.future)
+            ctx["observed_future"] = {s: d[s].to_numpy(float)[fut] for s in states}
+            ctx["scales"] = scoring.training_scales({s: d[s].to_numpy(float)[:n_train] for s in states}, req.state_scales)
+        return ctx["observed_future"], ctx["scales"]
+
+    def _store_full_evidence(self, doc, ctx) -> dict[str, Any]:
+        """Write full-resolution held-out evidence as an artifact, then recompute every score from its bytes."""
+        d = ctx["d"]
+        if ctx["objective"] == "dynamics":
+            te, x, variables = d.iloc[list(ctx["split"].future)], list(ctx["test_times"]), ctx["states"]
+        else:
+            te, variables = d.iloc[ctx["test_idx"]], [ctx["target"]]
+            x = [int(i) for i in te.index]
+        full = {"objective": ctx["objective"], "x": x, "variables": variables, "origin": ctx.get("forecast_origin"),
+                "observed": {v: te[v].astype(float).tolist() for v in variables}, "scales": ctx.get("scales")}
+        preds, vals = {}, {}
+        for i, c in enumerate(ctx["candidates"]):
+            if c.get("prediction") is None:
+                continue
+            key = f"{i}:{c['name']}"
+            preds[key] = {v: [float(y) for y in c["prediction"][v]] for v in variables}
+            vals[key] = c.get("validation") or {}
+        payload = scoring.evidence_payload(scoring.json_safe(full), preds)
+        check = scoring.recompute_from_evidence(payload, vals)
+        out: dict[str, Any] = {"sha256": check["sha256"], "n_points": len(x), "candidates": len(preds),
+                               "recomputed_from_full_resolution": {k: check[k] for k in ("agrees", "checked", "mismatches")}}
+        try:
+            art = self.p.store.put_artifact(payload, f"{doc['id']}-holdout-evidence.json", "application/json",
+                                            description="full-resolution held-out observations and predictions "
+                                                        f"(scoring policy {scoring.SCORING_POLICY})", owner=doc.get("owner"))
+            out["artifact_id"] = art.id
+        except Exception as exc:  # storage failure is recorded, never hidden
+            out["artifact_error"] = f"{type(exc).__name__}: {exc}"
+        if not check["agrees"]:
+            raise RuntimeError(f"full-resolution recomputation disagrees with recorded scores: {check['mismatches'][:3]}")
+        return out
 
     def _stage_report(self, doc, req, ctx) -> dict[str, Any]:
         from ucip.discovery.report import investigation_report
 
         doc["report_markdown"] = investigation_report(doc, req, ctx)
         return {"length": len(doc["report_markdown"])}
+
+
+def _divergence_bound(d, states: list[str]) -> float:
+    """A generous bound (1e6 x the largest observed magnitude) beyond which a forward simulation is diverging."""
+    m = float(np.nanmax(np.abs(d[states].to_numpy(float)))) if len(d) else 1.0
+    return 1e6 * max(m, 1.0)
+
+
+def _future_prediction(res: dict[str, Any] | None, solver_times: list[float],
+                       states: list[str]) -> tuple[dict[str, list[float]] | None, str | None]:
+    """Strip the initial condition from a solver result, refusing incomplete or non-finite integrations.
+
+    Never extrapolates: a solution that stops before the last requested time is a failure, not a
+    shorter forecast.
+    """
+    if not res:
+        return None, "solver job failed or unavailable"
+    o = res.get("outputs") or {}
+    if not o.get("success"):
+        return None, f"solver reported failure: {o.get('message') or 'unknown'}"
+    tt = np.asarray(o.get("t") or [], float)
+    want = np.asarray(solver_times, float)
+    if tt.shape != want.shape or not np.allclose(tt, want, rtol=1e-12, atol=1e-12 * max(1.0, float(np.abs(want).max()))):
+        reached = float(tt[-1]) if tt.size else None
+        return None, f"incomplete integration: solver reported {tt.size} of {want.size} times (last t={reached})"
+    pred = {}
+    for s in states:
+        y = np.asarray((o.get("y") or {}).get(s, []), float)
+        if y.shape != want.shape:
+            return None, f"solver output for {s} has {y.size} values, expected {want.size}"
+        if not np.all(np.isfinite(y)):
+            return None, f"non-finite solution for {s}"
+        pred[s] = y[1:].tolist()  # index 0 is the initial condition at the forecast origin
+    return pred, None
 
 
 def _support(expr: str) -> frozenset[str]:

@@ -553,8 +553,19 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
 
     @app.get(f"{API}/discovery/runs")
     def list_investigations(p: Principal = Depends(viewer)):
-        return [{k: d.get(k) for k in ("id", "question", "status", "created_at", "stage")}
+        return [{**{k: d.get(k) for k in ("id", "question", "status", "created_at", "stage", "corrected_record_id",
+                                         "corrected_from")},
+                 "scoring_policy": d.get("scoring_policy") or "ucip.scoring/1", "legacy_metrics": d.get("legacy_metrics")}
                 for d in plat.store.research_projects.list(kind="investigation", limit=200) if can_read(p, d)]
+
+    @app.post(f"{API}/discovery/rescore")
+    def rescore_investigations(apply: bool = False, p: Principal = Depends(admin)):
+        """Replay legacy investigations under the current scoring policy; dry run unless apply=true."""
+        from ucip.discovery.rescore import rescore
+
+        report = rescore(plat, apply=apply)
+        audit(p, "rescore_investigations", "", {"apply": apply, "counts": report["counts"]})
+        return report
 
     @app.get(f"{API}/discovery/runs/{{run_id}}")
     def get_investigation(run_id: str, p: Principal = Depends(viewer)):

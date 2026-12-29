@@ -29,6 +29,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--target-database-url", default="", help="postgresql:// target; default: SQLite in --target-home")
     m.add_argument("--target-home", help="UCIP_HOME for a SQLite target (default: the source home)")
     m.add_argument("--target-artifacts", default="", help="where artifact bytes go; default: the source's artifact store")
+    rs = sub.add_parser("rescore-investigations",
+                        help="replay legacy investigations under the current scoring policy (dry run unless --apply)")
+    rs.add_argument("--apply", action="store_true", help="write linked corrected records and legacy labels")
+    rs.add_argument("--summary", action="store_true", help="print counts and conclusion changes only")
     args = ap.parse_args(argv)
 
     if args.cmd == "serve":
@@ -83,6 +87,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         print(report.summary())
+        return 0
+    if args.cmd == "rescore-investigations":
+        from ucip.discovery.rescore import rescore
+        from ucip.runtime.platform import Platform
+
+        report = rescore(Platform(isolation="thread", max_workers=1), apply=args.apply)
+        if args.summary:
+            report = {**{k: report[k] for k in ("tool", "policy", "dry_run", "counts")},
+                      "conclusion_changes": [c for r in report["records"] for c in r.get("conclusion_changes", [])]}
+        json.dump(report, sys.stdout, indent=2, default=str)
+        print()
         return 0
     if args.cmd == "mcp":
         from ucip.mcp.server import main as mcp_main

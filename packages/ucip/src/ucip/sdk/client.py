@@ -220,6 +220,10 @@ class UCIP:
     def hypotheses(self) -> list[dict[str, Any]]:
         return self._b.hypotheses()
 
+    def rescore_investigations(self, apply: bool = False) -> dict[str, Any]:
+        """Replay legacy investigations under the current scoring policy (dry run unless apply=True)."""
+        return self._b.rescore_investigations(apply)
+
     def knowledge(self, sparql: str | None = None, search: str | None = None) -> dict[str, Any]:
         return self._b.knowledge(sparql, search)
 
@@ -309,6 +313,11 @@ class _Local:
     def hypotheses(self):
         return self.p.store.hypotheses.list()
 
+    def rescore_investigations(self, apply):
+        from ucip.discovery.rescore import rescore
+
+        return rescore(self.p, apply=apply)
+
     def knowledge(self, sparql, search):
         return self.p.knowledge.sparql(sparql) if sparql else self.p.knowledge.search(search or "")
 
@@ -391,6 +400,9 @@ class _Remote:
 
     def hypotheses(self):
         return self._j(self.c.get("/hypotheses"))
+
+    def rescore_investigations(self, apply):
+        return self._j(self.c.post("/discovery/rescore", params={"apply": str(bool(apply)).lower()}))
 
     def knowledge(self, sparql, search):
         return self._j(self.c.post("/knowledge/query", json={"sparql": sparql, "search": search}))
