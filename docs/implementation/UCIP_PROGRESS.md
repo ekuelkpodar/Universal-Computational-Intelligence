@@ -566,8 +566,9 @@ required evidence is present.
 * All 21 skips are expected: they are the opt-in example tests in the default run, and the same examples
   passed in the `UCIP_RUN_EXAMPLES=1` step.
 * Hardware: 4 logical CPUs (Xeon, 2.3 GHz), 15.7 GiB memory, Linux x86_64. Precision: float64 throughout.
-* The run recorded `uncommitted changes: True`: the coverage step rewrote its generated files during the run.
-  The code under test was commit 253514c.
+* The recorded run is at commit 8116d50 (first run at 253514c, same counts). The run records
+  `uncommitted changes: True` because it writes its own outputs (benchmark report, coverage registry)
+  before provenance is captured; no source file differed from the commit.
 * `uv run` resolved a `uv.lock` during the run. Its digest is in the provenance file. It was not committed.
 
 ### Release recommendation

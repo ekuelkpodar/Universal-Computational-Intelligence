@@ -1,0 +1,142 @@
+{
+ "policy": [
+  {
+   "pattern": "set UCIP_RUN_EXAMPLES=1",
+   "class": "opt-in",
+   "why": "examples run in their own step"
+  },
+  {
+   "pattern": "UCIP_TEST_DATABASE_URL|PostgreSQL|postgres",
+   "class": "environment",
+   "why": "PostgreSQL tests need UCIP_TEST_DATABASE_URL; expected only when no database is configured"
+  }
+ ],
+ "skips": [
+  {
+   "test": "tests.integration.test_examples::test_example_runs[01_quickstart]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[02_differential_equations]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[03_equation_discovery]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[04_statistics]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[05_network_science]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[06_epidemics]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[07_optimization]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[08_causal_inference]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[09_forecasting]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[10_uncertainty_sensitivity]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[11_agent_based]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[12_system_dynamics]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[13_knowledge_graph]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[14_formal_verification]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[15_control_systems]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[16_digital_twin]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[17_workflows]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[18_pattern_oriented_modeling]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[19_autonomous_research]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[20_infrastructure_resilience]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  },
+  {
+   "test": "tests.integration.test_examples::test_example_runs[21_structural_change_study]",
+   "reason": "set UCIP_RUN_EXAMPLES=1 to run examples /home/user/Universal-Computational-Intelligence/tests/integration/test_examples.py:22: set UCIP_RUN_EXAMPLES=1 to run examples",
+   "class": "opt-in",
+   "expected": true
+  }
+ ]
+}

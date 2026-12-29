@@ -1,0 +1,98 @@
+{
+ "steps": [
+  {
+   "name": "discovery",
+   "command": "uv run pytest -q tests/integration/test_discovery.py",
+   "env": {
+    "UCIP_TEST_DATABASE_URL": "postgresql://ucip_admin@127.0.0.1:55432/ucip_test"
+   },
+   "exit_code": 0,
+   "seconds": 21.9,
+   "tail": ".......                                                                  [100%]\n=============================== warnings summary ===============================\ntests/integration/test_discovery.py::test_dynamics_investigation_recovers_lotka_volterra\ntests/integration/test_discovery.py::test_dynamics_investigation_recovers_lotka_volterra\ntests/integration/test_discovery.py::test_dynamics_investigation_includes_weak_form_candidates\ntests/integration/test_discovery.py::test_dynamics_investigation_includes_weak_form_candidates\n  /home/user/Universal-Computational-Intelligence/.venv/lib/python3.12/site-packages/pysindy/optimizers/stlsq.py:234: UserWarning: Sparsity parameter is too big (0.2) and eliminated all coefficients\n    warnings.warn(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "cross_engine",
+   "command": "uv run pytest -q tests/integration/test_cross_engine.py",
+   "env": {
+    "UCIP_TEST_DATABASE_URL": "postgresql://ucip_admin@127.0.0.1:55432/ucip_test"
+   },
+   "exit_code": 0,
+   "seconds": 5.9,
+   "tail": ".....                                                                    [100%]\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "ruff",
+   "command": "uv run ruff check packages tests scripts benchmarks examples",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 0.1,
+   "tail": "All checks passed!\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "full_suite",
+   "command": "uv run pytest -q -ra -p no:cacheprovider --junitxml=/tmp/ucip-release-v1aqhnv3/junit.xml",
+   "env": {
+    "UCIP_TEST_DATABASE_URL": "postgresql://ucip_admin@127.0.0.1:55432/ucip_test",
+    "UCIP_COVERAGE_TRACE": "/tmp/ucip-release-v1aqhnv3/coverage-trace.json"
+   },
+   "exit_code": 0,
+   "seconds": 441.1,
+   "tail": "des at +-12 every chain stays in one mode; split-R-hat 1.002 and ESS 3300 pass, validation passed, posterior mean 12.0 vs true 0\nXFAIL tests/acceptance/test_accept_resilience.py::test_demand_restoration_attains_exact_optimum - known failure: greedy (best available strategy) reaches area 0.3445 vs exact optimum 0.3571 (3.5% below); one-step lookahead restores node 2 (tie on gain, degree tie-break) and cannot see the 3->6->7 branch carrying 10/17 of demand\nXFAIL tests/acceptance/test_accept_spatial.py::test_points_outside_area_of_use_are_flagged - known failure: points outside the CRS area of use are not reported: lat 89 in EPSG:3857 (area of use |lat| <= 85.06) transforms with no warning or failed check\nXFAIL tests/acceptance/test_accept_spatial.py::test_auto_utm_zone_across_antimeridian - known failure: auto_utm averages longitudes arithmetically, so a cluster at 179.9E/179.9W gets UTM zone 31 (central meridian 3E, 177 deg away) instead of zone 60 or 1\nXFAIL tests/acceptance/test_accept_statistical.py::test_hc3_leverage_one_point_is_flagged - known failure: with a leverage-one observation HC3 returns a finite slope SE (0.235, p = 4e-56) and neither a warning nor a failed check\nXFAIL tests/acceptance/test_accept_symbolic_computing.py::test_log_equation_real_domain_excludes_extraneous_root - known failure: solve('log(x) + log(x-1) = log(2)', domain='real') returns {-1, 2}; x = -1 is outside the domain of log (log(-1) is not real) and is an extraneous root\nXFAIL tests/acceptance/test_accept_symbolic_computing.py::test_oscillatory_singularity_limit_does_not_exist - known failure: limit of sin(1/x) at 0 returns AccumBounds(-1, 1) with exists=True; the limit does not exist (oscillatory essential singularity)\nXFAIL tests/acceptance/test_accept_system_dynamics.py::test_dt_not_dividing_horizon_reaches_stop_or_warns - known failure: when dt does not divide (stop - start) the run silently ends before time.stop (stop=1, dt=0.3 ends at t=0.9) with no warning\nXFAIL tests/acceptance/test_accept_temporal.py::test_join_with_duplicate_right_times_is_order_invariant_or_flagged - known failure: with duplicate right timestamps the as-of join picks an arbitrary duplicate (unstable sort): permuting the right rows changes 26 of 30 joined values, and no warning about duplicates is emitted\nXFAIL tests/acceptance/test_accept_temporal.py::test_interval_seconds_have_correct_units - known failure: interval durations are reported 1000x too small (np.diff(index.asi8) / 1e9 assumes nanosecond resolution; pandas 3 parses to microseconds): a 30-min series reports median_interval_s = 1.8 instead of 1800\nXFAIL tests/acceptance/test_accept_visualization.py::test_time_series_has_tabular_alternative - known failure: time_series emits only the plotly spec; no table alternative of the stored (or displayed) values is provided in visualizations or outputs\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "examples",
+   "command": "UCIP_RUN_EXAMPLES=1 uv run pytest -q -ra tests/integration/test_examples.py",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 126.5,
+   "tail": "......................                                                   [100%]\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "benchmarks",
+   "command": "uv run python benchmarks/run_benchmarks.py --output /home/user/Universal-Computational-Intelligence/docs/validation/release/benchmark-report.md",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 176.8,
+   "tail": "       pass                   2.9s 6 passed, 0 failed, 0 skipped\nagent_based                  pass                   4.0s 6 passed, 0 failed, 0 skipped\nsystem_dynamics              pass                   3.4s 14 passed, 0 failed, 0 skipped\noptimization                 pass                   6.6s 19 passed, 0 failed, 0 skipped\ndecision                     pass                   3.1s 12 passed, 0 failed, 0 skipped\ncausal                       pass                   4.1s 12 passed, 0 failed, 0 skipped\nforecasting                  pass                   6.3s 8 passed, 0 failed, 0 skipped\ntemporal                     pass                   4.1s 10 passed, 0 failed, 0 skipped\nspatial                      pass                   2.7s 11 passed, 0 failed, 0 skipped\nmachine_learning             pass                   3.9s 5 passed, 0 failed, 0 skipped\nknowledge_graph              pass                   2.9s 15 passed, 0 failed, 0 skipped\nreasoning                    pass                   2.3s 10 passed, 0 failed, 0 skipped\ncomplexity_analysis          pass                  11.6s 6 passed, 0 failed, 0 skipped\nresilience                   pass                   3.9s 5 passed, 0 failed, 0 skipped\nuncertainty                  pass                   2.6s 6 passed, 0 failed, 0 skipped\ndigital_twin                 pass                   5.2s 7 passed, 0 failed, 0 skipped\nvisualization                pass                   5.3s 9 passed, 0 failed, 0 skipped\nexperimentation              pass                   5.4s 8 passed, 0 failed, 0 skipped\nsymbolic_computing           pass                   5.1s 7 passed, 0 failed, 0 skipped\ninformation_theory           pass                   4.3s 7 passed, 0 failed, 0 skipped\nsignal_processing            pass                   2.1s 5 passed, 0 failed, 0 skipped\ncontrol_systems              pass                   5.4s 16 passed, 0 failed, 0 skipped\ngame_theory                  pass                   2.4s 12 passed, 0 failed, 0 skipped\ntopological                  pass                   3.0s 19 passed, 0 failed, 0 skipped\nmultiscale                   pass                   2.6s 9 passed, 0 failed, 0 skipped\nstochastic_processes         pass                   4.7s 5 passed, 0 failed, 0 skipped\nanomaly_detection            pass                   7.3s 4 passed, 0 failed, 0 skipped\nsensitivity_analysis         pass                   2.5s 6 passed, 0 failed, 0 skipped\ninverse_problems             pass                   3.5s 16 passed, 0 failed, 0 skipped\ndata_assimilation            pass                   3.0s 11 passed, 0 failed, 0 skipped\nformal_verification          pass                   5.6s 22 passed, 0 failed, 0 skipped\nscientific_discovery         pass                   6.6s 22 passed, 0 failed, 0 skipped\nautonomous_research          pass                  10.6s 3 passed, 0 failed, 0 skipped\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "catalog",
+   "command": "uv run ucip catalog",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 2.3,
+   "tail": "/home/user/Universal-Computational-Intelligence/docs/ENGINE_CATALOG.md\n/home/user/Universal-Computational-Intelligence/docs/ALGORITHM_CATALOG.md\n/home/user/Universal-Computational-Intelligence/docs/DEPENDENCY_MATRIX.md\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  },
+  {
+   "name": "web",
+   "command": "npm ci && npm run build && npm test",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 8.9,
+   "tail": "raph-D4gbymjL.js                           4.61 kB \u2502 gzip:     2.22 kB\ndist/assets/EngineDetail-CBpWcAlJ.js                      4.91 kB \u2502 gzip:     1.83 kB\ndist/assets/Datasets-CXs2_oyo.js                          5.18 kB \u2502 gzip:     2.10 kB\ndist/assets/CausalLab-aReaoq7K.js                         5.22 kB \u2502 gzip:     2.32 kB\ndist/assets/Engines-B-oujM3r.js                           5.28 kB \u2502 gzip:     1.94 kB\ndist/assets/Models-DZ7-O2qx.js                            5.79 kB \u2502 gzip:     2.28 kB\ndist/assets/Resources-C72UGSwL.js                         6.03 kB \u2502 gzip:     2.24 kB\ndist/assets/SimulationLab-ClsHYn1B.js                     6.13 kB \u2502 gzip:     2.76 kB\ndist/assets/Overview-CyhxPHme.js                          6.28 kB \u2502 gzip:     2.09 kB\ndist/assets/NetworkLab-MNTpVPxy.js                        6.98 kB \u2502 gzip:     2.76 kB\ndist/assets/DomainDetail-CyCvdU4K.js                      7.94 kB \u2502 gzip:     2.63 kB\ndist/assets/RunAlgorithm-CotEXZms.js                      8.99 kB \u2502 gzip:     3.59 kB\ndist/assets/Home-YfLgxG3n.js                              9.11 kB \u2502 gzip:     3.33 kB\ndist/assets/Research-CMijLyYm.js                          9.42 kB \u2502 gzip:     3.26 kB\ndist/assets/Admin-BNOVLN-l.js                            10.94 kB \u2502 gzip:     3.84 kB\ndist/assets/Knowledge-mvs77wQx.js                        11.19 kB \u2502 gzip:     3.90 kB\ndist/assets/JobView-Dgk7A7uZ.js                          11.65 kB \u2502 gzip:     4.08 kB\ndist/assets/ExperimentDetail-DBuu2CnN.js                 11.78 kB \u2502 gzip:     4.58 kB\ndist/assets/MathLab-C2P8UC-X.js                          12.27 kB \u2502 gzip:     4.37 kB\ndist/assets/SchemaForm-DsAJyg5g.js                       13.02 kB \u2502 gzip:     4.73 kB\ndist/assets/ResearchDetail-BiR5LHwN.js                   15.07 kB \u2502 gzip:     4.28 kB\ndist/assets/DatasetDetail-DxOEQBCP.js                    18.04 kB \u2502 gzip:     5.74 kB\ndist/assets/WorkflowBuilder-BMktntZ8.js                  24.72 kB \u2502 gzip:     8.04 kB\ndist/assets/DiscoveryLab-CmId9dXn.js                     30.57 kB \u2502 gzip:    10.01 kB\ndist/assets/Markdown-i9NV3jcj.js                         38.35 kB \u2502 gzip:    11.98 kB\ndist/assets/ui-DLr4DjTr.js                               74.91 kB \u2502 gzip:    25.40 kB\ndist/assets/xyflow-FL7TmNun.js                          193.40 kB \u2502 gzip:    62.38 kB\ndist/assets/index-CUUa7Ka7.js                           233.75 kB \u2502 gzip:    73.42 kB\ndist/assets/katex-B-oigKPF.js                           260.92 kB \u2502 gzip:    77.46 kB\ndist/assets/cytoscape-BrKSjuCx.js                       440.91 kB \u2502 gzip:   139.16 kB\ndist/assets/plotly-DapO76s1.js                        4,587.17 kB \u2502 gzip: 1,372.90 kB\n\n\u2713 built in 1.70s\n\n> @ucip/web@0.1.0 test\n> vitest run\n\n\n RUN  v3.2.7 /home/user/Universal-Computational-Intelligence/apps/web\n\n \u2713 src/lib/evidence.test.ts (4 tests) 3ms\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  23:39:51\n   Duration  177ms (transform 32ms, setup 0ms, collect 27ms, tests 3ms, environment 0ms, prepare 35ms)\n\n"
+  },
+  {
+   "name": "diff_check",
+   "command": "git diff --check",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 0.0,
+   "tail": ""
+  },
+  {
+   "name": "coverage",
+   "command": "uv run python scripts/check_coverage.py --trace /tmp/ucip-release-v1aqhnv3/coverage-trace.json --write",
+   "env": {},
+   "exit_code": 0,
+   "seconds": 1.6,
+   "tail": "442 algorithms, 437 executed by tests; 0 problems\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\n"
+  }
+ ],
+ "gates": {
+  "commands_succeeded": true,
+  "no_failed_tests": true,
+  "no_unexpected_skips": true,
+  "required_evidence_present": true
+ },
+ "missing_evidence": []
+}
