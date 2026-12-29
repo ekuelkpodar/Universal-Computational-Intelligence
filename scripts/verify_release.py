@@ -122,7 +122,8 @@ def provenance() -> dict:
                 "uncommitted_changes": bool(git("status", "--porcelain"))},
         "python": {"version": platform.python_version(), "implementation": platform.python_implementation()},
         "dependencies": {"pip_freeze_sha256": hashlib.sha256(freeze.encode()).hexdigest(),
-                         "packages": sorted(line for line in freeze.splitlines() if line and not line.startswith("#")),
+                         "packages": sorted(_public_requirement(line) for line in freeze.splitlines()
+                                            if line and not line.startswith("#")),
                          "web_package_lock_sha256": hashlib.sha256(lock.read_bytes()).hexdigest() if lock.exists() else None},
         "tools": {k: subprocess.run([k, "--version"], capture_output=True, text=True).stdout.strip()
                   for k in ("node", "npm", "uv") if shutil.which(k)},
@@ -159,6 +160,18 @@ def negative_results() -> list[str]:
         L.append(f"- Queue benchmark ({be}): fair claiming trades bulk wait for interactive wait; see results_{be}.json "
                  f"({', '.join(k for k in q if k != 'env')[:120]})")
     return L
+
+
+def _public_requirement(line: str) -> str:
+    """Keep name and version only: local wheel paths and VCS URLs describe this machine, not the dependency."""
+    if line.startswith("-e "):
+        return "-e ucip (this repository, see git.revision)"
+    if " @ file:" in line:
+        name, url = line.split(" @ ", 1)
+        wheel = url.rsplit("/", 1)[-1]
+        version = wheel.split("-")[1] if wheel.count("-") >= 2 else "unknown"
+        return f"{name}=={version} (local wheel)"
+    return line
 
 
 def main() -> int:
