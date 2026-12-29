@@ -383,6 +383,21 @@ class HPOInputs(Inputs):
     repetitions: int = Field(1, ge=1, le=10)
 
 
+class HalvingInputs(Inputs):
+    target_engine_id: str
+    target_algorithm_id: str
+    fixed_inputs: dict[str, Any] = {}
+    arms: list[dict[str, Any]] = Field(..., min_length=2, max_length=128, description="configurations: dot-path -> value")
+    objective: str = Field(..., description="metric dot-path, e.g. 'outputs.y'")
+    direction: Literal["minimize", "maximize"] = "minimize"
+    fidelity_parameter: str | None = Field(None, description="input dot-path set to the round's budget (e.g. "
+                                           "'max_iter'); omit to use the budget as the number of seeded repetitions")
+    min_budget: int = Field(1, ge=1, le=10_000)
+    max_budget: int = Field(16, ge=1, le=100_000)
+    eta: int = Field(2, ge=2, le=8, description="keep the best 1/eta arms per round and multiply the budget by eta")
+    max_total_runs: int = Field(500, ge=1, le=MAX_RUNS)
+
+
 class ResponseSurfaceInputs(Inputs):
     expression: str = Field(..., description="safe expression in the factor names, e.g. '3 + 2*A - 1.5*B + 0.5*A*B'")
     values: dict[str, float] = Field(..., description="factor values")
@@ -413,7 +428,7 @@ class ExperimentationEngine(Engine):
         "Bayesian optimisation supports numeric search dimensions only (categorical choices require random search).",
         "Wall-clock metrics (duration_s) are not reproducible and are excluded from reproducibility hashes.",
     ]
-    planned = ["MLflow / Weights & Biases / DVC run tracking adapters", "Optuna TPE and Hyperband/ASHA multi-fidelity search",
+    planned = ["MLflow / Weights & Biases / DVC run tracking adapters", "Optuna TPE and Hyperband/ASHA (successive halving is implemented)",
                "D-optimal and central-composite designs", "parallel child execution through the job runtime",
                "persistent experiment registry linked to Evidence records"]
     status = ImplementationStatus.PARTIAL
@@ -754,6 +769,74 @@ class ExperimentationEngine(Engine):
         out.check("same_seed_identical_outputs", identical, hashes)
         if errs:
             out.warnings.append("some reruns failed")
+        return out
+
+    @algorithm("successive_halving", inputs=HalvingInputs,
+               capabilities=["adaptive_budget_allocation", "successive_halving", "multi_fidelity_selection"],
+               backend="successive halving (Jamieson & Talwalkar 2016) over in-process child executions",
+               complexity="O(arms * log_eta(max/min)) target runs per budget unit",
+               references=["Jamieson & Talwalkar 2016", "Li et al. 2018 (Hyperband)"],
+               assumptions=["Low-budget rankings are informative about high-budget rankings (the method's premise)",
+                            "With repetitions as the budget, noise averages out as 1/sqrt(budget)"])
+    def successive_halving(self, p: HalvingInputs, ctx) -> Out:
+        """Spend more budget on promising configurations: evaluate all arms cheaply, keep the best 1/eta, multiply the
+        budget by eta, repeat. Reports the ranking per round and the cost against evaluating every arm at full budget."""
+        if p.min_budget > p.max_budget:
+            raise InputValidationError("min_budget must be <= max_budget")
+        rounds = []
+        b = p.min_budget
+        while True:
+            rounds.append(min(b, p.max_budget))
+            if b >= p.max_budget:
+                break
+            b *= p.eta
+        sign = 1.0 if p.direction == "minimize" else -1.0
+        planned, k = 0, len(p.arms)
+        for rb in rounds:
+            planned += k * (1 if p.fidelity_parameter else rb)
+            k = max(1, math.ceil(k / p.eta))
+        if planned > p.max_total_runs:
+            raise InputValidationError(f"schedule needs {planned} target runs > max_total_runs={p.max_total_runs}")
+        alive = list(range(len(p.arms)))
+        history, runs = [], 0
+        scores: dict[int, float | None] = {}
+        for ri, rb in enumerate(rounds):
+            scores = {}
+            for a in alive:
+                ctx.check_cancelled()
+                cfg = dict(p.arms[a])
+                if p.fidelity_parameter:
+                    cfg[p.fidelity_parameter] = rb
+                    seeds = [ctx.derive_seed(a)]  # the same seed for an arm at every budget
+                else:
+                    seeds = [ctx.derive_seed(10_000 * a + j) for j in range(rb)]
+                vals = []
+                for sd in seeds:
+                    res = self._child(p.target_engine_id, p.target_algorithm_id, self._inputs_for(p.fixed_inputs, cfg),
+                                      sd, ctx)
+                    runs += 1
+                    v = _metric_value(_result_view(res), p.objective) if res.status == ExecutionStatus.SUCCEEDED else None
+                    if v is not None:
+                        vals.append(v)
+                scores[a] = float(np.mean(vals)) if vals else None
+            ranked = sorted([a for a in alive if scores[a] is not None], key=lambda a: sign * scores[a])
+            failed = [a for a in alive if scores[a] is None]
+            keep = max(1, math.ceil(len(alive) / p.eta)) if ri < len(rounds) - 1 else 1
+            history.append({"round": ri, "budget": rb, "evaluated": len(alive),
+                            "scores": {str(a): scores[a] for a in alive}, "kept": ranked[:keep], "failed_arms": failed})
+            if not ranked:
+                raise InputValidationError(f"every arm failed in round {ri} (objective {p.objective!r} missing?)")
+            alive = ranked[:keep]
+        best = alive[0]
+        full_cost = len(p.arms) * (1 if p.fidelity_parameter else p.max_budget)
+        out = Out({"best_arm": best, "best_config": p.arms[best], "best_score": scores[best], "rounds": history,
+                   "target_runs": runs, "budget_schedule": rounds,
+                   "cost_vs_full_budget": {"runs": runs, "full_runs": full_cost,
+                                           "note": "with a fidelity parameter each run costs its budget; runs are "
+                                                   "counted, not budget units"}})
+        out.check("schedule_within_limit", runs <= p.max_total_runs, runs)
+        out.warnings.append("Successive halving can drop the best arm when low-budget rankings are noisy; check "
+                            "round-0 score spread against the differences between arms.")
         return out
 
     @algorithm("hyperparameter_search", inputs=HPOInputs, capabilities=["hyperparameter_optimization", "random_search",

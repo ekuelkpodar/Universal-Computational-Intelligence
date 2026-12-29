@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, Field
 from scipy import sparse
 
 from ucip.core import viz
@@ -18,6 +18,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput, HypergraphDefinition
+from ucip.engines._shared.graph_caps import GraphCapabilitiesMixin
 from ucip.engines._shared.graphs import (  # noqa: F401 - re-exported for plugins that imported them from here
     MAX_EDGES,
     MAX_NODES,
@@ -93,9 +94,37 @@ class ClusteringInputs(Inputs):
     use_weights: bool = False
 
 
+class CSRInput(BaseModel):
+    """A sparse adjacency in CSR form: row i's neighbours are indices[indptr[i]:indptr[i+1]]."""
+
+    shape: tuple[int, int]
+    indptr: list[int]
+    indices: list[int]
+    data: list[float] | None = Field(None, description="edge weights (default 1.0)")
+    nodes: list[Any] | None = Field(None, description="node labels in row order (default 0..n-1)")
+    directed: bool = False
+
+
 class SpectralInputs(Inputs):
-    graph: GraphInput
+    graph: GraphInput | None = None
+    csr: CSRInput | None = Field(None, description="alternative to graph: sparse adjacency, never densified in partial mode")
     n_eigenvalues: int = Field(20, ge=1, le=3000, description="number of eigenvalues to report from each end")
+    mode: Literal["auto", "dense", "partial"] = Field(
+        "auto", description="dense: full LAPACK spectrum (exact; small graphs); partial: ARPACK extremal pairs on CSR; "
+        "auto: chosen from n, k and the measured crossover")
+    operators: list[Literal["adjacency", "laplacian", "normalized_laplacian"]] = \
+        ["adjacency", "laplacian", "normalized_laplacian"]
+    adjacency_ends: list[Literal["largest_algebraic", "smallest_algebraic", "largest_magnitude"]] = \
+        ["largest_algebraic", "smallest_algebraic", "largest_magnitude"]
+    laplacian_ends: list[Literal["smallest", "largest"]] = ["smallest", "largest"]
+    fiedler: bool = True
+    return_eigenvectors: bool = Field(False, description="also return the eigenvectors of the smallest Laplacian pairs")
+    tol: float = Field(1e-10, ge=0, le=1e-2, description="ARPACK relative tolerance (0 = machine precision)")
+    maxiter: int | None = Field(None, ge=10, le=1_000_000)
+    memory_budget_mb: float = Field(1024, gt=0, le=65_536, description="refuse before allocation above this estimate")
+    directed_policy: Literal["refuse", "symmetrize_sum", "symmetrize_mean"] = "refuse"
+    signed_policy: Literal["refuse", "signed", "absolute"] = "refuse"
+    degenerate_tol: float = Field(1e-8, gt=0, le=1e-2, description="relative gap below which eigenvalues count as repeated")
 
 
 class EmbeddingInputs(Inputs):
@@ -177,7 +206,7 @@ def _auc(pos: np.ndarray, neg: np.ndarray) -> float:
     return float((rp - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
 
 
-class GraphEngine(Engine):
+class GraphEngine(GraphCapabilitiesMixin, Engine):
     id = "graph"
     number = 5
     name = "Graph Engine"
@@ -198,10 +227,27 @@ class GraphEngine(Engine):
         "Multigraphs are collapsed to simple graphs by GraphInput.",
     ]
     planned = ["skip-gram (word2vec) node2vec training (gensim adapter)", "networkit / graph-tool backends for very large graphs",
-               "higher-order motif census (4-node motifs)"]
+               "directed 4-node motif census (undirected 4-node graphlets: graphlet_counts)"]
     status = ImplementationStatus.IMPLEMENTED
     benchmark = ("Path graph P5 betweenness/closeness/degree and a weighted 5-node graph Dijkstra/Bellman-Ford distances "
                  "against hand-computed values; PageRank NetworkX vs igraph agreement.")
+
+    def estimate_spectral_analysis(self, p: SpectralInputs):
+        """Resource estimate before execution (used by admission and ``selector.plan``)."""
+        from ucip.core.schemas import ResourceRequirements
+        from ucip.engines._shared import spectral as S
+
+        if p.csr is not None:
+            n, nnz = p.csr.shape[0], len(p.csr.indices)
+        else:
+            nodes = {e[0] for e in p.graph.edges} | {e[1] for e in p.graph.edges} | set(p.graph.nodes or [])
+            n, nnz = len(nodes), 2 * len(p.graph.edges)
+        req = S.SpectralRequest(mode=p.mode, k=p.n_eigenvalues)
+        mode, _ = S.choose_mode(n, nnz, req)
+        est = S.memory_estimate(n, nnz, mode, len(p.operators), p.n_eigenvalues, p.return_eigenvectors)
+        return ResourceRequirements(memory_mb=int(est["peak_bytes"] / 2**20) + 1,
+                                    complexity="O(n^3)" if mode == "dense" else "O(nnz * ncv * iterations)",
+                                    notes=f"{mode} mode for n={n}, nnz={nnz}")
 
     # ------------------------------------------------------------------ stats
     @algorithm("graph_stats", inputs=StatsInputs, capabilities=["graph_statistics", "degree_distribution"],
@@ -564,45 +610,109 @@ class GraphEngine(Engine):
 
     # ------------------------------------------------------------------ spectral
     @algorithm("spectral_analysis", inputs=SpectralInputs, capabilities=["spectral_graph_theory", "algebraic_connectivity",
-               "laplacian_spectrum"], backend="numpy.linalg.eigh", complexity="O(n^3) (n <= 3000)",
-               assumptions=["Laplacian spectra use the undirected (symmetrised) graph"])
+               "laplacian_spectrum", "sparse_eigensolver"],
+               backend="numpy.linalg.eigh (dense) | scipy.sparse.linalg.eigsh ARPACK Lanczos and shift-invert (partial)",
+               complexity="dense O(n^3) time, O(n^2) memory (n <= 12000); partial O(nnz * ncv * iterations) per end, "
+               "memory O(nnz + n * ncv) plus the shift-invert factorization",
+               assumptions=["Operators are symmetric; directed and signed inputs need an explicit policy",
+                            "Isolated nodes contribute a zero row and column (eigenvalue 0) to every operator",
+                            "An edge counts toward connectivity iff its weight is non-zero"],
+               references=["Chung 1997, Spectral Graph Theory", "Lehoucq, Sorensen & Yang 1998 (ARPACK)",
+                           "Kunegis et al. 2010 (signed Laplacian)"])
     def spectral_analysis(self, p: SpectralInputs, ctx) -> Out:
-        """Adjacency, Laplacian and normalised Laplacian spectra, algebraic connectivity, Fiedler vector, spectral gap."""
-        G = build_graph(p.graph, max_nodes=3000)
+        """Adjacency, Laplacian and normalised Laplacian spectra (dense, partial or automatic), algebraic connectivity,
+        Fiedler vector with uniqueness diagnostics, directly computed components, and per-eigenpair residuals."""
+        from ucip.engines._shared import spectral as S
+
         out = Out({})
-        U = _undirected(G, out, "Laplacian spectra")
-        nodes = list(U.nodes())
-        A = nx.to_numpy_array(U, nodelist=nodes, weight="weight")
-        deg = A.sum(1)
-        L = np.diag(deg) - A
-        with np.errstate(divide="ignore"):
-            dinv = np.where(deg > 0, 1 / np.sqrt(deg), 0.0)
-        Ln = np.eye(len(nodes)) - dinv[:, None] * A * dinv[None, :]
-        Ln[deg == 0, deg == 0] = 0.0
-        ea = np.linalg.eigvalsh(A)
-        el, vl = np.linalg.eigh(L)
-        en = np.linalg.eigvalsh(Ln)
-        tol = 1e-8 * max(1.0, float(np.abs(el).max()))
-        n_zero = int(np.sum(np.abs(el) < tol))
+        if (p.graph is None) == (p.csr is None):
+            raise InputValidationError("give exactly one of graph or csr")
+        if p.graph is not None:
+            G = build_graph(p.graph)
+            nodes = list(G.nodes())
+            A = nx.to_scipy_sparse_array(G, nodelist=nodes, weight="weight", dtype=float, format="csr")
+            directed, weighted = G.is_directed(), is_weighted(G)
+        else:
+            c = p.csr
+            n = c.shape[0]
+            if c.shape[0] != c.shape[1] or len(c.indptr) != n + 1 or c.indptr[0] != 0 or c.indptr[-1] != len(c.indices):
+                raise InputValidationError("csr: need a square shape, len(indptr) = n + 1, indptr[0] = 0 and "
+                                           "indptr[-1] = len(indices)")
+            if n > MAX_NODES * 20 or len(c.indices) > MAX_EDGES * 20:
+                raise InputValidationError(f"csr: at most {MAX_NODES * 20} nodes and {MAX_EDGES * 20} stored entries")
+            data = np.ones(len(c.indices)) if c.data is None else np.asarray(c.data, float)
+            if len(data) != len(c.indices) or (len(c.indices) and (min(c.indices) < 0 or max(c.indices) >= n)):
+                raise InputValidationError("csr: data/indices length mismatch or index out of range")
+            if np.any(np.diff(c.indptr) < 0):
+                raise InputValidationError("csr: indptr must be non-decreasing")
+            A = sparse.csr_matrix((data, np.asarray(c.indices), np.asarray(c.indptr)), shape=tuple(c.shape))
+            A.sum_duplicates()
+            nodes = list(c.nodes) if c.nodes is not None else list(range(n))
+            if len(nodes) != n:
+                raise InputValidationError("csr: nodes must have one label per row")
+            directed, weighted = c.directed, c.data is not None
+            G = None
+        req = S.SpectralRequest(operators=tuple(dict.fromkeys(p.operators)), k=p.n_eigenvalues, mode=p.mode,
+                                which_adjacency=tuple(p.adjacency_ends), want_fiedler=p.fiedler,
+                                laplacian_ends=tuple(p.laplacian_ends),
+                                want_vectors=p.return_eigenvectors, tol=p.tol, maxiter=p.maxiter, seed=ctx.seed or 0,
+                                memory_budget_mb=p.memory_budget_mb, directed_policy=p.directed_policy,
+                                signed_policy=p.signed_policy, degenerate_tol=p.degenerate_tol)
+        r = S.spectra(A, req, directed=directed, check_cancel=ctx.check_cancelled)
+        out.warnings += r.warnings
+        sp = r.outputs["spectra"]
         k = p.n_eigenvalues
+        n = r.outputs["n"]
 
-        def ends(e):
-            return e.tolist() if len(e) <= 2 * k else {"smallest": e[:k].tolist(), "largest": e[-k:].tolist()}
+        def ends(name):
+            e = sp.get(name)
+            if e is None:
+                return None
+            if e["exact_full_spectrum"]:
+                allv = e["_all"]
+                return allv.tolist() if len(allv) <= 2 * k else {"smallest": allv[:k].tolist(), "largest": allv[-k:].tolist()}
+            return {kk: np.asarray(e[kk]).tolist() for kk in ("smallest", "largest") if kk in e}
 
-        alg_conn = float(el[1]) if len(el) > 1 else 0.0
+        fied = r.outputs.get("fiedler")
+        fvec = None
+        if fied is not None:
+            fv = np.asarray(fied["vector"])
+            if fv.size and fv[int(np.argmax(np.abs(fv)))] < 0:
+                fv = -fv  # sign convention: largest-magnitude entry positive
+            fvec = {str(v): float(x) for v, x in zip(nodes, fv, strict=True)} if n <= 10_000 else fv
+        diag = {name: {kk: v for kk, v in e.items() if not kk.startswith("_") and kk not in ("smallest", "largest")}
+                for name, e in sp.items()}
+        for name, e in sp.items():
+            for kk in ("smallest", "largest"):
+                if kk in e:
+                    diag[name][f"{kk}_values"] = np.asarray(e[kk])
         out.outputs.update({
-            "nodes": nodes, "adjacency_eigenvalues": ends(ea), "laplacian_eigenvalues": ends(el),
-            "normalized_laplacian_eigenvalues": ends(en), "spectral_radius": float(np.abs(ea).max()),
-            "spectral_gap_adjacency": float(ea[-1] - ea[-2]) if len(ea) > 1 else None,
-            "algebraic_connectivity": alg_conn, "fiedler_vector": node_map(U, dict(zip(nodes, vl[:, 1], strict=True))) if len(el) > 1 else None,
-            "n_components_from_spectrum": n_zero, "graph_energy": float(np.abs(ea).sum()),
-            "weighted": is_weighted(U)})
-        out.check("laplacian_psd", el[0] > -1e-8, float(el[0]))
-        out.check("zero_eigs_equal_components", n_zero == nx.number_connected_components(U),
-                  {"zero_eigenvalues": n_zero, "components": nx.number_connected_components(U)})
-        out.check("normalized_laplacian_in_0_2", bool(en.min() > -1e-8 and en.max() < 2 + 1e-8))
-        out.visualizations.append(viz.line("Laplacian spectrum", list(range(len(el))), {"lambda": el.tolist()}, "index", "eigenvalue",
-                                           mode="markers"))
+            "nodes": nodes if n <= 10_000 else None,
+            "node_order": "graph: nodes list, then first appearance in edges; csr: row order",
+            "mode": r.outputs["mode"], "mode_reason": r.outputs["mode_reason"],
+            "memory_estimate_bytes": r.outputs["memory_estimate"]["peak_bytes"],
+            "policies": r.outputs["policies"],
+            "adjacency_eigenvalues": ends("adjacency"), "laplacian_eigenvalues": ends("laplacian"),
+            "normalized_laplacian_eigenvalues": ends("normalized_laplacian"),
+            "spectral_radius": r.outputs.get("spectral_radius"),
+            "spectral_gap_adjacency": r.outputs.get("spectral_gap_adjacency"),
+            "algebraic_connectivity": r.outputs.get("algebraic_connectivity"),
+            "fiedler_vector": fvec,
+            "fiedler": {kk: v for kk, v in (fied or {}).items() if kk != "vector"} or None,
+            "n_components": r.outputs["n_components"], "n_isolated": r.outputs["n_isolated"],
+            "n_components_from_spectrum": r.outputs.get("n_zero_laplacian_eigenvalues_found"),
+            "graph_energy": r.outputs.get("graph_energy"),
+            "graph_energy_note": (sp.get("adjacency") or {}).get("energy_note"),
+            "max_residual": r.outputs["max_residual"], "eigen_details": diag, "timings_s": r.outputs["timings"],
+            "weighted": weighted})
+        if p.return_eigenvectors and "laplacian" in sp and sp["laplacian"].get("_vecs_small") is not None:
+            out.outputs["laplacian_eigenvectors_smallest"] = sp["laplacian"]["_vecs_small"][:, :k]
+        for name, passed, detail, sev in r.checks:
+            out.check(name, passed, detail, severity=sev)
+        lap = sp.get("laplacian")
+        if lap is not None and lap["exact_full_spectrum"] and n <= 5000:
+            out.visualizations.append(viz.line("Laplacian spectrum", list(range(n)), {"lambda": lap["_all"].tolist()},
+                                               "index", "eigenvalue", mode="markers"))
         return out
 
     @algorithm("graph_embedding", inputs=EmbeddingInputs, capabilities=["graph_embedding", "spectral_embedding", "node2vec"],

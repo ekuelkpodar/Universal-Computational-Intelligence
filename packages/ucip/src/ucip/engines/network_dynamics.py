@@ -195,6 +195,20 @@ class KuramotoInputs(Inputs):
     n_points: int = Field(500, ge=10, le=20_000)
 
 
+class SyncBifurcationInputs(Inputs):
+    graph: GraphInput | None = Field(None, description="coupling network; omit for all-to-all (mean-field)")
+    n: int = Field(300, ge=10, le=2000, description="oscillators when graph is omitted")
+    coupling_values: list[float] = Field(..., min_length=4, max_length=60, description="increasing coupling values")
+    frequency_distribution: Literal["normal", "lorentzian", "uniform"] = "lorentzian"
+    frequency_scale: float = Field(0.5, gt=0)
+    normalization: Literal["n", "degree"] = "n"
+    replicates: int = Field(3, ge=1, le=20, description="independent initial phases (frequencies fixed)")
+    t_transient: float = Field(40.0, gt=0, le=2000)
+    t_measure: float = Field(40.0, gt=0, le=2000)
+    threshold: float | None = Field(None, gt=0, lt=1, description="onset threshold on r; default 3/sqrt(N) above "
+                                    "the incoherent baseline")
+
+
 class StuartLandauInputs(Inputs):
     graph: GraphInput
     coupling: float = Field(0.5, ge=0)
@@ -681,6 +695,108 @@ class NetworkDynamicsEngine(Engine):
             out.visualizations.append(viz.line("Synchronisation transition", p.coupling_sweep, {"r_inf": rs}, "K", "r", mode="lines+markers"))
         out.outputs.update(res)
         out.warnings.append("Finite-size systems show smeared transitions; r in the incoherent state is O(1/sqrt(N)).")
+        return out
+
+    @algorithm("sync_bifurcation", inputs=SyncBifurcationInputs,
+               capabilities=["bifurcation_tracking", "synchronization_transition", "hysteresis", "critical_coupling"],
+               backend="natural-parameter continuation with scipy.integrate.solve_ivp (forward and backward sweeps)",
+               complexity="O(len(K) * 2 * replicates * steps * (n + m)); n <= 2000", deterministic=False,
+               references=["Kuramoto 1975", "Strogatz 2000", "Gómez-Gardeñes et al. 2011 (explosive synchronisation)"],
+               assumptions=["Onset is located where the steady order parameter leaves the finite-size incoherent level",
+                            "Continuation: each coupling starts from the final state of the previous one"])
+    def sync_bifurcation(self, p: SyncBifurcationInputs, ctx) -> Out:
+        """Track the synchronisation transition r_inf(K) by forward and backward continuation; locate the onset with
+        a replicate bootstrap interval and measure hysteresis."""
+        K = np.asarray(p.coupling_values, float)
+        if np.any(np.diff(K) <= 0) or K[0] < 0:
+            raise InputValidationError("coupling_values must be non-negative and strictly increasing")
+        rng = ctx.rng()
+        out = Out({})
+        if p.graph is not None:
+            G = build_graph(p.graph, max_nodes=2000)
+            nodes = list(G.nodes())
+            n = len(nodes)
+            A = nx.to_scipy_sparse_array(G, nodelist=nodes, weight="weight", dtype=float, format="csr").T.tocsr()
+            deg = np.asarray(A.sum(1)).ravel()
+            norm = np.full(n, float(n)) if p.normalization == "n" else np.maximum(deg, 1e-300)
+        else:
+            n, A = p.n, None
+            norm = np.full(n, float(n))
+        fake = KuramotoInputs(n=n, frequency_distribution=p.frequency_distribution, frequency_scale=p.frequency_scale)
+        w = self._frequencies(fake, n, rng)
+
+        def rhs_for(k):
+            def rhs(t, th):
+                s_, c_ = np.sin(th), np.cos(th)
+                if A is None:
+                    S_, C_ = s_.sum(), c_.sum()
+                    return w + k * (c_ * S_ - s_ * C_) / norm
+                return w + k * (c_ * (A @ s_) - s_ * (A @ c_)) / norm
+            return rhs
+
+        def settle(k, th0):
+            t_end = p.t_transient + p.t_measure
+            te = np.linspace(p.t_transient, t_end, 200)
+            sol = integrate.solve_ivp(rhs_for(k), (0, t_end), th0, t_eval=te, rtol=1e-6, atol=1e-8)
+            if not sol.success:
+                raise InputValidationError(f"integration failed at K={k}: {sol.message}")
+            return float(np.abs(np.exp(1j * sol.y).mean(0)).mean()), sol.y[:, -1]
+
+        fwd = np.zeros((p.replicates, len(K)))
+        bwd = np.zeros((p.replicates, len(K)))
+        total = 2 * p.replicates * len(K)
+        step = 0
+        for r_ in range(p.replicates):
+            th = rng.uniform(-np.pi, np.pi, n)
+            for i, k in enumerate(K):
+                ctx.check_cancelled()
+                ctx.progress(step / total, f"forward K={k:.3g}")
+                step += 1
+                fwd[r_, i], th = settle(float(k), th)
+            for i in range(len(K) - 1, -1, -1):
+                ctx.check_cancelled()
+                ctx.progress(step / total, f"backward K={K[i]:.3g}")
+                step += 1
+                bwd[r_, i], th = settle(float(K[i]), th)
+        base = float(fwd[:, 0].mean())
+        thr = p.threshold if p.threshold is not None else base + 3 / np.sqrt(n)
+
+        def onset(curve):
+            above = np.flatnonzero(curve > thr)
+            if above.size == 0 or above[0] == 0:
+                return None
+            j = above[0]
+            k0, k1, r0, r1 = K[j - 1], K[j], curve[j - 1], curve[j]
+            return float(k0 + (thr - r0) * (k1 - k0) / (r1 - r0)) if r1 != r0 else float(k1)
+
+        kc = onset(fwd.mean(0))
+        boot = []
+        for _ in range(500):
+            idx = rng.integers(0, p.replicates, p.replicates)
+            v = onset(fwd[idx].mean(0))
+            if v is not None:
+                boot.append(v)
+        bracketed = kc is not None
+        hyst = float(np.trapezoid(np.abs(bwd.mean(0) - fwd.mean(0)), K) / (K[-1] - K[0]))
+        res: dict[str, Any] = {
+            "K": K.tolist(), "r_forward": fwd.mean(0).tolist(), "r_backward": bwd.mean(0).tolist(),
+            "r_forward_sd": fwd.std(0).tolist(), "onset_threshold": float(thr), "incoherent_level": base,
+            "onset_coupling": kc, "onset_bracketed": bracketed,
+            "onset_ci95": [float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))] if len(boot) > 10 else None,
+            "hysteresis_mean_gap": hyst, "n": n, "replicates": p.replicates,
+            "interpretation": "onset where r leaves the finite-size incoherent level; a backward/forward gap well "
+                              "above the replicate spread indicates a discontinuous (hysteretic) transition"}
+        if p.graph is None and p.frequency_distribution == "lorentzian":
+            res["mean_field_kc"] = 2 * p.frequency_scale
+            res["r_theory"] = [float(np.sqrt(max(0.0, 1 - 2 * p.frequency_scale / k))) if k > 0 else 0.0 for k in K]
+        if not bracketed:
+            out.warnings.append("The transition is not bracketed by coupling_values (r never leaves, or already "
+                                "exceeds, the incoherent level): onset_coupling is undefined.")
+        out.check("onset_bracketed", bracketed, {"threshold": thr}, severity="warning")
+        out.outputs.update(res)
+        out.visualizations.append(viz.line("Synchronisation transition (continuation)", K.tolist(),
+                                           {"forward": res["r_forward"], "backward": res["r_backward"]}, "K", "r",
+                                           mode="lines+markers"))
         return out
 
     @algorithm("stuart_landau", inputs=StuartLandauInputs, capabilities=["coupled_oscillators", "amplitude_death", "synchronization"],

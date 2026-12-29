@@ -217,6 +217,72 @@ Command: `python -m pytest -o addopts="" -q -W ignore -p no:cacheprovider tests/
 
 M3 closed: full suite 886 passed, 33 skipped (310 s); `ruff` and `bandit -ll` clean.
 
+## M4: sparse spectral graph analysis and graph capabilities
+
+| Requirement | State | Evidence |
+|---|---|---|
+| Exact dense mode kept; partial and auto modes on sparse CSR with requested quantities, memory estimate, node ordering, convergence metadata, tolerance, seed, iteration cap and per-eigenpair residuals | done | `engines/_shared/spectral.py`; `graph.spectral_analysis` (`CSRInput`, `mode`, `operators`, `adjacency_ends`, `laplacian_ends`, `tol`, `maxiter`, `memory_budget_mb`); `test_partial_matches_dense_on_fixtures`, `test_csr_input_matches_graph_input` |
+| Mode chosen from measured costs; no dense materialisation on the sparse path; unsafe requests refused before allocation | done | `DENSE_AUTO_MAX_N = 1500` from the crossover in `docs/validation/graph_spectral/REPORT.md`; `test_auto_mode_choice`, `test_refusals` (over-budget dense, dense > 12 000 nodes, `2k+2 >= n`) |
+| Directed and signed policies documented, no silent symmetrisation | done | `directed_policy` (default `refuse`), `signed_policy`; `test_refusals` |
+| Component counts direct; largest magnitude vs algebraic; partial sums never reported as energy | done | csgraph components on the nonzero pattern; `adjacency_ends` LA/SA/LM; `graph_energy = null` with a note in partial mode |
+| k near n, isolates, disconnected graphs, repeated eigenvalues, tiny gaps, null spaces, nonconvergence, degenerate Fiedler vectors | done | per-component solver, deflation-verified multiplicities, analytic isolates; `test_star_and_path_closed_forms`, `test_degenerate_fiedler_on_cycle`, `test_isolates`, `test_nonconvergence_reported`, `test_auto_escalates_to_dense_on_nonconvergence_and_partial_does_not`, `test_dense_component_check_uses_full_spectrum` |
+| Subspace and relabelling invariance against dense fixtures | done | `test_relabeling_invariance` (eigenspace projectors) |
+| Repeatable benchmark: paths, stars, disconnected blocks, modular, heterogeneous; construction, conversion, solver, serialisation, wall time, peak memory, residuals, accuracy, threads; old 3 000-node boundary plus opt-in larger sizes under a budget | done | `benchmarks/graph_spectral/run.py --large --crossover` → `docs/validation/graph_spectral/{results.json,REPORT.md}` (generated, 2 670 s, 4 CPUs, 2 048 MiB budget, 300 s per case) |
+| 24 capabilities with typed contract, reference case, failure case, complexity limit and example; each mapped to an operation | done | `engines/_shared/graph_caps.py` (15 new `graph` algorithms), `network_dynamics.sync_bifurcation`, `experimentation.successive_halving`, `runtime/selector.plan`; manifest `engines/_shared/capabilities.py`; rendered `docs/validation/graph_capabilities.md`; `tests/engines/test_graph_capabilities.py` (27 tests) |
+| Exact orbits distinguished from refinement classes | done | `test_automorphisms_orbits_differ_from_refinement_classes` (Frucht graph: 1 refinement class, 12 orbits, \|Aut\| = 1) |
+| Node alignment and comparability across sizes; drift calibrated against size- and degree-aware nulls | done | `eigenspace_change` requires identical node sets; `spectral_drift` uses normalised-Laplacian spectra (in [0, 2] for any n) against degree-preserving rewiring matched to the edit count; `test_spectral_drift_null_and_detection` |
+| Anomaly capability matrix over the 20 listed dimensions; supported detectors give inputs, baseline, score, supporting changes, uncertainty, limitations; no causal or functional reading of topology | done | `ANOMALY_MATRIX` (11 supported, 6 mapped, 3 unsupported); `anomaly_detection.structural_change_report` (Holm across dimensions, reports when `n_null` cannot reach alpha); `test_structural_change_report_detects_and_declines` |
+
+Commands:
+
+* `python -m pytest -o addopts="" -q -W ignore -p no:cacheprovider tests/engines/test_graph_spectral.py tests/engines/test_graph_capabilities.py` → 42 passed.
+* `python benchmarks/graph_spectral/run.py --large --crossover --timeout 300`.
+
+### Benchmark observations (this machine, generated report)
+
+* Accuracy against dense up to n = 3 000: the largest eigenvalue error in partial mode is 4.7e-12, and the
+  largest residual is 1.2e-9.
+* The old 3 000-node boundary, auto mode, solve time: star 0.06 s, modular 0.47 s, blocks 2.0 s, heterogeneous
+  2.2 s. Path takes 11 s: ARPACK does not converge on its tiny gaps, and auto recomputes densely, recorded in
+  `escalated_from`. Dense takes 1.7–3.4 s at 383–472 MB peak RSS; partial needs 118–177 MB.
+* Crossover, dense vs partial solve time:
+  * modular: partial is faster from n = 800 (n = 4 000: 6.8 s vs 1.5 s);
+  * heterogeneous: within 15 % up to n = 2 500, and dense is faster at 4 000 (7.4 s vs 8.8 s);
+  * partial memory is always lower (n = 4 000: 236 MB vs 739 MB).
+* Within the 300 s per-case limit:
+  * star solves at 200 000 nodes (10.7 s);
+  * path (200 s) and blocks (139 s) at 50 000;
+  * modular (13 s) and heterogeneous (83 s) at 10 000.
+
+  Modular and heterogeneous at 50 000, and every family except star at 200 000, timed out. These are the
+  honest limits of the shift-invert smallest-Laplacian path (sparse LU fill) on 4 CPUs. Dense was refused
+  before allocation at every size above 3 000 under the 2 048 MiB budget.
+
+### Behaviour changes (M4)
+
+* `spectral_analysis` now refuses directed input by default. It used to warn and convert silently. Pass
+  `directed_policy: "symmetrize_sum"` (or `"symmetrize_mean"`) to keep the old behaviour explicitly.
+* The `spectral_analysis` node limit rose from 3 000 to the shared 50 000 graph limit. Requests are governed by
+  `memory_budget_mb` (default 1 024).
+* Above 1 500 nodes, `auto` returns the requested ends only. `graph_energy` is then `null` and
+  `n_components_from_spectrum` comes from the computed smallest eigenvalues. Pass `mode: "dense"` for the full
+  spectrum.
+* The algorithm count went from 423 to 441 (catalogs regenerated with `ucip catalog`).
+
+### Remaining risks (M4)
+
+* Smallest-Laplacian partial solves use sparse LU shift-invert. On dense-ish graphs with 50 000 or more nodes
+  this exceeded 300 s. No multigrid or LOBPCG-preconditioned path is implemented.
+* Automorphism orbits use VF2 pair tests (n ≤ 300). There is no nauty/bliss backend.
+* `structural_change_report` nulls rewire the earlier node set only. Node additions and removals are reported
+  but not modelled in the null.
+* `selector.recommend` is rule-based. `selector.plan` relies on declared or hook estimates, and only
+  `spectral_analysis` has an algorithm-specific memory hook among the graph algorithms.
+* The successive-halving and bifurcation references use synthetic targets (a known quadratic response, and the
+  mean-field Kuramoto Kc = 2γ).
+
+M4 closed: full suite 928 passed, 33 skipped (334 s); `ruff` and `bandit -ll` clean.
+
 ## Open gates
 
-Next: M4 (sparse spectral graph analysis and the 24 graph capabilities).
+Next: M5 (flagship structural-change study).

@@ -176,6 +176,62 @@ offline. If `ucip` is importable it also re-derives every held-out score from th
 otherwise it reports that check as skipped. The Workflow Run Crate profile is not claimed. The gaps are
 listed in the bundle's README and in `ucip.evidence.bundle.PROFILE_GAPS`.
 
+### Graph spectra and graph capabilities (M4)
+
+`graph.spectral_analysis` has three modes. `dense` computes the exact full spectrum (LAPACK `eigh`). `partial`
+computes the requested ends with ARPACK (`eigsh`) on a sparse CSR operator and never forms a dense matrix.
+`auto` chooses dense up to `DENSE_AUTO_MAX_N` nodes and partial above it. The threshold comes from the measured
+crossover in `docs/validation/graph_spectral/REPORT.md`. If an `auto` partial solve does not converge and the
+graph is small enough, it is recomputed densely, and the switch is recorded (`escalated_from`). An explicit
+`partial` request is never changed. Before any allocation, a request is refused when:
+
+* its memory estimate exceeds `memory_budget_mb`;
+* it asks for dense mode above 12 000 nodes;
+* it asks for partial mode with `2k + 2 >= n`.
+
+Each eigenpair reports its residual. Every solver call reports convergence, tolerance, iteration cap and seed. A
+nonconverged end gives a failed check and a warning; nothing is silently replaced.
+
+Partial mode handles the difficult spectra as follows:
+
+* **Repeated eigenvalues.** Multiplicities are verified by deflation: the solver repeats with the found
+  vectors projected out until the next eigenvalue is separated.
+* **Disconnected graphs.** These are solved per component. Isolates are solved analytically, small components
+  densely.
+* **Smallest Laplacian eigenvalues.** These use shift-invert at a small negative shift.
+
+Other rules:
+
+* Component counts come from a direct traversal of the nonzero pattern, not from counting near-zero
+  eigenvalues. The spectral count is reported alongside as a check.
+* Directed input is refused by default. `symmetrize_sum` and `symmetrize_mean` must be chosen explicitly and
+  produce a warning.
+* Negative weights are refused unless `signed_policy` is `signed` (signed Laplacian) or `absolute`.
+* Largest magnitude and largest algebraic are separate outputs.
+* Graph energy is reported only for an exact full spectrum. Partial mode returns `null` with a note.
+* A Fiedler vector is reported with its multiplicity and gap. On a disconnected graph it is labelled as a
+  component indicator, and a non-unique one gives a warning.
+
+`tests/engines/test_graph_spectral.py` compares partial against dense on small fixtures by eigenvalues and by
+eigenspace projectors. It also checks invariance under relabelling.
+
+Twenty-four further capabilities each map to one registered operation (`ucip.engines._shared.capabilities`,
+rendered in `docs/validation/graph_capabilities.md`). Each has a typed input model, a reference case with a
+known answer, a failure case, a complexity limit and an example. All of these are run by
+`tests/engines/test_graph_capabilities.py`.
+
+* `automorphisms` reports exact orbits, each pair tested by VF2. `color_refinement` reports 1-WL classes, which
+  are labelled approximate. The Frucht graph shows the difference: one refinement class, but 12 orbits and a
+  trivial automorphism group.
+* `spectral_drift` and `structural_change_report` compare an observed change with a degree-preserving
+  rewiring of the earlier snapshot. The null uses as many swaps as there were edge edits, so it accounts for
+  both size and degree.
+* `eigenspace_change` requires identical node sets, aligned by identifier.
+* Normalised-Laplacian spectra, which lie in [0, 2] for any n, make drift comparable across sizes.
+* The anomaly capability matrix lists 20 dimensions: 11 scored from topology, 6 mapped to operations that need
+  other observations, and 3 unsupported (causal structure, function, systemic coupling). The reason for the
+  unsupported three: topology alone cannot establish them.
+
 ## What UCIP does not do
 
 * It does not mark hypotheses as proven or true.

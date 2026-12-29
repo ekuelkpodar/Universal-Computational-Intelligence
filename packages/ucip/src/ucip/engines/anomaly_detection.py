@@ -233,6 +233,14 @@ def _as_2d(x, name) -> np.ndarray:
 
 
 # ============================================================================ engine
+class StructuralChangeInputs(Inputs):
+    before: GraphInput
+    after: GraphInput
+    n_null: int = Field(220, ge=10, le=2000, description="null draws; Holm over m dimensions needs n_null >= m/alpha - 1")
+    alpha: float = Field(0.05, gt=0, lt=0.5, description="family-wise level (Holm across supported dimensions)")
+    dimensions: list[str] | None = Field(None, description="subset of supported dimensions; default all")
+
+
 class AnomalyDetectionEngine(Engine):
     id = "anomaly_detection"
     number = 34
@@ -605,6 +613,159 @@ class AnomalyDetectionEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ network
+    @algorithm("structural_change_report", inputs=StructuralChangeInputs,
+               capabilities=["structural_change_anomalies", "graph_change_detection", "anomaly_capability_matrix"],
+               backend="graph statistics against a degree-preserving null of the earlier snapshot",
+               complexity="O((n_null + 2) * cost of each statistic); n <= 3000", deterministic=False,
+               assumptions=["Null: the 'before' graph after as many random degree-preserving swaps as there were "
+                            "edge edits; a change is anomalous when it exceeds random rewiring of the same size",
+                            "Topology alone never supports causal or functional interpretations"],
+               references=["Maslov & Sneppen 2002", "Holm 1979"])
+    def structural_change_report(self, p: StructuralChangeInputs, ctx) -> Out:
+        """Which structural aspects changed more than random rewiring of the same size would change them? Returns the
+        anomaly capability matrix with, for each supported dimension: inputs, baseline, score, supporting changes,
+        uncertainty and limitations."""
+        from ucip.engines._shared.capabilities import ANOMALY_MATRIX, SUPPORTED
+        from ucip.engines._shared.graph_caps import _degree_preserving, _norm_lap_spectrum, _w1_sorted
+        from ucip.engines._shared.graphs import build_graph
+
+        B = build_graph(p.before, max_nodes=3000, name="before")
+        A = build_graph(p.after, max_nodes=3000, name="after")
+        if B.is_directed() or A.is_directed():
+            raise InputValidationError("structural_change_report is defined for undirected graphs")
+        B, A = nx.Graph(B), nx.Graph(A)
+        supported = [r["dimension"] for r in ANOMALY_MATRIX if r["status"] == SUPPORTED]
+        dims = p.dimensions or supported
+        bad = [d for d in dims if d not in supported]
+        if bad:
+            raise InputValidationError(f"not supported by this detector: {bad} (see the capability matrix)")
+        sB = _norm_lap_spectrum(B) if "spectra" in dims else None
+        btw_ref: dict[str, dict] = {}
+
+        def giant(G):
+            return max((len(c) for c in nx.connected_components(G)), default=0) / max(1, G.number_of_nodes())
+
+        def stat(G, d, ref):
+            if d == "connectivity":
+                return giant(G)
+            if d == "centrality":
+                common = [v for v in ref if v in G]
+                if len(common) < 3:
+                    return float("nan")
+                k = None if ref.number_of_nodes() <= 500 else 200
+
+                def btw(H):
+                    return nx.betweenness_centrality(H, k=k, seed=0) if k else nx.betweenness_centrality(H)
+
+                cache = btw_ref.setdefault("ref", btw(ref))
+                bg = btw(G)
+                rho = stats.spearmanr([cache[v] for v in common], [bg[v] for v in common]).statistic
+                return 1.0 - float(rho) if np.isfinite(rho) else 0.0
+            if d == "communities":
+                if G.number_of_edges() == 0:
+                    return 0.0
+                c = nx.community.greedy_modularity_communities(G)
+                return float(nx.community.modularity(G, c))
+            if d == "motifs":
+                return float(nx.transitivity(G))
+            if d == "symmetry":
+                from ucip.engines._shared.graph_caps import _wl_colors
+
+                cols, _, _ = _wl_colors(G, {}, 50)
+                return len(set(cols.values())) / max(1, G.number_of_nodes())
+            if d == "spectra":
+                return _w1_sorted(sB, _norm_lap_spectrum(G))
+            if d == "dependency":
+                return len(list(nx.articulation_points(G))) / max(1, G.number_of_nodes())
+            if d == "redundancy":
+                return len(list(nx.bridges(G))) / max(1, G.number_of_edges())
+            if d == "resilience":
+                H = G.copy()
+                k = max(1, int(round(0.05 * H.number_of_nodes())))
+                H.remove_nodes_from([v for v, _ in sorted(H.degree(), key=lambda x: -x[1])[:k]])
+                return giant(H) * H.number_of_nodes() / max(1, G.number_of_nodes())
+            if d == "geometry":
+                vals = [4 - G.degree(u) - G.degree(v) + 3 * len(set(G[u]) & set(G[v])) for u, v in G.edges()]
+                return float(np.mean(vals)) if vals else 0.0
+            if d == "hierarchy":
+                try:
+                    r = nx.degree_assortativity_coefficient(G)
+                except (ZeroDivisionError, ValueError):
+                    return 0.0
+                return float(r) if np.isfinite(r) else 0.0
+            raise AssertionError(d)
+
+        rng = ctx.rng()
+        added = [e for e in A.edges() if not B.has_edge(*e)]
+        removed = [e for e in B.edges() if not A.has_edge(*e)]
+        edits = len(added) + len(removed)
+        swaps = max(1, edits // 2)
+        nulls = []
+        for i in range(p.n_null):
+            ctx.check_cancelled()
+            ctx.progress(i / p.n_null, "null rewiring")
+            nulls.append(_degree_preserving(B, swaps, rng))
+        rows, pvals = [], []
+        nodes_added = sorted(str(v) for v in set(A) - set(B))
+        nodes_removed = sorted(str(v) for v in set(B) - set(A))
+        for d in dims:
+            ctx.check_cancelled()
+            b0, a0 = stat(B, d, B), stat(A, d, B)
+            null = np.array([stat(G, d, B) for G in nulls], float)
+            delta = a0 - b0
+            nd = null - b0
+            sd = float(np.nanstd(nd, ddof=1))
+            z = (delta - float(np.nanmean(nd))) / sd if sd > 0 else None
+            if edits == 0 and not (nodes_added or nodes_removed):
+                pv = 1.0  # identical snapshots: nothing changed, whatever random rewiring would do
+            elif d == "spectra":  # a distance: only more drift than random rewiring is anomalous (one-sided)
+                pv = float((1 + np.sum(nd >= delta)) / (1 + nd.size))
+            else:
+                pv = float((1 + np.sum(np.abs(nd - np.nanmean(nd)) >= abs(delta - np.nanmean(nd)))) / (1 + nd.size))
+            pvals.append(pv)
+            meta = next(r for r in ANOMALY_MATRIX if r["dimension"] == d)
+            rows.append({"dimension": d, "statistic": meta["statistic"], "before": b0, "after": a0, "change": delta,
+                         "baseline": {"kind": "degree-preserving rewiring of 'before'", "swaps": swaps,
+                                      "null_change_mean": float(np.nanmean(nd)), "null_change_sd": sd},
+                         "score_z": z, "p_value": pv,
+                         "uncertainty": {"null_draws": int(nd.size),
+                                         "p_value_resolution": 1.0 / (1 + nd.size)},
+                         "limitations": "statistic of topology only; " + (
+                             "rank change uses nodes present in both snapshots" if d == "centrality" else
+                             "size changes (added/removed nodes) are not in the null" if nodes_added or nodes_removed
+                             else "same node set")})
+        order = np.argsort(pvals)
+        m = len(pvals)
+        running = 0.0
+        for rank, i in enumerate(order):
+            running = max(running, min(1.0, (m - rank) * pvals[i]))
+            rows[i]["p_holm"] = running
+            rows[i]["anomalous"] = running <= p.alpha
+        matrix = [dict(r, detector=("this algorithm" if r["status"] == SUPPORTED else None)) for r in ANOMALY_MATRIX]
+        resolution = len(dims) / (1 + p.n_null)
+        out_res_ok = resolution <= p.alpha
+        out = Out({"dimensions": rows, "anomalous_dimensions": [r["dimension"] for r in rows if r["anomalous"]],
+                   "supporting_changes": {"edges_added": len(added), "edges_removed": len(removed),
+                                          "nodes_added": nodes_added[:200], "nodes_removed": nodes_removed[:200],
+                                          "examples_added": [[str(u), str(v)] for u, v in added[:20]],
+                                          "examples_removed": [[str(u), str(v)] for u, v in removed[:20]]},
+                   "capability_matrix": matrix, "alpha": p.alpha,
+                   "interpretation": "An anomalous dimension changed more than random rewiring of the same size would "
+                                     "change it. This is a description of structure; it does not establish why the "
+                                     "change happened or what it does to the system's function."})
+        out.outputs["holm_min_attainable_p"] = resolution
+        out.check("null_resolution_reaches_alpha", out_res_ok,
+                  {"min_attainable_holm_p": resolution, "alpha": p.alpha,
+                   "n_null_needed": int(math.ceil(len(dims) / p.alpha)) - 1}, severity="warning")
+        if not out_res_ok:
+            out.warnings.append(f"With {p.n_null} null draws and {len(dims)} dimensions no dimension can reach "
+                                f"alpha={p.alpha} after Holm; use n_null >= {int(math.ceil(len(dims) / p.alpha)) - 1}.")
+        if edits == 0:
+            out.warnings.append("No edge edits between snapshots.")
+        if nodes_added or nodes_removed:
+            out.warnings.append("Node sets differ; the null rewires the earlier node set only.")
+        return out
+
     @algorithm("network_anomalies", inputs=NetworkInputs, capabilities=["graph_anomalies", "oddball", "egonet_features"],
                backend="networkx + numpy", complexity="O(sum_i deg_i^2)", references=["Akoglu, McGlohon & Faloutsos 2010 (OddBall)"])
     def network_anomalies(self, p: NetworkInputs, ctx) -> Out:

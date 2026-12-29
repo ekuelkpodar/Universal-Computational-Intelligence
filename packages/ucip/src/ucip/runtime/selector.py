@@ -117,3 +117,43 @@ def recommend(profile: dict[str, Any] | None, objective: str | None = None, budg
     return {"objectives": objectives, "detection_reasons": reasons, "recommendations": recs, "rejected": rejected,
             "preprocessing": preprocessing, "validation": validation, "warnings": warnings,
             "method": "deterministic rules over dataset profile + registry availability (v1)"}
+
+
+def plan(candidates: list[dict[str, Any]], memory_budget_mb: float, time_budget_s: float | None = None,
+         registry: EngineRegistry | None = None) -> dict[str, Any]:
+    """Resource-aware plan: admit candidate runs in the given order while their estimated peak memory fits the
+    budget (each run alone) and, when a time budget is given, their summed estimated time fits it.
+
+    Candidates are ``{"engine_id", "algorithm_id", "inputs"}``. Estimates come from each engine's
+    ``estimate_resources`` (algorithm-specific ``estimate_<id>`` hooks where defined, otherwise declared defaults).
+    A candidate without a time estimate is admitted against memory only and flagged. Nothing is executed here."""
+    reg = registry or get_registry()
+    admitted, rejected = [], []
+    used_s = 0.0
+    for i, c in enumerate(candidates):
+        try:
+            eng = reg.get(c["engine_id"])
+            eng._algo(c["algorithm_id"])
+        except Exception as exc:  # unknown engine or algorithm
+            rejected.append({"index": i, **{k: c.get(k) for k in ("engine_id", "algorithm_id")},
+                             "reason": f"unknown: {exc}"})
+            continue
+        est = eng.estimate_resources(c["algorithm_id"], c.get("inputs"))
+        row = {"index": i, "engine_id": c["engine_id"], "algorithm_id": c["algorithm_id"], "memory_mb": est.memory_mb,
+               "est_seconds": est.est_seconds, "complexity": est.complexity, "notes": est.notes,
+               "estimate_source": ("algorithm hook" if hasattr(eng, f"estimate_{c['algorithm_id']}") and c.get("inputs")
+                                   is not None else "declared default")}
+        if est.memory_mb > memory_budget_mb:
+            rejected.append({**row, "reason": f"estimated {est.memory_mb} MB exceeds the {memory_budget_mb} MB budget"})
+            continue
+        if time_budget_s is not None and est.est_seconds is not None and used_s + est.est_seconds > time_budget_s:
+            rejected.append({**row, "reason": f"time budget: {used_s:.1f} s used + {est.est_seconds:.1f} s > {time_budget_s} s"})
+            continue
+        if est.est_seconds is not None:
+            used_s += est.est_seconds
+        elif time_budget_s is not None:
+            row["warning"] = "no time estimate: admitted against the memory budget only"
+        admitted.append(row)
+    return {"admitted": admitted, "rejected": rejected, "memory_budget_mb": memory_budget_mb,
+            "time_budget_s": time_budget_s, "estimated_seconds": used_s,
+            "method": "greedy admission in the given order using pre-execution resource estimates (v1)"}
