@@ -1,0 +1,121 @@
+"""Acceptance tests for the optimization engine: feasibility, dual bounds, objective gaps and time limits are checked
+independently, and a feasible incumbent is kept separate from a certified optimum."""
+
+import itertools
+
+import numpy as np
+import pytest
+from scipy import optimize
+
+
+def _verify_feasible(A_ub, b_ub, x, tol=1e-6):
+    return bool(np.all(np.asarray(A_ub) @ np.asarray(x) <= np.asarray(b_ub) + tol))
+
+
+@pytest.mark.acceptance(engine="optimization", kind="reference",
+                        reference="brute-force enumeration of all integer points of small bounded MILPs; "
+                                  "dual bound must bracket the enumerated optimum")
+def test_small_milp_matches_exhaustive_enumeration(run):
+    rng = np.random.default_rng(11)
+    for _ in range(6):
+        n, m, ub = 3, 3, 4
+        A = rng.integers(1, 7, (m, n)).astype(float)
+        b = rng.integers(8, 20, m).astype(float)
+        c = rng.integers(1, 10, n).astype(float)
+        best = -np.inf
+        for pt in itertools.product(range(ub + 1), repeat=n):
+            x = np.array(pt, float)
+            if np.all(A @ x <= b):
+                best = max(best, float(c @ x))
+        r = run("optimization", "linear_program", c=c.tolist(), A_ub=A.tolist(), b_ub=b.tolist(),
+                bounds=[(0, ub)] * n, integrality=[1] * n, sense="maximize")
+        o = r.outputs
+        assert o["status"] == "optimal"
+        x = np.array([o["solution"][f"x{i}"] for i in range(n)])
+        # Independent feasibility and integrality check of the returned point.
+        assert _verify_feasible(A, b, x) and np.all(np.abs(x - np.round(x)) < 1e-6)
+        assert np.all((x >= -1e-9) & (x <= ub + 1e-9))
+        assert o["objective"] == pytest.approx(float(c @ x), abs=1e-9)
+        assert o["objective"] == pytest.approx(best, abs=1e-6)
+        # Certified optimum: for maximisation the proven dual bound is >= the optimum and the gap is closed.
+        assert o["mip_dual_bound"] >= best - 1e-6
+        assert (o["mip_dual_bound"] - o["objective"]) / max(abs(o["objective"]), 1e-9) <= 1e-6
+        assert {c_["name"]: c_["passed"] for c_ in r.validation.checks}["solved_to_optimality"]
+
+
+@pytest.mark.acceptance(engine="optimization", kind="reference",
+                        reference="LP duality: reported shadow prices solve the dual LP (scipy linprog on the dual), "
+                                  "are dual feasible, close the duality gap and satisfy complementary slackness")
+def test_lp_duals_are_an_independent_optimality_certificate(run):
+    rng = np.random.default_rng(5)
+    for _ in range(5):
+        m, n = 4, 6
+        A = rng.uniform(0.5, 3.0, (m, n))
+        b = rng.uniform(5.0, 15.0, m)
+        c = rng.uniform(1.0, 5.0, n)
+        o = run("optimization", "linear_program", c=c.tolist(), A_ub=A.tolist(), b_ub=b.tolist(), sense="maximize").outputs
+        assert o["status"] == "optimal"
+        x = np.array([o["solution"][f"x{i}"] for i in range(n)])
+        y = np.asarray(o["duals_ub"])
+        # Primal max c'x, Ax <= b, x >= 0  <->  dual min b'y, A'y >= c, y >= 0.
+        assert np.all(y >= -1e-9) and np.all(A.T @ y >= c - 1e-8)
+        assert float(b @ y) == pytest.approx(o["objective"], rel=1e-9)
+        assert np.allclose(y * (b - A @ x), 0, atol=1e-8)
+        dual = optimize.linprog(b, A_ub=-A.T, b_ub=-c, bounds=[(0, None)] * m, method="highs")
+        assert dual.status == 0 and dual.fun == pytest.approx(o["objective"], rel=1e-9)
+
+
+@pytest.mark.acceptance(engine="optimization", kind="edge",
+                        reference="markshare-type MILP (Cornuejols-Dawande) under a 0.2 s time limit: feasible incumbent, "
+                                  "not certified, gap and dual bound reported consistently")
+def test_time_limit_separates_feasible_from_certified(run):
+    rng = np.random.default_rng(3)
+    m, n = 4, 30
+    A = rng.integers(0, 100, (m, n))
+    b = A.sum(1) // 2
+    A_eq = np.hstack([A, np.eye(m), -np.eye(m)])
+    c = np.r_[np.zeros(n), np.ones(2 * m)]
+    r = run("optimization", "linear_program", c=c.tolist(), A_eq=A_eq.tolist(), b_eq=b.tolist(),
+            bounds=[(0, 1)] * n + [(0, None)] * (2 * m), integrality=[1] * n + [0] * (2 * m), time_limit_s=0.2)
+    o = r.outputs
+    assert r.duration_s < 5
+    assert o["status"] == "time_or_node_limit"
+    # Independently verify the incumbent: equality rows hold, binaries are 0/1, objective is the slack sum.
+    z = np.array([o["solution"][f"x{i}"] for i in range(n + 2 * m)])
+    assert np.allclose(A_eq @ z, b, atol=1e-6)
+    assert np.all(np.isclose(z[:n], 0) | np.isclose(z[:n], 1))
+    assert o["objective"] == pytest.approx(float(c @ z), abs=1e-9)
+    assert o["feasible"] is True
+    # Not certified: the LP-relaxation-based bound (>= 0 for a sum of slacks) stays below the incumbent.
+    assert 0.0 - 1e-9 <= o["mip_dual_bound"] < o["objective"]
+    gap = (o["objective"] - o["mip_dual_bound"]) / abs(o["objective"])
+    assert o["optimality_gap"] == pytest.approx(gap, rel=1e-6)
+    checks = {c_["name"]: c_ for c_ in r.validation.checks}
+    assert checks["feasible"]["passed"] and not checks["solved_to_optimality"]["passed"]
+    assert checks["solved_to_optimality"]["severity"] == "warning"
+    assert r.validation.state.value == "warning"
+
+
+@pytest.mark.acceptance(engine="optimization", kind="edge",
+                        reference="infeasible / unbounded statuses; Held-Karp certified tour vs heuristic tour against "
+                                  "brute-force permutation enumeration")
+def test_infeasible_unbounded_and_certified_vs_heuristic_tour(run):
+    unb = run("optimization", "linear_program", variables=[{"name": "x"}, {"name": "y"}], objective="x + y",
+              sense="maximize", constraints=["x - y <= 1"])
+    assert unb.outputs["status"] == "unbounded" and unb.outputs["feasible"] is False and unb.outputs["objective"] is None
+    inf = run("optimization", "linear_program", variables=[{"name": "x", "integer": True}, {"name": "y", "integer": True}],
+              objective="x + y", sense="maximize", constraints=["2*x + 2*y <= 7", "2*x + 2*y >= 7"])
+    assert inf.outputs["status"] == "infeasible" and inf.outputs["feasible"] is False
+    for r in (unb, inf):
+        assert not {c["name"]: c["passed"] for c in r.validation.checks}["solved_to_optimality"]
+
+    rng = np.random.default_rng(2)
+    P = rng.uniform(0, 10, (8, 2))
+    D = np.sqrt(((P[:, None] - P[None]) ** 2).sum(-1))
+    brute = min(sum(D[t[i], t[(i + 1) % 8]] for i in range(8)) for t in ((0, *q) for q in itertools.permutations(range(1, 8))))
+    ex = run("optimization", "tsp", coordinates=P.tolist(), method="exact_dp").outputs
+    assert ex["proven_optimal"] is True and ex["length"] == pytest.approx(brute, rel=1e-12)
+    h = run("optimization", "tsp", coordinates=P.tolist(), method="ortools", time_limit_s=0.5)
+    assert h.outputs["proven_optimal"] is False
+    assert any("no optimality proof" in w for w in h.warnings)
+    assert h.outputs["length"] >= brute - 1e-9

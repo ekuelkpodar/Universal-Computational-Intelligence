@@ -1,0 +1,128 @@
+"""Acceptance tests for data_assimilation: innovation statistics and forecast errors of the Kalman filter compared with
+an open-loop (no-assimilation) baseline under observation dropout, on a scalar AR(1) system with closed-form answers."""
+
+import math
+
+import numpy as np
+import pytest
+
+E = "data_assimilation"
+A_, Q_, R_, T_ = 0.95, 0.1, 0.5, 2000
+P_STAT = Q_ / (1 - A_**2)  # stationary variance of x_{k+1} = a x_k + w
+# steady-state predicted variance from the scalar Riccati equation P^2 + P (R(1 - a^2) - Q) - Q R = 0
+_BQ = R_ * (1 - A_**2) - Q_
+P_INF = (-_BQ + math.sqrt(_BQ * _BQ + 4 * Q_ * R_)) / 2
+
+
+@pytest.fixture(scope="module")
+def ar1():
+    rng = np.random.default_rng(0)
+    x = np.zeros(T_)
+    x[0] = rng.normal(0, math.sqrt(P_STAT))  # truth drawn from the prior N(0, P_stat)
+    for k in range(1, T_):
+        x[k] = A_ * x[k - 1] + rng.normal(0, math.sqrt(Q_))
+    y = x + rng.normal(0, math.sqrt(R_), T_)
+    return x, y, rng.random(T_)
+
+
+def _kf(run, y, x, drop_mask):
+    obs = [[None] if d else [float(v)] for v, d in zip(y, drop_mask, strict=True)]
+    return run(E, "kalman_filter", state_vars=["x"], transition_matrix=[[A_]], observation_matrix=[[1.0]], Q=Q_, R=R_,
+               x0=[0.0], P0=P_STAT, observations=obs, x_true=[[v] for v in x])
+
+
+def _manual_kf(y, drop_mask):
+    """Independent scalar Kalman filter (predict / update) for the same model."""
+    m, P = 0.0, P_STAT
+    out, innov, S_all = [], [], []
+    for k in range(len(y)):
+        if k > 0:
+            m, P = A_ * m, A_ * A_ * P + Q_
+        if not drop_mask[k]:
+            S = P + R_
+            K = P / S
+            innov.append(y[k] - m)
+            S_all.append(S)
+            m, P = m + K * (y[k] - m), (1 - K) * P
+        out.append((m, P))
+    return np.array(out), np.array(innov), np.array(S_all)
+
+
+@pytest.mark.acceptance(engine="data_assimilation", kind="reference",
+                        reference="steady-state innovation variance P+R from the scalar Riccati equation; whiteness of "
+                                  "innovations; independent scalar KF reproduces the filtered means under 50% dropout")
+def test_innovation_statistics_with_dropout(run, ar1):
+    x, y, u = ar1
+    full = _kf(run, y, x, np.zeros(T_, bool)).outputs
+    inn = np.array([v[0] for v in full["innovations"]], float)[100:]  # skip the transient
+    # sample variance of ~1900 Gaussian innovations: relative SE sqrt(2/n) = 3.2%; allow 4 SE
+    assert np.var(inn) == pytest.approx(P_INF + R_, rel=4 * math.sqrt(2 / inn.size))
+    # whiteness: lag-1 autocorrelation of an i.i.d. sequence has SD 1/sqrt(n); allow 4 SD
+    assert abs(np.corrcoef(inn[:-1], inn[1:])[0, 1]) < 4 / math.sqrt(inn.size)
+    assert full["consistency"]["nis_consistent"] and full["consistency"]["nees_consistent"]
+
+    drop = u < 0.5
+    r = _kf(run, y, x, drop)
+    o = r.outputs
+    ref, ref_inn, ref_S = _manual_kf(y, drop)
+    assert np.array(o["filtered_mean"])[:, 0] == pytest.approx(ref[:, 0], abs=1e-9)
+    assert np.array(o["filtered_std"])[:, 0] == pytest.approx(np.sqrt(ref[:, 1]), abs=1e-9)
+    eng_inn = np.array([v[0] for v, d in zip(o["innovations"], drop, strict=True) if not d], float)
+    assert eng_inn == pytest.approx(ref_inn, abs=1e-9)
+    # normalized innovations stay chi2(1) under dropout: mean NIS = 1 with SE sqrt(2/n) ~ 0.045 (n ~ 1000); 4 SE
+    nis = np.asarray(o["nis"])
+    assert nis == pytest.approx(ref_inn**2 / ref_S, rel=1e-9)
+    assert nis.mean() == pytest.approx(1.0, abs=4 * math.sqrt(2 / nis.size))
+    assert o["consistency"]["nis_consistent"]
+
+
+@pytest.mark.acceptance(engine="data_assimilation", kind="metamorphic",
+                        reference="open-loop baseline (all observations dropped) equals the closed-form prior "
+                                  "propagation a^k x0, P_k; filter error grows monotonically with nested dropout and "
+                                  "stays below the open-loop error, which approaches the stationary variance")
+def test_forecast_errors_vs_open_loop_baseline(run, ar1):
+    x, y, u = ar1
+    k = np.arange(T_)
+    open_loop = _kf(run, y, x, np.ones(T_, bool)).outputs
+    # with no observations the filter is pure prior propagation: mean a^k * 0 = 0, var a^{2k} P0 + Q (1 - a^{2k})/(1 - a^2)
+    assert np.array(open_loop["filtered_mean"])[:, 0] == pytest.approx(np.zeros(T_), abs=1e-12)
+    P_k = A_ ** (2 * k) * P_STAT + Q_ * (1 - A_ ** (2 * k)) / (1 - A_**2)
+    assert np.array(open_loop["filtered_std"])[:, 0] == pytest.approx(np.sqrt(P_k), rel=1e-9)
+    ol_rmse = open_loop["filter_error"]["total_rmse"]
+    # open-loop error = the state itself; its mean square estimates P_stat = 1.026. The AR(1) samples are correlated
+    # (tau ~ (1+a)/(1-a) = 39 steps), so the effective n is ~51 and the relative SE of the mean square ~ sqrt(2/51) = 20%;
+    # a 3 SE band:
+    assert ol_rmse**2 == pytest.approx(P_STAT, rel=0.6)
+
+    rmse, one_step = [], []
+    for frac in (0.0, 0.5, 0.9, 0.99):
+        drop = u < frac  # nested masks: every observation dropped at 50% is also dropped at 90% and 99%
+        o = _kf(run, y, x, drop).outputs
+        rmse.append(o["filter_error"]["total_rmse"])
+        inn = np.array([v[0] for v, d in zip(o["innovations"], drop, strict=True) if not d], float)
+        one_step.append(float(np.sqrt(np.mean(inn**2))))
+    # monotone degradation with dropout (each step removes information); all better than open loop
+    assert all(a < b for a, b in zip(rmse, rmse[1:], strict=False)), rmse
+    assert rmse[-1] < ol_rmse and rmse[0] < 0.5 * ol_rmse
+    # one-step forecast (innovation) error of the assimilating filter is below the open-loop forecast error
+    # sqrt(E[(y - 0)^2]) = sqrt(P_stat + R) = 1.23 when observations are frequent
+    assert one_step[0] < math.sqrt(P_STAT + R_)
+    # steady-state one-step forecast RMSE sqrt(P_inf + R); sample RMS of ~2000 innovations has ~2% SE, so 10% is loose
+    assert one_step[0] == pytest.approx(math.sqrt(P_INF + R_), rel=0.1)
+
+
+@pytest.mark.acceptance(engine="data_assimilation", kind="edge",
+                        reference="all observations missing gives the open-loop forecast with no NIS and no consistency "
+                                  "verdict; infinite observations, non-positive R and wrong observation shape rejected")
+def test_degenerate_observations(run):
+    base = dict(state_vars=["x"], transition_matrix=[[A_]], observation_matrix=[[1.0]], Q=Q_, R=R_, x0=[1.0], P0=0.2)
+    r = run(E, "kalman_filter", observations=[[None]] * 20, **base)
+    assert r.outputs["nis"] == [] and "nis_consistent" not in r.outputs["consistency"]
+    assert r.outputs["log_likelihood"] == 0.0
+    assert np.array(r.outputs["filtered_mean"])[:, 0] == pytest.approx(A_ ** np.arange(20), rel=1e-12)
+    bad = run(E, "kalman_filter", expect_success=False, observations=[[float("inf")]] * 5, **base)
+    assert bad.status.value == "failed" and "infinite" in bad.errors[0]
+    r0 = run(E, "kalman_filter", expect_success=False, observations=[[1.0]] * 5, **{**base, "R": 0.0})
+    assert r0.status.value == "failed" and "positive definite" in r0.errors[0]
+    shp = run(E, "kalman_filter", expect_success=False, observations=[[1.0, 2.0]] * 5, **base)
+    assert shp.status.value == "failed" and "observations must be" in shp.errors[0]

@@ -47,3 +47,21 @@ def test_no_other_secret_patterns():
     for d in STUDIES:
         for f in ("results.json", "replay.json", "REPORT.md"):
             assert not pat.search((d / f).read_text()), (d.name, f)
+
+
+GENERATED_DIGEST_KEYS = {"trace_sha256", "revision", "last_successful_revision", "pip_freeze_sha256",
+                         "web_package_lock_sha256", "uv_lock_sha256_resolved_during_run"}
+GENERATED = [ROOT / "docs/validation/coverage/registry.json", ROOT / "docs/validation/release/provenance.json"]
+
+
+def test_generated_release_files_hold_only_named_digests():
+    for f in GENERATED:
+        if not f.exists():
+            continue
+        for key, val in _walk(json.loads(f.read_text())):
+            if HEX.search(val):
+                assert key in GENERATED_DIGEST_KEYS and re.fullmatch(r"[0-9a-f]{40}(\+uncommitted)?|[0-9a-f]{64}", val), (f.name, key)
+    for md in (ROOT / "docs/validation/coverage/REPORT.md", ROOT / "docs/validation/release/REPORT.md"):
+        if md.exists():
+            for m in HEX.findall(md.read_text()):
+                assert len(m) in (40, 64), (md.name, m)  # revisions and digests only

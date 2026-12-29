@@ -46,7 +46,9 @@ def test_ci_check_fails_on_missing_mapping_unrun_required_tests_and_rows_without
 
 
 def test_rows_pass_with_reference_and_edge_and_regressions_are_caught(catalog):
-    m = load_matrix()
+    m = copy.deepcopy(load_matrix())
+    for r in m["rows"]:
+        r["required_tests"] = []  # this synthetic trace holds none of the real required tests
     tests = {}
     for md in catalog:
         tests[f"tests/acceptance/a.py::{md.id}_ref"] = _acc(md.id, "metamorphic", calls={f"{md.id}.{md.algorithms[0].id}": ["succeeded"]})

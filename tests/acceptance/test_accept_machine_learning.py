@@ -1,0 +1,120 @@
+"""Acceptance tests for the machine_learning engine.
+
+Brief: entity-disjoint nested evaluation, training-only preprocessing, duplicates must not cross folds.
+The engine exposes only random (stratified) K-fold CV with no group/entity argument and no nested CV,
+so the duplicate-leakage check is a strict xfail (known failure) and nested evaluation is a reported gap.
+"""
+
+import numpy as np
+import pytest
+
+sk = pytest.importorskip("sklearn")
+
+from sklearn.model_selection import (  # noqa: E402
+    GroupKFold,
+    KFold,
+    cross_val_score,
+    cross_validate,
+    train_test_split,
+)
+from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor  # noqa: E402
+from sklearn.pipeline import make_pipeline  # noqa: E402
+from sklearn.preprocessing import StandardScaler  # noqa: E402
+
+
+def _regression_data(seed=3, n=80):
+    rng = np.random.default_rng(seed)
+    X = rng.normal(size=(n, 3)) * np.array([1.0, 50.0, 0.01]) + np.array([0.0, 200.0, -5.0])
+    y = np.sin(X[:, 0]) + X[:, 1] / 50.0 + 100.0 * X[:, 2] + 0.1 * rng.normal(size=n)
+    return X, y
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="reference",
+                        reference="independent sklearn re-run: StandardScaler fitted inside each CV training fold "
+                                  "(Pipeline) reproduces the engine's fold scores; a leaky globally-scaled variant does not")
+def test_preprocessing_is_fitted_on_training_folds_only(run):
+    X, y = _regression_data()
+    res = run("machine_learning", "supervised", X=X.tolist(), y=y.tolist(), task="regression", model="knn",
+              params={"n_neighbors": 3}, cv_folds=5, test_size=0.25)
+    out = res.outputs
+    seed = out["seed"]
+    # Reproduce the documented protocol independently: random split, then K-fold CV on the training part only.
+    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.25, random_state=seed)
+    cv = KFold(5, shuffle=True, random_state=seed)
+    pipe = make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=3))
+    ref = cross_validate(pipe, Xtr, ytr, cv=cv, scoring=["r2"])["test_r2"]
+    np.testing.assert_allclose(out["cv_metrics"]["r2"]["folds"], ref, rtol=0, atol=1e-12)
+
+    # Leaky variant: scaler fitted on the whole training set before splitting into folds.
+    Xtr_leaky = StandardScaler().fit_transform(Xtr)
+    leaky = cross_val_score(KNeighborsRegressor(n_neighbors=3), Xtr_leaky, ytr, cv=cv, scoring="r2")
+    assert np.max(np.abs(np.asarray(out["cv_metrics"]["r2"]["folds"]) - leaky)) > 1e-6
+
+    # Held-out test metric: scaler fitted on the training split only, never on the test rows.
+    pipe.fit(Xtr, ytr)
+    from sklearn.metrics import r2_score
+
+    assert out["test_metrics"]["r2"] == pytest.approx(r2_score(yte, pipe.predict(Xte)), abs=1e-12)
+    assert out["n_train"] == len(ytr) and out["n_test"] == len(yte)
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="metamorphic",
+                        reference="per-feature positive affine rescaling x -> a x + b is absorbed by the training-only "
+                                  "StandardScaler, so kNN CV and test scores are invariant")
+def test_affine_feature_rescaling_invariance(run):
+    X, y = _regression_data(seed=11, n=90)
+    a = np.array([7.0, 0.001, 1e4])
+    b = np.array([-3.0, 12.0, 0.5])
+    kw = dict(task="regression", model="knn", params={"n_neighbors": 4}, cv_folds=4, seed=5)
+    r1 = run("machine_learning", "supervised", X=X.tolist(), y=y.tolist(), **kw).outputs
+    r2 = run("machine_learning", "supervised", X=(X * a + b).tolist(), y=y.tolist(), **kw).outputs
+    assert r1["seed"] == r2["seed"]
+    np.testing.assert_allclose(r1["cv_metrics"]["r2"]["folds"], r2["cv_metrics"]["r2"]["folds"], atol=1e-9)
+    assert r1["test_metrics"]["rmse"] == pytest.approx(r2["test_metrics"]["rmse"], abs=1e-9)
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="reference",
+                        reference="entity-disjoint GroupKFold on pure-noise labels gives chance accuracy (~0.5); "
+                                  "duplicated records must not lift the engine's CV/test accuracy above chance")
+@pytest.mark.xfail(strict=True, reason="known failure: no group/entity-disjoint CV; each record duplicated 3x leaks "
+                                       "across random folds, 1-NN on random labels scores ~0.9-1.0 instead of ~0.5")
+def test_duplicate_records_cannot_cross_folds(run):
+    rng = np.random.default_rng(7)
+    n_entities = 100
+    Xe = rng.normal(size=(n_entities, 4))
+    ye = rng.integers(0, 2, n_entities)  # labels independent of features: no learnable signal
+    X = np.repeat(Xe, 3, axis=0)
+    y = np.repeat(ye, 3)
+    groups = np.repeat(np.arange(n_entities), 3)
+
+    # Independent reference: entity-disjoint CV is at chance. With 100 entities, accuracy averages
+    # ~100 independent fair coin flips (each entity's 3 copies are scored together), so its sd is
+    # ~sqrt(0.25/100)=0.05; 0.70 is 4 sd above 0.5, and a correct protocol stays below it.
+    ref = cross_val_score(KNeighborsClassifier(1), X, y, cv=GroupKFold(5), groups=groups).mean()
+    assert ref < 0.70
+
+    out = run("machine_learning", "supervised", X=X.tolist(), y=y.tolist(), task="classification", model="knn",
+              params={"n_neighbors": 1}, cv_folds=5).outputs
+    # Same bound for the engine (~75 training entities in CV, ~25 test entities; 0.70 is >2.5 sd for both).
+    assert out["cv_metrics"]["accuracy"]["mean"] < 0.70
+    assert out["test_metrics"]["accuracy"] < 0.75
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="edge",
+                        reference="documented validation: one class, too few training rows for cv_folds")
+def test_degenerate_supervised_inputs_rejected(run):
+    X = np.arange(40, dtype=float).reshape(20, 2)
+    one_class = run("machine_learning", "supervised", expect_success=False, X=X.tolist(), y=["a"] * 20,
+                    task="classification", model="logistic")
+    assert one_class.status.value == "failed"
+    assert any("at least two classes" in e for e in one_class.errors)
+
+    # 12 rows, test_size 0.5 -> 6 training rows < 10 folds.
+    few = run("machine_learning", "supervised", expect_success=False, X=X[:12].tolist(), y=list(range(12)),
+              task="regression", model="ridge", cv_folds=10, test_size=0.5)
+    assert few.status.value == "failed"
+    assert any("cv_folds" in e for e in few.errors)
+
+    wrong_model = run("machine_learning", "supervised", expect_success=False, X=X.tolist(), y=[0, 1] * 10,
+                      task="classification", model="linear")
+    assert wrong_model.status.value == "failed" and any("logistic" in e for e in wrong_model.errors)

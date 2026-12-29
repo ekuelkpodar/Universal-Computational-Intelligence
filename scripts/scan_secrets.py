@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # field, so a credential pasted there still fails CI.
 EXCLUDE = (r"(^|/)(node_modules|dist|\.venv|notebooks|\.git)/|package-lock\.json$|\.ipynb$"
            r"|^validation/reference_data/[^/]+/MANIFEST\.json$"
-           r"|^docs/validation/structural_change[a-z_]*/(results\.json|replay\.json|REPORT\.md)$")
+           r"|^docs/validation/structural_change[a-z_]*/(results\.json|replay\.json|REPORT\.md)$"
+           r"|^docs/validation/coverage/(registry\.json|REPORT\.md)$"
+           r"|^docs/validation/release/(provenance\.json|REPORT\.md)$")
 
 
 def main() -> int:
