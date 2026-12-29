@@ -231,6 +231,28 @@ class SINDyInputs(TrajectoryInputs):
     min_validation_r2: float = Field(0.9, ge=-1, le=1)
 
 
+class EnsembleSINDyInputs(TrajectoryInputs):
+    degree: int = Field(2, ge=1, le=4)
+    threshold: float = Field(0.05, ge=0)
+    alpha: float = Field(0.05, ge=0)
+    n_models: int = Field(40, ge=10, le=500)
+    block_fraction: float = Field(0.6, gt=0.1, le=1.0, description="length of each contiguous training block, as a "
+                                                                    "fraction of the trajectory (ignored with trajectory_ids)")
+    noise_levels: list[float] = Field([0.0, 0.01], min_length=1, max_length=10,
+                                      description="Gaussian noise added per member, as a fraction of each state's std")
+    trajectory_ids: list[int] | None = Field(None, description="row -> trajectory id; members then resample whole "
+                                                                "trajectories with replacement instead of blocks")
+    inclusion_threshold: float = Field(0.6, gt=0, le=1)
+    form: Literal["strong", "weak"] = Field("strong", description="strong: finite-difference derivatives; weak: the "
+                                                                  "weak_sindy integral form (no pointwise derivatives)")
+    window: int = Field(31, ge=5, le=2001, description="weak form: test-function window (samples)")
+    power: int = Field(4, ge=2, le=8)
+    n_test_functions: int = Field(200, ge=10, le=5000)
+    t_validation: list[float] | None = Field(None, description="later or independent data for forward error")
+    X_validation: list[list[float]] | None = None
+    max_forward_members: int = Field(20, ge=0, le=200)
+
+
 class SymRegInputs(Inputs):
     X: list[list[float]] = Field(..., description="samples x input variables")
     y: list[float]
@@ -260,6 +282,10 @@ class DMDInputs(Inputs):
     energy: float = Field(0.9999, gt=0, le=1)
     backend: Literal["pydmd", "numpy", "both"] = "both"
     holdout_fraction: float = Field(0.2, ge=0, le=0.6)
+    forecast_initial_state: list[float] | None = Field(None, description="state at the forecast origin; with "
+                                                                         "forecast_times, report an out-of-training forecast")
+    forecast_times: list[float] | None = Field(None, description="times after the origin (same units as dt) at which "
+                                                                  "to report the forecast")
 
 
 class EDMDInputs(TrajectoryInputs):
@@ -409,7 +435,7 @@ class ScientificDiscoveryEngine(Engine):
     ]
     planned = ["physics-informed neural networks (deepxde)", "neural operators (neuraloperator)", "weak-form PDE discovery",
                "HAVOK (forced delay-coordinate models)",
-               "SINDy with control inputs", "Bayesian / ensemble SINDy uncertainty", "pykoopman deep Koopman models"]
+               "SINDy with control inputs", "Bayesian SINDy posteriors", "pykoopman deep Koopman models"]
     status = ImplementationStatus.PARTIAL
     benchmark = ("Recover Lotka-Volterra (coefficients within 5% from clean data; correct support with 1% noise) and Lorenz "
                  "(σ=10, ρ=28, β=8/3) support; pure-noise data yields no validated model; Buckingham Pi for the pendulum "
@@ -512,6 +538,130 @@ class ScientificDiscoveryEngine(Engine):
         k = X.shape[1]
         series = {f"{v} (data)": ys[j] for j, v in enumerate(p.variables)} | {f"{v} (model)": ys[k + j] for j, v in enumerate(p.variables)}
         out.visualizations.append(viz.line("Held-out validation: data vs simulated candidate", td, series, "t", "state"))
+        return out
+
+    # ------------------------------------------------------------------ ensemble SINDy
+    @algorithm("ensemble_sindy", inputs=EnsembleSINDyInputs, capabilities=["equation_discovery", "sparse_regression",
+               "sindy", "uncertainty_quantification", "model_validation"],
+               backend="numpy STLSQ over block-bootstrap / trajectory-bootstrap and noise-level resamples",
+               references=["Fasel, Kutz, Brunton, Brunton 2022, Proc. R. Soc. A 478:20210904 (ensemble SINDy)"],
+               complexity="O(n_models * n_samples * n_features^2 * iters)",
+               assumptions=["Each resample is a plausible draw of the training data (stationary regime)",
+                            "Inclusion frequency measures support stability under resampling, not posterior probability"])
+    def ensemble_sindy(self, p: EnsembleSINDyInputs, ctx) -> Out:
+        """Support stability of sparse ODE models: inclusion frequencies, coefficient spread, forward error."""
+        t, X = self._traj(p)
+        n = t.size
+        lib = polynomial_library(p.variables, p.degree)
+        rng = np.random.default_rng(ctx.seed if ctx.seed is not None else 0)
+        sd = X.std(axis=0)
+        sd[sd == 0] = 1.0
+        if p.trajectory_ids is not None:
+            ids = np.asarray(p.trajectory_ids)
+            if ids.shape != (n,):
+                raise InputValidationError("trajectory_ids must have one entry per row")
+            groups = [np.flatnonzero(ids == g) for g in np.unique(ids)]
+            if len(groups) < 2:
+                raise InputValidationError("trajectory resampling needs at least 2 trajectories")
+        else:
+            groups = None
+        L = max(10, int(round(p.block_fraction * n)))
+        if groups is None and L > n:
+            raise InputValidationError("block longer than the trajectory")
+        members, specs = [], []
+        for m in range(p.n_models):
+            lvl = float(p.noise_levels[m % len(p.noise_levels)])
+            Xn = X + rng.normal(0, 1, X.shape) * sd * lvl if lvl > 0 else X
+            if groups is None:
+                start = int(rng.integers(0, n - L + 1))
+                rows = [np.arange(start, start + L)]
+                spec = {"block_start": start, "block_length": L}
+            else:
+                pick = rng.integers(0, len(groups), len(groups))
+                rows = [groups[g] for g in pick]
+                spec = {"trajectories": pick.tolist()}
+            Th, dX = [], []
+            half = (p.window if p.window % 2 else p.window + 1) // 2
+            for r in rows:
+                if r.size < 5:
+                    continue
+                if p.form == "weak":
+                    cs = _centers(0, r.size, half, max(10, int(p.n_test_functions * r.size / n)))
+                    if cs.size == 0:
+                        continue
+                    G, b = weak_system(t[r], Xn[r], lib, cs, half, p.power)
+                    Th.append(G)
+                    dX.append(b)
+                else:
+                    _, d = _derivative(Xn[r], t[r], "finite_difference", 0, 0)
+                    Th.append(lib(Xn[r]))
+                    dX.append(d)
+            if not Th or sum(x.shape[0] for x in Th) < len(lib.names):
+                raise InputValidationError("resampled blocks are too short for the library (lower window or degree, or "
+                                           "raise block_fraction)")
+            Xi = stlsq(np.vstack(Th), np.vstack(dX), p.threshold, p.alpha)
+            members.append(Xi)
+            specs.append({**spec, "noise_level": lvl})
+        A = np.stack(members)  # members x features x states
+        incl = (A != 0).mean(axis=0)
+        names = lib.names
+        inclusion = {v: dict(zip(names, incl[:, j].round(6).tolist(), strict=True)) for j, v in enumerate(p.variables)}
+        coef = {}
+        # effect size: typical contribution of a term relative to the derivative scale (finite differences, all rows)
+        Th_fd = lib(X)
+        _, dX_fd = _derivative(X, t, "finite_difference", 0, 0)
+        rms_th = np.sqrt(np.mean(Th_fd ** 2, axis=0))
+        rms_d = np.maximum(np.sqrt(np.mean(dX_fd ** 2, axis=0)), 1e-300)
+        for j, v in enumerate(p.variables):
+            coef[v] = {}
+            for i, nm in enumerate(names):
+                vals = A[:, i, j][A[:, i, j] != 0]
+                if vals.size:
+                    med = float(np.median(vals))
+                    coef[v][nm] = {"median": med, "p05": float(np.quantile(vals, 0.05)),
+                                   "p95": float(np.quantile(vals, 0.95)), "n_included": int(vals.size),
+                                   "relative_contribution": float(abs(med) * rms_th[i] / rms_d[j])}
+        support = incl >= p.inclusion_threshold
+        if p.form == "weak":
+            half = (p.window if p.window % 2 else p.window + 1) // 2
+            Th_all, dX_all = weak_system(t, X, lib, _centers(0, n, half, p.n_test_functions), half, p.power)
+        else:
+            _, dX_all = _derivative(X, t, "finite_difference", 0, 0)
+            Th_all = lib(X)
+        Xc = np.zeros((len(names), X.shape[1]))
+        for j in range(X.shape[1]):
+            if support[:, j].any():
+                Xc[support[:, j], j] = np.linalg.lstsq(Th_all[:, support[:, j]], dX_all[:, j], rcond=None)[0]
+        consensus = _equation_strings(Xc, names, p.variables)
+        res: dict[str, Any] = {"label": LABEL, "variables": p.variables, "feature_names": names,
+                               "inclusion_frequency": inclusion, "coefficients": coef, "consensus_equations": consensus,
+                               "consensus_support": {v: [nm for i, nm in enumerate(names) if support[i, j]]
+                                                     for j, v in enumerate(p.variables)},
+                               "inclusion_threshold": p.inclusion_threshold, "n_models": p.n_models, "form": p.form,
+                               "resampling": "trajectory bootstrap" if groups is not None else f"contiguous blocks of {L} rows",
+                               "noise_levels": p.noise_levels, "member_specs": specs[:50]}
+        if p.t_validation is not None and p.X_validation is not None:
+            tv, Xv = as_array(p.t_validation, "t_validation", 1), as_array(p.X_validation, "X_validation", 2)
+            scale = float(np.max(np.abs(X)) + 1e-12)
+
+            def fwd(Xi):
+                Y, ok = _simulate(lambda y, Xi=Xi: (lib(y[None]) @ Xi)[0], Xv[0], tv, scale)
+                return _nrmse(Xv, Y), ok
+
+            cons_err, cons_ok = fwd(Xc)
+            mem = [fwd(A[k]) for k in range(min(p.max_forward_members, len(members)))]
+            errs = np.asarray([e for e, _ in mem], float)
+            res["forward_error"] = {"data": "supplied validation trajectory (simulated from its first state)",
+                                    "consensus_nrmse": cons_err, "consensus_completed": cons_ok,
+                                    "member_nrmse_median": float(np.median(errs)) if errs.size else None,
+                                    "member_nrmse_p95": float(np.quantile(errs[np.isfinite(errs)], 0.95))
+                                    if np.isfinite(errs).any() else None,
+                                    "members_completed": int(sum(ok for _, ok in mem)), "members_simulated": len(mem)}
+        out = Out(res)
+        unstable = {v: [nm for nm, f in inc.items() if 0.2 < f < 0.8] for v, inc in inclusion.items()}
+        out.check("support_stable", not any(unstable.values()), unstable, severity="warning")
+        out.warnings.append("Inclusion frequencies describe stability under resampling of this dataset; they are not "
+                            "posterior probabilities and do not validate the library.")
         return out
 
     # ------------------------------------------------------------------ symbolic regression
@@ -693,6 +843,20 @@ class ScientificDiscoveryEngine(Engine):
             val["forecast_relative_error"] = float(np.linalg.norm(F - S[n_fit:].T) / max(np.linalg.norm(S[n_fit:]), 1e-300))
             val["passed"] = val["forecast_relative_error"] < 0.1
         res["validation"] = val
+        if p.forecast_initial_state is not None and p.forecast_times is not None:
+            x0 = np.asarray(p.forecast_initial_state, float)
+            if x0.shape != (S.shape[1],):
+                raise InputValidationError(f"forecast_initial_state must have {S.shape[1]} values")
+            tau = np.asarray(p.forecast_times, float)
+            if np.any(tau < 0) or not np.all(np.isfinite(tau)):
+                raise InputValidationError("forecast_times must be finite and >= 0 (time since the origin)")
+            b0 = np.linalg.lstsq(Phi, x0.astype(complex), rcond=None)[0]
+            F = np.real(Phi @ (b0[:, None] * np.exp(omega[:, None] * tau[None, :])))
+            res["forecast"] = {"times": tau, "states": F.T, "origin_residual": float(np.linalg.norm(np.real(Phi @ b0) - x0)),
+                               "method": "continuous-time modes exp(omega * t) from the projected origin state; "
+                                         "fitted on all supplied snapshots"}
+            out_ok = bool(np.all(np.isfinite(F)))
+            res["forecast"]["finite"] = out_ok
         out = Out(res)
         if "cross_check" in res:
             out.check("pydmd_numpy_agree", res["cross_check"]["max_eigenvalue_mismatch"] < 1e-6, res["cross_check"]["max_eigenvalue_mismatch"],

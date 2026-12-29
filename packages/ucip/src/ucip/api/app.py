@@ -567,6 +567,18 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
         audit(p, "rescore_investigations", "", {"apply": apply, "counts": report["counts"]})
         return report
 
+    @app.post(f"{API}/discovery/runs/{{run_id}}/replicate")
+    def replicate_investigation(run_id: str, body: dict[str, Any], p: Principal = Depends(researcher)):
+        """Evaluate the frozen promoted models of an investigation on a fresh dataset (no refitting)."""
+        from ucip.discovery.replication import replicate
+
+        owned(plat.store.research_projects.get(run_id), p, "investigation")
+        ds_id = str(body.get("dataset_id") or "")
+        owned(plat.store.datasets.get(ds_id), p, "dataset")
+        rec = replicate(plat, run_id, ds_id, independence_note=str(body.get("independence_note") or ""), owner=p.name)
+        audit(p, "replicate_investigation", run_id, {"dataset_id": ds_id, "replication_id": rec["id"]})
+        return rec
+
     @app.get(f"{API}/discovery/runs/{{run_id}}")
     def get_investigation(run_id: str, p: Principal = Depends(viewer)):
         return owned(plat.store.research_projects.get(run_id), p, "investigation")

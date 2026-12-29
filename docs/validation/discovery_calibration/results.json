@@ -1,0 +1,2988 @@
+{
+ "meta": {
+  "seeds": 8,
+  "wall_s": 292.66521406173706,
+  "python": "3.12.3",
+  "numpy": "2.5.5",
+  "command": "python experiments/discovery_calibration/run.py --seeds 8 --out docs/validation/discovery_calibration"
+ },
+ "summary": [
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 0,
+   "true_support_promoted": 0,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 6.11125,
+   "mean_jobs": 73.0,
+   "metric": "false_discovery_rate",
+   "k": 0,
+   "rate": 0.0,
+   "wilson95": [
+    0.0,
+    0.32440756488388023
+   ],
+   "clopper_pearson95": [
+    0.0,
+    0.3694166475528192
+   ]
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 3,
+   "true_support_promoted": 3,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 4.9662500000000005,
+   "mean_jobs": 70.5,
+   "metric": "true_support_recovery",
+   "k": 3,
+   "rate": 0.375,
+   "wilson95": [
+    0.13684428582359742,
+    0.6942576053973727
+   ],
+   "clopper_pearson95": [
+    0.08523341413725354,
+    0.7551367836334484
+   ],
+   "wrong_support_rate": 0.0,
+   "wrong_support_wilson95": [
+    0.0,
+    0.32440756488388023
+   ]
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 6,
+   "true_support_promoted": 4,
+   "wrong_support_promoted": 2,
+   "mean_wall_s": 7.505,
+   "mean_jobs": 76.0,
+   "metric": "true_support_recovery",
+   "k": 4,
+   "rate": 0.5,
+   "wilson95": [
+    0.21521606221387757,
+    0.7847839377861224
+   ],
+   "clopper_pearson95": [
+    0.15701277048705795,
+    0.842987229512942
+   ],
+   "wrong_support_rate": 0.25,
+   "wrong_support_wilson95": [
+    0.071479212752109,
+    0.5907245696898311
+   ]
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 2,
+   "true_support_promoted": 2,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 6.255000000000001,
+   "mean_jobs": 76.0,
+   "metric": "true_support_recovery",
+   "k": 2,
+   "rate": 0.25,
+   "wilson95": [
+    0.071479212752109,
+    0.5907245696898311
+   ],
+   "clopper_pearson95": [
+    0.031854026249944226,
+    0.6508557944128242
+   ],
+   "wrong_support_rate": 0.0,
+   "wrong_support_wilson95": [
+    0.0,
+    0.32440756488388023
+   ]
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 8,
+   "true_support_promoted": 8,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 3.565,
+   "mean_jobs": 67.0,
+   "metric": "true_support_recovery",
+   "k": 8,
+   "rate": 1.0,
+   "wilson95": [
+    0.6755924351161198,
+    1.0
+   ],
+   "clopper_pearson95": [
+    0.6305833524471807,
+    1.0
+   ],
+   "wrong_support_rate": 0.0,
+   "wrong_support_wilson95": [
+    0.0,
+    0.32440756488388023
+   ]
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 0,
+   "true_support_promoted": 0,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 6.1187499999999995,
+   "mean_jobs": 75.0,
+   "metric": "out_of_library_promotion",
+   "k": 0,
+   "rate": 0.0,
+   "wilson95": [
+    0.0,
+    0.32440756488388023
+   ],
+   "clopper_pearson95": [
+    0.0,
+    0.3694166475528192
+   ]
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 0,
+   "true_support_promoted": 0,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 0.49625,
+   "mean_jobs": 15.0,
+   "metric": "false_discovery_rate",
+   "k": 0,
+   "rate": 0.0,
+   "wilson95": [
+    0.0,
+    0.32440756488388023
+   ],
+   "clopper_pearson95": [
+    0.0,
+    0.3694166475528192
+   ]
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 8,
+   "true_support_promoted": 8,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 0.45999999999999996,
+   "mean_jobs": 15.0,
+   "metric": "true_support_recovery",
+   "k": 8,
+   "rate": 1.0,
+   "wilson95": [
+    0.6755924351161198,
+    1.0
+   ],
+   "clopper_pearson95": [
+    0.6305833524471807,
+    1.0
+   ],
+   "wrong_support_rate": 0.0,
+   "wrong_support_wilson95": [
+    0.0,
+    0.32440756488388023
+   ]
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 8,
+   "true_support_promoted": 8,
+   "wrong_support_promoted": 0,
+   "mean_wall_s": 0.4575,
+   "mean_jobs": 15.0,
+   "metric": "true_support_recovery",
+   "k": 8,
+   "rate": 1.0,
+   "wilson95": [
+    0.6755924351161198,
+    1.0
+   ],
+   "clopper_pearson95": [
+    0.6305833524471807,
+    1.0
+   ],
+   "wrong_support_rate": 0.0,
+   "wrong_support_wilson95": [
+    0.0,
+    0.32440756488388023
+   ]
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "runs": 8,
+   "failed_runs": 0,
+   "any_promotion": 8,
+   "true_support_promoted": 0,
+   "wrong_support_promoted": 8,
+   "mean_wall_s": 0.4275,
+   "mean_jobs": 15.0,
+   "metric": "out_of_library_promotion",
+   "k": 8,
+   "rate": 1.0,
+   "wilson95": [
+    0.6755924351161198,
+    1.0
+   ],
+   "clopper_pearson95": [
+    0.6305833524471807,
+    1.0
+   ]
+  }
+ ],
+ "runs": [
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.03,
+   "jobs": 69,
+   "investigation_id": "inv_49c6c4c7f1514282",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "SINDy degree 1, threshold 0.05": "contradicted",
+    "DMD linear modal model": "contradicted",
+    "SINDy degree 2, threshold 0.2": "contradicted"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "DMD linear modal model": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence"
+    ],
+    "SINDy degree 2, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.99,
+   "jobs": 73,
+   "investigation_id": "inv_a0e6bc39160143fc",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "SINDy degree 1, threshold 0.2": "contradicted",
+    "DMD linear modal model": "inconclusive",
+    "Weak SINDy degree 1, threshold 0.05": "inconclusive",
+    "SINDy degree 1, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "DMD linear modal model": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.09,
+   "jobs": 74,
+   "investigation_id": "inv_6695180bd5504d53",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.2": "contradicted",
+    "DMD linear modal model": "contradicted",
+    "SINDy degree 1, threshold 0.2": "contradicted",
+    "SINDy degree 1, threshold 0.01": "contradicted"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "DMD linear modal model": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence"
+    ],
+    "SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 12.61,
+   "jobs": 72,
+   "investigation_id": "inv_de5ac7c986444263",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.01": "contradicted",
+    "Weak SINDy degree 1, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "perturbation_stability"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.13,
+   "jobs": 74,
+   "investigation_id": "inv_28602e877e7d407f",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "DMD linear modal model": "contradicted",
+    "SINDy degree 1, threshold 0.2": "inconclusive",
+    "SINDy degree 1, threshold 0.01": "contradicted",
+    "SINDy degree 1, threshold 0.05": "contradicted"
+   },
+   "blocking": {
+    "DMD linear modal model": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "distinct_from_alternatives",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.14,
+   "jobs": 73,
+   "investigation_id": "inv_e28014de2b47471c",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "DMD linear modal model": "contradicted",
+    "SINDy degree 1, threshold 0.05": "contradicted",
+    "SINDy degree 1, threshold 0.01": "contradicted",
+    "Weak SINDy degree 1, threshold 0.2": "contradicted"
+   },
+   "blocking": {
+    "DMD linear modal model": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 10.89,
+   "jobs": 78,
+   "investigation_id": "inv_d64a9b1d46c54abf",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.2": "contradicted",
+    "SINDy degree 1, threshold 0.2": "contradicted",
+    "SINDy degree 2, threshold 0.05": "not_evaluated",
+    "SINDy degree 2, threshold 0.01": "not_evaluated"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence"
+    ],
+    "SINDy degree 1, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence"
+    ],
+    "SINDy degree 2, threshold 0.05": [],
+    "SINDy degree 2, threshold 0.01": []
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_null_random_walk",
+   "kind": "null",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.01,
+   "jobs": 71,
+   "investigation_id": "inv_e82d6dcd8015449a",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.05": "contradicted",
+    "Weak SINDy degree 1, threshold 0.01": "contradicted",
+    "SINDy degree 1, threshold 0.05": "contradicted"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support"
+    ],
+    "Weak SINDy degree 1, threshold 0.01": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "perturbation_stability",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.05": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.85,
+   "jobs": 70,
+   "investigation_id": "inv_b9238cc374814c9f",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.38,
+   "jobs": 74,
+   "investigation_id": "inv_c82ca60ea29d41da",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.54,
+   "jobs": 70,
+   "investigation_id": "inv_2f16726900fb48fb",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.99,
+   "jobs": 70,
+   "investigation_id": "inv_b474d4b6a0ef4eb5",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "provisionally_supported",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.7,
+   "jobs": 70,
+   "investigation_id": "inv_e1c91db3397e4679",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "provisionally_supported",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.33,
+   "jobs": 70,
+   "investigation_id": "inv_301fbbd828ea4de5",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.86,
+   "jobs": 70,
+   "investigation_id": "inv_cdccdaf07f9f4a43",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_clean",
+   "kind": "planted",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.08,
+   "jobs": 70,
+   "investigation_id": "inv_47ec1124a6dd43ab",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "provisionally_supported",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 8.28,
+   "jobs": 78,
+   "investigation_id": "inv_65585e964f854657",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 7.38,
+   "jobs": 78,
+   "investigation_id": "inv_739b91f92bf54851",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.2": "not_evaluated",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.2": [],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.37,
+   "jobs": 74,
+   "investigation_id": "inv_f36fe1c6dd464e17",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.2": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [
+     "distinct_from_alternatives",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "perturbation_stability",
+     "ensemble_support"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "ensemble_support",
+     "distinct_from_alternatives",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 14.69,
+   "jobs": 78,
+   "investigation_id": "inv_745c2a069dfd43fc",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.29,
+   "jobs": 74,
+   "investigation_id": "inv_9f8b117147ed42e8",
+   "n_supported": 1,
+   "supported": [
+    "SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "ensemble_support"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.51,
+   "jobs": 74,
+   "investigation_id": "inv_613937184c3f41af",
+   "n_supported": 2,
+   "supported": [
+    "SINDy degree 2, threshold 0.05",
+    "Weak SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "provisionally_supported"
+   },
+   "blocking": {
+    "SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.6,
+   "jobs": 78,
+   "investigation_id": "inv_29a0f3ce0519401f",
+   "n_supported": 1,
+   "supported": [
+    "SINDy degree 2, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ],
+    "SINDy degree 2, threshold 0.01": []
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "dyn_lv_noise1pct",
+   "kind": "planted",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.92,
+   "jobs": 74,
+   "investigation_id": "inv_0d618cda102648a4",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.76,
+   "jobs": 78,
+   "investigation_id": "inv_fd2863e9a72b404c",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.2": "inconclusive",
+    "Weak SINDy degree 1, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.2": [
+     "ensemble_support"
+    ],
+    "Weak SINDy degree 1, threshold 0.01": [
+     "residual_dependence",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 7.31,
+   "jobs": 78,
+   "investigation_id": "inv_68258ca8380d4346",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.2": "contradicted",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "distinct_from_alternatives",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "outer_skill",
+     "outer_r2",
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.48,
+   "jobs": 74,
+   "investigation_id": "inv_73a0be6bba1a4994",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.2": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "perturbation_stability",
+     "ensemble_support"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 7.22,
+   "jobs": 78,
+   "investigation_id": "inv_6f069c4bcedc4fa4",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.98,
+   "jobs": 78,
+   "investigation_id": "inv_454269b1cd674e3b",
+   "n_supported": 2,
+   "supported": [
+    "SINDy degree 2, threshold 0.05",
+    "Weak SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "Weak SINDy degree 2, threshold 0.2": "not_evaluated"
+   },
+   "blocking": {
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.2": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.12,
+   "jobs": 70,
+   "investigation_id": "inv_748e0c9e48b948e1",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "SINDy degree 2, threshold 0.2": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 2, threshold 0.2": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "perturbation_stability"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.11,
+   "jobs": 78,
+   "investigation_id": "inv_faebd419ba124d0b",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [
+     "ensemble_support",
+     "distinct_from_alternatives",
+     "not_dominated"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_lv_noise3pct",
+   "kind": "planted",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.06,
+   "jobs": 74,
+   "investigation_id": "inv_15382d749cb24dda",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 2, threshold 0.05"
+   ],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "provisionally_supported",
+    "SINDy degree 2, threshold 0.2": "inconclusive",
+    "SINDy degree 2, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "SINDy degree 2, threshold 0.2": [
+     "ensemble_support"
+    ],
+    "SINDy degree 2, threshold 0.05": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 4.21,
+   "jobs": 70,
+   "investigation_id": "inv_ad460f7c81ee418d",
+   "n_supported": 2,
+   "supported": [
+    "SINDy degree 1, threshold 0.01",
+    "Weak SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "SINDy degree 1, threshold 0.01": "provisionally_supported",
+    "Weak SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.01": [],
+    "Weak SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.46,
+   "jobs": 66,
+   "investigation_id": "inv_3c14a7353649423e",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.64,
+   "jobs": 66,
+   "investigation_id": "inv_db8361f09e5c49d1",
+   "n_supported": 1,
+   "supported": [
+    "SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.35,
+   "jobs": 66,
+   "investigation_id": "inv_50010834e2d64e19",
+   "n_supported": 1,
+   "supported": [
+    "SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.92,
+   "jobs": 70,
+   "investigation_id": "inv_75f1b93dc1544c6b",
+   "n_supported": 1,
+   "supported": [
+    "SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "SINDy degree 1, threshold 0.01": "provisionally_supported",
+    "SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.01": [],
+    "SINDy degree 2, threshold 0.01": [
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.31,
+   "jobs": 66,
+   "investigation_id": "inv_e49063441cb04ac3",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.21,
+   "jobs": 66,
+   "investigation_id": "inv_32345a1971fc4228",
+   "n_supported": 1,
+   "supported": [
+    "SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_damped_oscillator_1pct",
+   "kind": "planted",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.42,
+   "jobs": 66,
+   "investigation_id": "inv_2b3abb37aef44cdb",
+   "n_supported": 1,
+   "supported": [
+    "Weak SINDy degree 1, threshold 0.01"
+   ],
+   "decisions": {
+    "Weak SINDy degree 1, threshold 0.01": "provisionally_supported"
+   },
+   "blocking": {
+    "Weak SINDy degree 1, threshold 0.01": []
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.34,
+   "jobs": 78,
+   "investigation_id": "inv_3cf5533ba48b4f3f",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "not_evaluated",
+    "Weak SINDy degree 2, threshold 0.2": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 1, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "residual_dependence"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "outer_r2",
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 3.68,
+   "jobs": 70,
+   "investigation_id": "inv_e9f33d34487b46f5",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "SINDy degree 1, threshold 0.01": "inconclusive",
+    "SINDy degree 1, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "SINDy degree 1, threshold 0.01": [
+     "residual_dependence",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 1, threshold 0.05": [
+     "residual_dependence"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 7.65,
+   "jobs": 78,
+   "investigation_id": "inv_0ed91054b88f4551",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "not_evaluated",
+    "Weak SINDy degree 2, threshold 0.2": "inconclusive",
+    "SINDy degree 1, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "residual_dependence"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "residual_dependence"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.87,
+   "jobs": 74,
+   "investigation_id": "inv_214d144c1c19487d",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 1, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "residual_dependence",
+     "ensemble_support"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "residual_dependence",
+     "distinct_from_alternatives",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.02,
+   "jobs": 74,
+   "investigation_id": "inv_ba0dd014f5ce44dc",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.2": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [
+     "residual_dependence",
+     "perturbation_stability",
+     "distinct_from_alternatives"
+    ],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "residual_dependence",
+     "ensemble_support"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 5.81,
+   "jobs": 74,
+   "investigation_id": "inv_ff91590ec35846a4",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 1, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "residual_dependence",
+     "perturbation_stability",
+     "ensemble_support",
+     "distinct_from_alternatives"
+    ],
+    "SINDy degree 1, threshold 0.05": [
+     "residual_dependence"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 7.45,
+   "jobs": 78,
+   "investigation_id": "inv_21c13a9ef0044af6",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.05": "not_evaluated",
+    "Weak SINDy degree 2, threshold 0.2": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "SINDy degree 1, threshold 0.01": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.05": [],
+    "Weak SINDy degree 2, threshold 0.2": [
+     "residual_dependence"
+    ],
+    "Weak SINDy degree 2, threshold 0.01": [
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.01": [
+     "residual_dependence"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "dyn_pendulum_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 6.13,
+   "jobs": 74,
+   "investigation_id": "inv_8983e751fe5c461c",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Weak SINDy degree 2, threshold 0.01": "inconclusive",
+    "Weak SINDy degree 2, threshold 0.05": "inconclusive",
+    "SINDy degree 1, threshold 0.05": "inconclusive"
+   },
+   "blocking": {
+    "Weak SINDy degree 2, threshold 0.01": [
+     "residual_dependence",
+     "perturbation_stability"
+    ],
+    "Weak SINDy degree 2, threshold 0.05": [
+     "residual_dependence",
+     "ensemble_support",
+     "not_dominated"
+    ],
+    "SINDy degree 1, threshold 0.05": [
+     "residual_dependence",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.84,
+   "jobs": 15,
+   "investigation_id": "inv_919106c745744158",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (1 terms)": "contradicted",
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Symbolic regression (4 terms)": "contradicted"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "outer_skill",
+     "outer_r2"
+    ],
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.44,
+   "jobs": 15,
+   "investigation_id": "inv_2f356fe6d6cd4757",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (1 terms)": "contradicted",
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Linear regression (OLS)": "contradicted"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_9ab4e990817e4906",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (1 terms)": "contradicted",
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Linear regression (OLS)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "outer_skill",
+     "outer_r2"
+    ],
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_3f5b35525e34428d",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (1 terms)": "contradicted",
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Linear regression (OLS)": "contradicted"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "outer_skill",
+     "outer_r2"
+    ],
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.44,
+   "jobs": 15,
+   "investigation_id": "inv_a42aaa28eccd45c4",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (1 terms)": "contradicted",
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Linear regression (OLS)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_e265e196de294c9e",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Symbolic regression (4 terms)": "contradicted",
+    "Linear regression (OLS)": "contradicted"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_693d89f4572c4fe4",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Symbolic regression (4 terms)": "contradicted",
+    "Linear regression (OLS)": "contradicted"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_null_noise",
+   "kind": "null",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_a8445660f1c942a5",
+   "n_supported": 0,
+   "supported": [],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "contradicted",
+    "Symbolic regression (3 terms)": "contradicted",
+    "Linear regression (OLS)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "outer_skill",
+     "outer_r2"
+    ],
+    "Symbolic regression (2 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (3 terms)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": [
+     "outer_skill",
+     "outer_r2",
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.46,
+   "jobs": 15,
+   "investigation_id": "inv_f50d33f3c8424f51",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.48,
+   "jobs": 15,
+   "investigation_id": "inv_f14ff960646d4991",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.46,
+   "jobs": 15,
+   "investigation_id": "inv_c4050996ede743cf",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.47,
+   "jobs": 15,
+   "investigation_id": "inv_ccf9ebd5183545ab",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_442ba8618e174fba",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives",
+     "not_dominated"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.44,
+   "jobs": 15,
+   "investigation_id": "inv_5699aab7f30443d4",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.46,
+   "jobs": 15,
+   "investigation_id": "inv_05dfe324097e4328",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_linear",
+   "kind": "planted",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.46,
+   "jobs": 15,
+   "investigation_id": "inv_73a97f8e1a254c24",
+   "n_supported": 2,
+   "supported": [
+    "Symbolic regression (2 terms)",
+    "Linear regression (OLS)"
+   ],
+   "decisions": {
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive",
+    "Linear regression (OLS)": "provisionally_supported"
+   },
+   "blocking": {
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Linear regression (OLS)": []
+   },
+   "n_supported_true_support": 2,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.49,
+   "jobs": 15,
+   "investigation_id": "inv_51edac0be4e9443d",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_21eb9322d79d4872",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_51f6cba5c08f49f9",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_fcc72cf671f145ff",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.46,
+   "jobs": 15,
+   "investigation_id": "inv_f35a60cec28e4139",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives",
+     "not_dominated"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_b9334190b81149a1",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.46,
+   "jobs": 15,
+   "investigation_id": "inv_7476daa5ca644cdf",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_quadratic",
+   "kind": "planted",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.45,
+   "jobs": 15,
+   "investigation_id": "inv_08663c456c304ec0",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 1,
+   "n_supported_wrong_support": 0
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1000,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.42,
+   "jobs": 15,
+   "investigation_id": "inv_1a0ecfb40f254678",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1001,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.41,
+   "jobs": 15,
+   "investigation_id": "inv_7f2071f80b24474b",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1002,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.56,
+   "jobs": 15,
+   "investigation_id": "inv_7e0433d015864acf",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1003,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.41,
+   "jobs": 15,
+   "investigation_id": "inv_a3aca8d86afc4be9",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1004,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.4,
+   "jobs": 15,
+   "investigation_id": "inv_9087ee0da5e04637",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1005,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.41,
+   "jobs": 15,
+   "investigation_id": "inv_adaf819c1bf04c1f",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1006,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.41,
+   "jobs": 15,
+   "investigation_id": "inv_9adb9d615024424d",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  },
+  {
+   "family": "rel_exp_out_of_library",
+   "kind": "out_of_family",
+   "seed": 1007,
+   "status": "succeeded",
+   "error": null,
+   "wall_s": 0.4,
+   "jobs": 15,
+   "investigation_id": "inv_ffac436a273e48f7",
+   "n_supported": 1,
+   "supported": [
+    "Symbolic regression (2 terms)"
+   ],
+   "decisions": {
+    "Symbolic regression (1 terms)": "inconclusive",
+    "Symbolic regression (2 terms)": "provisionally_supported",
+    "Symbolic regression (3 terms)": "inconclusive",
+    "Symbolic regression (4 terms)": "inconclusive"
+   },
+   "blocking": {
+    "Symbolic regression (1 terms)": [
+     "not_dominated"
+    ],
+    "Symbolic regression (2 terms)": [],
+    "Symbolic regression (3 terms)": [
+     "distinct_from_alternatives"
+    ],
+    "Symbolic regression (4 terms)": [
+     "distinct_from_alternatives"
+    ]
+   },
+   "n_supported_true_support": 0,
+   "n_supported_wrong_support": 1
+  }
+ ]
+}

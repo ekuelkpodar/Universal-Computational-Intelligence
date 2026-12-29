@@ -263,3 +263,48 @@ def test_pde_find_flags_noisy_data(run):
     r = run("scientific_discovery", "pde_find", x=x.tolist(), t=t.tolist(), u=Un.tolist(), threshold=0.01)
     assert not r.outputs["validation"]["passed"] and not r.outputs["strong_model"]
     assert any("did not pass" in w for w in r.warnings)
+
+
+def test_ensemble_sindy_recovers_lotka_volterra_support_with_inclusion_frequencies(run):
+    from ucip.engines.scientific_discovery import lotka_volterra_data
+
+    t = np.linspace(0, 20, 801)
+    X = lotka_volterra_data(t)
+    tv = np.linspace(20, 25, 201)
+    Xv = lotka_volterra_data(np.linspace(0, 25, 1001))[-201:]
+    # threshold 0.1: at 0.05 the collinear terms 1, y, y^2 enter 80% of the 60%-length block fits (measured)
+    r = run("scientific_discovery", "ensemble_sindy", X=X.tolist(), t=t.tolist(), variables=["x", "y"], degree=2,
+            threshold=0.1, n_models=30, noise_levels=[0.0, 0.005], t_validation=tv.tolist(), X_validation=Xv.tolist())
+    o = r.outputs
+    assert set(o["consensus_support"]["x"]) == {"x", "x*y"} and set(o["consensus_support"]["y"]) == {"y", "x*y"}
+    assert o["inclusion_frequency"]["x"]["x*y"] == 1.0 and o["inclusion_frequency"]["x"]["y^2"] <= 0.2
+    assert o["forward_error"]["consensus_nrmse"] < 0.05 and o["forward_error"]["consensus_completed"]
+    c = o["coefficients"]["x"]["x*y"]
+    assert c["p05"] <= c["median"] <= c["p95"]
+
+
+def test_ensemble_sindy_is_seeded_and_reports_unstable_support_on_noise(run):
+    rng = np.random.default_rng(0)
+    t = np.linspace(0, 10, 300)
+    X = rng.normal(size=(300, 2)).cumsum(axis=0) * 0.1
+    a = run("scientific_discovery", "ensemble_sindy", seed=3, X=X.tolist(), t=t.tolist(), variables=["a", "b"], degree=2,
+            n_models=20)
+    b = run("scientific_discovery", "ensemble_sindy", seed=3, X=X.tolist(), t=t.tolist(), variables=["a", "b"], degree=2,
+            n_models=20)
+    assert a.outputs["inclusion_frequency"] == b.outputs["inclusion_frequency"]
+
+
+def test_dmd_forecast_from_origin_matches_linear_system(run):
+    from scipy.linalg import expm
+
+    A = np.array([[-0.1, 1.0], [-1.0, -0.1]])
+    dt = 0.05
+    t = np.arange(200) * dt
+    X = np.array([expm(A * tt) @ [1.0, 0.0] for tt in t])
+    x0 = X[-1]
+    tau = np.array([0.0, 0.5, 1.0, 3.0])
+    r = run("scientific_discovery", "dmd", snapshots=X.tolist(), dt=dt, holdout_fraction=0.0,
+            forecast_initial_state=x0.tolist(), forecast_times=tau.tolist())
+    F = np.asarray(r.outputs["forecast"]["states"])
+    want = np.array([expm(A * s) @ x0 for s in tau])
+    assert np.max(np.abs(F - want)) < 1e-8

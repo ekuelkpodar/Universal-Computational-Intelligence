@@ -33,6 +33,22 @@ interface Candidate {
   hypothesis_id?: string | null
   latex?: unknown
   holdout_prediction?: Record<string, number[]> | null
+  promotion?: Promotion | null
+  config_id?: string | null
+}
+
+interface PromotionCheck {
+  name: string
+  status: 'passed' | 'failed' | 'unavailable' | 'inapplicable'
+  mandatory?: boolean
+  rationale?: string
+}
+
+interface Promotion {
+  policy: string
+  decision: string
+  blocking: { name: string; status: string }[]
+  checks: PromotionCheck[]
 }
 
 interface ForecastOrigin {
@@ -68,6 +84,8 @@ interface Investigation {
   corrected_record_id?: string | null
   corrected_from?: string | null
   conclusion_changes?: Dict[] | null
+  evaluation_plan_id?: string | null
+  test_access?: { purpose: string; prior_access_by?: string[] } | null
   forecast_origin?: ForecastOrigin | null
   request: Dict
   dataset_id?: string | null
@@ -173,9 +191,40 @@ function depBadge(v: Dict | null | undefined) {
   const d = v?.residual_dependence as Dict | undefined
   const st = d?.status as string | undefined
   if (!st) return <Badge tone="muted" title="not computed (legacy record or no prediction)">missing</Badge>
-  const tone = st === 'passed' ? 'ok' : st === 'failed' ? 'err' : 'muted'
+  const tone: 'ok' | 'danger' | 'muted' = st === 'passed' ? 'ok' : st === 'failed' ? 'danger' : 'muted'
   const failing = (d?.failing_states as string[] | undefined)?.join(', ')
-  return <Badge tone={tone as 'ok'} title={failing ? `failing states: ${failing}` : String(d?.reason ?? '')}>{st}</Badge>
+  return <Badge tone={tone} title={failing ? `failing states: ${failing}` : String(d?.reason ?? '')}>{st}</Badge>
+}
+
+function promotionCell(c: Candidate) {
+  const p = c.promotion
+  if (!p) return <span className="text-muted">–</span>
+  const title = p.checks
+    .filter((k) => k.status !== 'passed')
+    .map((k) => `${k.mandatory ? '' : '(advisory) '}${k.name}: ${k.status}${k.rationale ? ` — ${k.rationale}` : ''}`)
+    .join('\n')
+  if (p.blocking.length === 0) return <span title={title || `all mandatory checks passed (${p.policy})`} className="text-[11px] text-muted">none</span>
+  return (
+    <div className="flex flex-wrap gap-1" title={title}>
+      {p.blocking.map((b) => (
+        <Badge key={b.name} tone={b.status === 'failed' ? 'danger' : 'warn'}>
+          {b.name.replace(/_/g, ' ')}: {b.status}
+        </Badge>
+      ))}
+    </div>
+  )
+}
+
+function PlanNotice({ inv }: { inv: Investigation }) {
+  if (!inv.evaluation_plan_id) return null
+  const acc = inv.test_access
+  return (
+    <Notice className="mt-2">
+      Evaluation plan <span className="font-mono">{inv.evaluation_plan_id}</span> was stored before fitting; candidates were selected on inner folds and the
+      outer test was evaluated once{acc ? ` (${acc.purpose})` : ''}.
+      {acc?.purpose === 'exploratory' && ' This split was evaluated before, so these results are exploratory, not confirmatory.'}
+    </Notice>
+  )
 }
 
 function ScoringPolicyNotice({ inv }: { inv: Investigation }) {
@@ -371,6 +420,7 @@ function InvestigationView({ id }: { id: string }) {
       >
         <StageStepper inv={inv} />
         <ScoringPolicyNotice inv={inv} />
+        <PlanNotice inv={inv} />
         {inv.error && <ErrorBox className="mt-2" error={inv.error} title="Investigation failed" />}
       </Card>
       <Tabs
@@ -397,6 +447,7 @@ function InvestigationView({ id }: { id: string }) {
                     <Th>Hold-out R²</Th>
                     <Th>Skill vs baseline</Th>
                     <Th>Residual dependence</Th>
+                    <Th>Blocking checks</Th>
                     <Th>Status</Th>
                   </tr>
                 </thead>
@@ -428,6 +479,7 @@ function InvestigationView({ id }: { id: string }) {
                         <span title={String(c.validation?.skill_reason ?? '')}>{fmtNum(c.validation?.skill_vs_baseline as number | undefined)}</span>
                       </Td>
                       <Td>{depBadge(c.validation)}</Td>
+                      <Td className="max-w-xs">{promotionCell(c)}</Td>
                       <Td>{c.status ? <StatusBadge status={c.status} /> : <Badge tone="muted">{c.family === 'baseline' ? 'baseline' : '—'}</Badge>}</Td>
                     </tr>
                   ))}

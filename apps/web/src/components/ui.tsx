@@ -156,6 +156,7 @@ const statusTone: Record<string, Tone> = {
   awaiting_approval: 'warn',
   warning: 'warn',
   inconclusive: 'warn',
+  not_evaluated: 'muted',
   timed_out: 'warn',
   cancelled: 'muted',
   skipped: 'muted',

@@ -121,4 +121,7 @@ def test_incomplete_integration_is_not_extrapolated(plat):
     assert cand.get("simulation_failed") and cand.get("prediction") is None
     v = cand["validation"]
     assert v["status"] == "solver_failed" and v.get("holdout_rmse") is None
+    # promotion policy: a numerical failure is "not_evaluated", never contradiction (roadmap M2)
+    assert cand["promotion"]["decision"] == "not_evaluated" and cand["status"] == "not_evaluated"
+    assert not cand.get("hypothesis_id")
     assert "fixed" not in [r["name"] for r in doc["stages"]["comparison"]["summary"]["ranking"]]

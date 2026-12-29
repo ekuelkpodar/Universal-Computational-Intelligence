@@ -220,6 +220,10 @@ class UCIP:
     def hypotheses(self) -> list[dict[str, Any]]:
         return self._b.hypotheses()
 
+    def replicate(self, investigation_id: str, dataset_id: str, independence_note: str) -> dict[str, Any]:
+        """Evaluate an investigation's frozen promoted models on fresh data (no refitting)."""
+        return self._b.replicate(investigation_id, dataset_id, independence_note)
+
     def rescore_investigations(self, apply: bool = False) -> dict[str, Any]:
         """Replay legacy investigations under the current scoring policy (dry run unless apply=True)."""
         return self._b.rescore_investigations(apply)
@@ -313,6 +317,11 @@ class _Local:
     def hypotheses(self):
         return self.p.store.hypotheses.list()
 
+    def replicate(self, investigation_id, dataset_id, independence_note):
+        from ucip.discovery.replication import replicate
+
+        return replicate(self.p, investigation_id, dataset_id, independence_note=independence_note, owner="local")
+
     def rescore_investigations(self, apply):
         from ucip.discovery.rescore import rescore
 
@@ -400,6 +409,10 @@ class _Remote:
 
     def hypotheses(self):
         return self._j(self.c.get("/hypotheses"))
+
+    def replicate(self, investigation_id, dataset_id, independence_note):
+        return self._j(self.c.post(f"/discovery/runs/{investigation_id}/replicate",
+                                   json={"dataset_id": dataset_id, "independence_note": independence_note}))
 
     def rescore_investigations(self, apply):
         return self._j(self.c.post("/discovery/rescore", params={"apply": str(bool(apply)).lower()}))

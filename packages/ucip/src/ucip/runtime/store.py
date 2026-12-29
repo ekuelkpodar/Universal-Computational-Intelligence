@@ -29,7 +29,7 @@ from ucip.core.serialization import to_jsonable
 from ucip.runtime.blobs import BlobStore, blob_store_from_env
 
 COLLECTIONS = ("datasets", "jobs", "experiments", "models", "hypotheses", "workflows", "workflow_runs",
-               "research_projects", "audit_log", "twins", "settings")
+               "research_projects", "audit_log", "twins", "settings", "evaluation_plans")
 _ARTIFACT_COLS = ["id", "name", "media_type", "sha256", "size_bytes", "description", "created_at", "owner"]
 
 

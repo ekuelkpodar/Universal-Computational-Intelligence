@@ -28,9 +28,20 @@ def test_relationship_investigation_supports_true_law_and_never_proves(plat):
     res = plat.discovery.run(inv["id"])
     assert res["status"] == "succeeded", res.get("error")
     assert all(s["status"] == "completed" for s in res["stages"].values())
-    top = res["stages"]["comparison"]["summary"]["ranking"][0]
-    assert top["status"] == "provisionally_supported"
-    assert top["holdout_r2"] > 0.99
+    ranking = res["stages"]["comparison"]["summary"]["ranking"]
+    supported = [r for r in ranking if r["status"] == "provisionally_supported"]
+    assert supported and all(r["holdout_r2"] > 0.99 for r in supported)
+    # policy ucip.promotion.relationship/1: nested supersets that fit no better are blocked by parsimony, so every
+    # supported candidate has exactly the true support {1, x1, x2}
+    by_name = {c["name"]: c for c in res["candidates"]}
+    for r in supported:
+        assert "x1*x2" not in (by_name[r["name"]]["expression"] or "")
+    blocked = [r for r in ranking if r["status"] == "inconclusive"]
+    assert all("distinct_from_alternatives" in r["blocking_checks"] for r in blocked)
+    # the plan and split were stored before fitting and the outer test was accessed once (confirmatory)
+    plan = plat.store.evaluation_plans.get(res["evaluation_plan_id"])
+    assert plan["plan"]["split"]["scheme"] == "iid" and plan["plan"]["split"]["iid_justification"]
+    assert [a["purpose"] for a in plan["test_access"]] == ["confirmatory"]
     statuses = {plat.hypotheses.get(h)["status"] for h in res["hypothesis_ids"]}
     assert "proven" not in statuses and statuses <= {"provisionally_supported", "inconclusive", "contradicted"}
     assert "Limitations" in res["report_markdown"]
