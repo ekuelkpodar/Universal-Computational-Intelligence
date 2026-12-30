@@ -880,6 +880,24 @@ Both use `StratifiedGroupKFold` for classification and `GroupKFold` otherwise, a
 Entity-disjoint CV stays below 0.70 accuracy, the chance level being 0.5. Row-wise 1-NN search scores above 0.85,
 which is the leak this prevents. Fewer groups than folds is refused.
 
+### Machine learning: nested CV in hyperparameter search
+
+`hyperparameter_search` takes `nested_folds`. With it set, the whole search is rerun inside each outer training
+fold and scored on the held-out outer fold. Outer folds are group-aware, like the inner ones. The engine reports
+`nested_cv`: mean, std, per-fold scores, the parameters selected in each fold, and `optimism`, which is
+best_score minus the nested mean. It warns when the selected parameters differ between folds.
+
+Measured on pure-noise labels (120 rows, 10 k-NN candidates):
+
+| Estimate | Accuracy |
+|---|---|
+| best_score | 0.575 |
+| nested mean | 0.45 |
+| chance | 0.5 |
+| optimism | 0.125 |
+
+`test_nested_cv_removes_selection_optimism` checks this against an independent sklearn nested loop.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

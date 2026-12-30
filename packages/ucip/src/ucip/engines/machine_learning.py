@@ -243,6 +243,9 @@ class SearchInputs(_Base, _Grouped):
     search: Literal["grid", "random"] = "grid"
     n_iter: int = Field(20, ge=1, le=100)
     cv_folds: int = Field(5, ge=2, le=10)
+    nested_folds: int | None = Field(None, ge=2, le=10, description="if set, nested CV: the whole search is rerun "
+                                     "inside each of this many outer training folds and scored on the outer "
+                                     "held-out fold, giving a performance estimate not biased by the selection")
 
 
 class ImportanceInputs(_Base):
@@ -524,6 +527,7 @@ class MachineLearningEngine(Engine):
                complexity="O(candidates * folds * fit cost)")
     def hyperparameter_search(self, p: SearchInputs, ctx) -> Out:
         """Bounded grid or random search over whitelisted hyperparameters with K-fold CV."""
+        from sklearn.base import clone
         from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
 
         X, y, classes = _xy(p.X, p.y, p.task)
@@ -541,10 +545,13 @@ class MachineLearningEngine(Engine):
         grid = {prefix + k: [tuple(x) if isinstance(x, list) else x for x in v] for k, v in p.param_grid.items()}
         scoring = "accuracy" if p.task == "classification" else "r2"
         cv, g, grouping = _grouped_cv(p.task, p.cv_folds, seed, X, p.groups, p.duplicate_policy)
-        if p.search == "grid":
-            s = GridSearchCV(est, grid, cv=cv, scoring=scoring)
-        else:
-            s = RandomizedSearchCV(est, grid, n_iter=min(p.n_iter, n_comb), cv=cv, scoring=scoring, random_state=seed)
+        def _search():
+            if p.search == "grid":
+                return GridSearchCV(clone(est), grid, cv=cv, scoring=scoring)
+            return RandomizedSearchCV(clone(est), grid, n_iter=min(p.n_iter, n_comb), cv=cv, scoring=scoring,
+                                      random_state=seed)
+
+        s = _search()
         s.fit(X, y, groups=g)
         cr = s.cv_results_
         table = [{"params": {k.removeprefix(prefix): v for k, v in prm.items()}, "mean": float(m), "std": float(sd), "rank": int(r)}
@@ -556,8 +563,32 @@ class MachineLearningEngine(Engine):
         if grouping["n_duplicate_rows"] and g is None:
             out.warnings.append(f"{grouping['n_duplicate_rows']} rows duplicate an earlier row and were split independently "
                                 "(duplicate_policy='allow'): CV scores may be optimistic.")
-        out.warnings.append("best_score is optimistically biased (selected on the same folds); use nested CV or a held-out "
-                            "set for an unbiased performance estimate.")
+        if p.nested_folds is None:
+            out.warnings.append("best_score is optimistically biased (selected on the same folds); set nested_folds "
+                                "for a nested-CV estimate, or use a held-out set.")
+            return out
+        from sklearn.metrics import get_scorer
+
+        outer, _, _ = _grouped_cv(p.task, p.nested_folds, seed + 1, X, p.groups, p.duplicate_policy)
+        scorer = get_scorer(scoring)
+        folds, chosen = [], []
+        for i, (tr, te) in enumerate(outer.split(X, y, g)):
+            ctx.check_cancelled()
+            ctx.progress(0.5 + 0.5 * i / p.nested_folds, f"nested CV outer fold {i + 1}")
+            gtr = g[tr] if g is not None else None
+            if gtr is not None and np.unique(gtr).size < p.cv_folds:
+                raise InputValidationError(f"outer fold {i + 1} has only {np.unique(gtr).size} groups for "
+                                           f"{p.cv_folds} inner folds")
+            inner = _search()
+            inner.fit(X[tr], y[tr], groups=gtr)  # selection sees the outer training fold only
+            folds.append(float(scorer(inner.best_estimator_, X[te], y[te])))
+            chosen.append({k.removeprefix(prefix): v for k, v in inner.best_params_.items()})
+        f = np.asarray(folds)
+        out.outputs["nested_cv"] = {"outer_folds": p.nested_folds, "mean": float(f.mean()),
+                                    "std": float(f.std(ddof=1)), "folds": folds, "selected_params": chosen,
+                                    "optimism": float(s.best_score_ - f.mean())}
+        if len({str(c) for c in chosen}) > 1:
+            out.warnings.append("The selected hyperparameters differ between outer folds: the choice is unstable.")
         return out
 
     @algorithm("permutation_importance", inputs=ImportanceInputs, capabilities=["explainability", "feature_importance"],

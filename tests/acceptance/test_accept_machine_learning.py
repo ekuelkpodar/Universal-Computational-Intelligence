@@ -174,3 +174,33 @@ def test_selection_and_search_keep_duplicates_in_one_fold(run):
     few = run("machine_learning", "model_selection", X=X[:12], y=y[:12], task="classification",
               models=["knn", "ridge"], groups=[0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3], expect_success=False)
     assert few.status.value == "failed" and any("distinct groups" in e for e in few.errors)
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="reference",
+                        reference="pure-noise labels: the selected-on-the-same-folds best_score is biased upward by "
+                                  "the maximum over many candidates, while nested CV is unbiased for chance (0.5). "
+                                  "Reference: an independent sklearn nested loop (GridSearchCV inside StratifiedKFold) "
+                                  "on the same data")
+def test_nested_cv_removes_selection_optimism(run):
+    from sklearn.model_selection import GridSearchCV, StratifiedKFold
+
+    rng = np.random.default_rng(5)
+    X = rng.normal(size=(120, 5))
+    y = rng.integers(0, 2, 120)
+    grid = {"n_neighbors": [1, 3, 5, 7, 9, 11, 15, 21, 25, 31]}
+    r = run("machine_learning", "hyperparameter_search", X=X.tolist(), y=y.tolist(), task="classification",
+            model="knn", param_grid=grid, nested_folds=5)
+    o = r.outputs
+    n = o["nested_cv"]
+    assert len(n["folds"]) == 5 and len(n["selected_params"]) == 5
+    assert n["mean"] == pytest.approx(np.mean(n["folds"])) and n["optimism"] == pytest.approx(o["best_score"] - n["mean"])
+    assert o["best_score"] > n["mean"]  # selection on the same folds is optimistic
+    assert abs(n["mean"] - 0.5) < 0.15  # nested estimate is near chance (sd of a 120-row accuracy ~0.046)
+    assert not any("optimistically biased" in w for w in r.warnings)
+    # independent nested loop on the same data gives a chance-level estimate too
+    ref = [GridSearchCV(KNeighborsClassifier(), grid, cv=StratifiedKFold(5, shuffle=True, random_state=0))
+           .fit(X[tr], y[tr]).score(X[te], y[te]) for tr, te in StratifiedKFold(5, shuffle=True, random_state=1).split(X, y)]
+    assert abs(np.mean(ref) - 0.5) < 0.15
+    plain = run("machine_learning", "hyperparameter_search", X=X.tolist(), y=y.tolist(), task="classification",
+                model="knn", param_grid=grid)
+    assert "nested_cv" not in plain.outputs and any("optimistically biased" in w for w in plain.warnings)
