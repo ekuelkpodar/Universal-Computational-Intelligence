@@ -232,12 +232,13 @@
       "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
       "known_failures": [],
       "gaps": [
-        "POMDP not compared with exhaustive enumeration (PBVI/QMDP are approximate)",
+        "POMDP compared with exact value iteration for 2-state problems only (tiger and random); no exact reference for 3 or more states",
         "no robust-MDP algorithm: regret is quantified, not minimised"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_decision.py::test_mdp_degenerate_and_invalid_inputs",
         "tests/acceptance/test_accept_decision.py::test_mdp_optimum_matches_exhaustive_policy_enumeration",
+        "tests/acceptance/test_accept_decision.py::test_pomdp_bounds_bracket_the_exact_value",
         "tests/acceptance/test_accept_decision.py::test_regret_under_misspecified_transitions"
       ]
     },

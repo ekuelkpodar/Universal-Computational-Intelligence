@@ -756,6 +756,21 @@ Negative result: MSER-5 warm-up detection was implemented and rejected.
 MSER minimises mean squared error, which is not the point where the bias ends. A warning built on it would mostly
 react to noise, so none ships, and the gap stays open.
 
+### POMDP: an exact reference for two-state problems
+
+`test_pomdp_bounds_bracket_the_exact_value` adds an independent exact solver for two-state POMDPs. It runs
+infinite-horizon value iteration with full cross-sum backups, pruned to the exact upper envelope of alpha lines
+(convex hull trick), and stops when the sup-norm change at every breakpoint is below 1e-10.
+
+* Tiger problem, γ = 0.95: V*(0.5) = 19.37137, with 9 alpha vectors. The optimal policy listens when uncertain
+  and opens the door once sure.
+* PBVI is a lower bound and QMDP an upper bound at every query belief, on tiger and on four random two-state
+  POMDPs.
+* The PBVI gap on tiger is 1.8e-7, measured with a 21-point grid.
+
+A first version took 254 s: round-off duplicates multiplied through the cross-sums. Pruning lines that are maximal
+only on intervals narrower than 1e-9 brings it to 1.4 s, with the same value to 13 digits.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
