@@ -81,13 +81,26 @@ def test_integrals_through_singularities_and_laurent_series(run):
     # interior non-integrable singularity: naive FTC gives [-1/x]_{-1}^{1} = -2, but the integral diverges
     naive = float((-1 / x).subs(x, 1) - (-1 / x).subs(x, -1))
     assert naive == -2.0
-    d = run(E, "integrate", expression="1/x^2", lower="-1", upper="1").outputs
-    assert d["result"] == "oo"
+    dr = run(E, "integrate", expression="1/x^2", lower="-1", upper="1")
+    d = dr.outputs
+    assert d["result"] == "oo" and d["convergence"] == "divergent" and d["found"] is False and "numeric" not in d
+    assert any("diverges" in w for w in dr.warnings)
     grow = [integrate.quad(lambda t: t ** -2, eps, 1)[0] for eps in (1e-2, 1e-3, 1e-4)]
     assert grow == pytest.approx([1 / e - 1 for e in (1e-2, 1e-3, 1e-4)], rel=1e-6)  # unbounded as eps -> 0
     # 1/x on [-1, 1]: no finite value may be reported (the principal value 0 is not the improper integral)
-    pv = run(E, "integrate", expression="1/x", lower="-1", upper="1").outputs
+    pvr = run(E, "integrate", expression="1/x", lower="-1", upper="1")
+    pv = pvr.outputs
     assert pv["result"] in ("nan", "zoo", "oo", "-oo")
+    assert pv["found"] is False and pv["convergence"] in ("undefined", "divergent") and "numeric" not in pv
+    assert any("no value" in w or "diverges" in w for w in pvr.warnings)
+    assert {c["name"]: c["passed"] for c in pvr.validation.checks}["integral_converges"] is False
+    # an oscillating improper integral is not reported as a value
+    osc = run(E, "integrate", expression="sin(x)", lower="0", upper="oo")
+    assert osc.outputs["convergence"] == "oscillating" and osc.outputs["found"] is False
+    assert "numeric" not in osc.outputs and any("oscillates" in w for w in osc.warnings)
+    # a convergent improper integral still is
+    ok = run(E, "integrate", expression="exp(-x)", lower="0", upper="oo").outputs
+    assert ok["convergence"] == "convergent" and ok["found"] and ok["numeric"] == pytest.approx(1.0, abs=1e-15)
     # Laurent series about the pole of 1/sin(x)
     s = run(E, "series", expression="1/sin(x)", order=4).outputs
     lau = sp.sympify(s["polynomial_part"], locals={"x": x})

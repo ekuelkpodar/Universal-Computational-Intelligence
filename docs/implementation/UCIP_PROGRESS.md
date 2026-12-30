@@ -852,6 +852,19 @@ The entry is now written before the status. Lookups serve an entry only for a su
 then loses its lease is never served. `test_cache_entry_is_visible_when_the_job_is` delays the cache write: it
 fails every time on the old order and passes on the new.
 
+### Symbolic integration: non-convergent definite integrals
+
+The integral of 1/x over [-1, 1] came back as `nan` with `found=True`, `numeric` set to nan, and no warning. The
+same happened to any result that is not a finite number: `oo`, `zoo`, or an `AccumBounds` such as the one for
+sin(x) over [0, oo). Each definite result now carries a `convergence` field:
+* `convergent`: the only case reported as found, with a numeric value.
+* `divergent`: ±oo.
+* `undefined`: nan or zoo.
+* `oscillating`: AccumBounds.
+
+The three non-convergent cases also give a specific warning and a failed `integral_converges` check. The
+acceptance test covers 1/x and 1/x² over [-1, 1], sin(x) and exp(−x) over [0, oo).
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

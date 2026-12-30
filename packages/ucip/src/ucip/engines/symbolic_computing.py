@@ -356,8 +356,26 @@ class SymbolicComputingEngine(Engine):
             out.warnings.append("SymPy did not finish; try numerical quadrature (numerical engine) or a larger budget.")
             return out.check("within_budget", False, str(exc), severity="warning")
         found = not r.has(sp.Integral)
-        res = {"input": str(e), "variable": p.variable, "definite": definite, "found": found, **_render(r)}
-        if definite and found and r.is_number:
+        # A definite result can be a value that is not a number: nan (no value, e.g. a non-integrable pole inside
+        # the interval whose two sides cancel only as a principal value), +-oo (divergent), zoo, or AccumBounds
+        # (the integral oscillates without converging). Only a finite value counts as found.
+        behaviour = None
+        if definite and found:
+            if r is sp.nan or r.has(sp.nan):
+                behaviour = "undefined"
+            elif r.has(sp.zoo):
+                behaviour = "undefined"
+            elif isinstance(r, sp.AccumBounds) or r.has(sp.AccumBounds):
+                behaviour = "oscillating"
+            elif r in (sp.oo, -sp.oo) or r.has(sp.oo, -sp.oo):
+                behaviour = "divergent"
+            else:
+                behaviour = "convergent"
+        res = {"input": str(e), "variable": p.variable, "definite": definite,
+               "found": found and behaviour in (None, "convergent"), **_render(r)}
+        if behaviour is not None:
+            res["convergence"] = behaviour
+        if behaviour == "convergent" and r.is_number:
             try:
                 res["numeric"] = complex(sp.N(r, 17)).real if sp.im(sp.N(r)) == 0 else str(sp.N(r, 17))
             except (TypeError, ValueError):
@@ -365,6 +383,16 @@ class SymbolicComputingEngine(Engine):
         out = Out(res)
         if not found:
             out.warnings.append("SymPy returned an unevaluated integral: no closed form found.")
+        elif behaviour == "undefined":
+            out.warnings.append("The integral has no value (SymPy returned nan/zoo): typically a non-integrable "
+                                "singularity inside the interval. A principal value, if wanted, is a different "
+                                "quantity and is not reported.")
+        elif behaviour == "oscillating":
+            out.warnings.append(f"The integral does not converge: it oscillates within {sp.sstr(r)}.")
+        elif behaviour == "divergent":
+            out.warnings.append(f"The integral diverges ({sp.sstr(r)}).")
+        if behaviour is not None:
+            out.check("integral_converges", behaviour == "convergent", behaviour, severity="warning")
         if not definite and found:
             try:
                 ok = _with_budget(_op_is_antiderivative, p.timeout_s, r, e, x)

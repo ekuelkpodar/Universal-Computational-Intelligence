@@ -503,7 +503,6 @@
       "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
       "known_failures": [],
       "gaps": [
-        "integral of 1/x over [-1,1] returns nan with found=True and no warning",
         "no symbol assumptions API (e.g. positive=True) beyond the real/complex solve domain"
       ],
       "required_tests": [
