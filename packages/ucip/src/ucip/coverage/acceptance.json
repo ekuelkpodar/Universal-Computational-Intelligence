@@ -562,10 +562,11 @@
       "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
       "known_failures": [],
       "gaps": [
-        "pid_simulation has no actuator saturation, anti-windup or disturbance input; saturation tested through MPC",
+        "pid_simulation saturation is time-stepped (first order in dt); no rate limits, measurement noise or setpoint weighting",
         "no nonlinear plant simulation"
       ],
       "required_tests": [
+        "tests/acceptance/test_accept_control_systems.py::test_actuator_saturation_and_anti_windup",
         "tests/acceptance/test_accept_control_systems.py::test_bounded_disturbance_response_and_bounds",
         "tests/acceptance/test_accept_control_systems.py::test_closed_loop_step_matches_analytical_solution",
         "tests/acceptance/test_accept_control_systems.py::test_mpc_saturation_and_disturbance_offset",

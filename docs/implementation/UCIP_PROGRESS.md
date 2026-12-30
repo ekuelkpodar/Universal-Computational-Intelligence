@@ -1015,6 +1015,28 @@ count from the alarm indices.
 
 There is no tolerance window yet: an alarm just after an event counts as false.
 
+### Control: actuator saturation, anti-windup and disturbances in PID simulation
+
+`pid_simulation` takes `u_min`, `u_max`, `anti_windup` and `disturbance`, an input step. The anti-windup modes are
+none, clamping (conditional integration) and back_calculation with `tracking_time`. When any of these is given,
+the loop is simulated time-stepped:
+* zero-order-hold plant;
+* forward-Euler integral;
+* backward-Euler filtered derivative;
+* saturation.
+
+It reports `u_unsaturated`, the integrator, and `saturated_fraction`. It warns when the actuator saturates,
+because linear poles and margins then no longer describe the loop.
+
+`test_actuator_saturation_and_anti_windup` checks the following, on the plant 1/(s+1)³ with PID (2, 1, 0.5):
+* With non-binding limits, the response converges to the linear one at first order in dt, with differences of
+  5.8e-3, 2.9e-3 and 1.4e-3.
+* With |u| ≤ 1.2 the overshoot is 19.8% with no anti-windup, 8.9% with back-calculation and 0.5% with clamping.
+* The control stays within the limits, and a 0.5 input-disturbance step is rejected.
+
+A first draft started the derivative at the setpoint error, which removed the t = 0 kick and left a 0.10
+difference from the linear response. The convergence test found it.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

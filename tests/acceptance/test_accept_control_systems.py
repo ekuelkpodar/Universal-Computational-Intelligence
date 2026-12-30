@@ -111,3 +111,48 @@ def test_unstable_infeasible_and_invalid_loops_are_flagged(run):
     assert {c["name"]: c["passed"] for c in m.validation.checks}["recursively_feasible"] is False
     bad = run(E, "pid_simulation", expect_success=False, plant={"num": [1], "den": [1, -0.5], "dt": 0.1}, kp=1.0)
     assert "continuous-time plant" in bad.errors[0]
+
+
+@pytest.mark.acceptance(engine="control_systems", kind="reference",
+                        reference="with limits too wide to bind, the time-stepped loop (ZOH plant, Euler PID) must "
+                                  "converge to the linear closed-loop step response at first order in dt; with a "
+                                  "binding limit, integrator windup without anti-windup gives the largest overshoot "
+                                  "and conditional integration the smallest (Astrom & Hagglund); the control never "
+                                  "leaves the limits; an integral controller rejects an input-disturbance step")
+def test_actuator_saturation_and_anti_windup(run):
+    base = dict(plant={"num": [1], "den": [1, 3, 3, 1]}, kp=2.0, ki=1.0, kd=0.5, t_final=30)
+    diffs = []
+    for n_points in (1500, 3000, 6000):
+        lin = run("control_systems", "pid_simulation", n_points=n_points, **base).outputs
+        wide = run("control_systems", "pid_simulation", n_points=n_points, u_min=-1e9, u_max=1e9, **base).outputs
+        assert wide["saturated_fraction"] == 0.0
+        diffs.append(float(np.max(np.abs(np.asarray(lin["y"]) - np.asarray(wide["y"])))))
+    assert diffs[-1] < 2e-3
+    order = np.log2(diffs[0] / diffs[1]), np.log2(diffs[1] / diffs[2])
+    assert all(0.9 < o < 1.1 for o in order), (diffs, order)  # first order in dt
+
+    res = {}
+    for aw in ("none", "clamping", "back_calculation"):
+        r = run("control_systems", "pid_simulation", n_points=3000, u_min=-1.2, u_max=1.2, anti_windup=aw, **base)
+        o = r.outputs
+        u = np.asarray(o["u"])
+        assert u.min() >= -1.2 - 1e-12 and u.max() <= 1.2 + 1e-12
+        assert {c["name"]: c["passed"] for c in r.validation.checks}["control_within_limits"]
+        assert o["saturated_fraction"] > 0 and any("saturated" in w for w in r.warnings)
+        assert o["final_sample_error"] < 1e-3  # still settles (integral action)
+        res[aw] = o
+    ov = {k: v["metrics"]["overshoot_pct"] for k, v in res.items()}
+    assert ov["none"] > ov["back_calculation"] > ov["clamping"], ov
+    assert max(res["none"]["integrator"]) > max(res["clamping"]["integrator"])  # the windup itself
+    assert max(np.asarray(res["none"]["u_unsaturated"])) > 1.2
+
+    d = run("control_systems", "pid_simulation", n_points=3000, disturbance={"time": 15, "magnitude": 0.5}, **base)
+    y = np.asarray(d.outputs["y"])
+    t = np.asarray(d.outputs["t"])
+    assert y[(t > 15) & (t < 20)].max() > 1.05 and d.outputs["final_sample_error"] < 1e-3  # deviates, then rejected
+
+    for bad, why in (({"u_min": 1.0, "u_max": 0.0}, "below u_max"),
+                     ({"u_max": 1.0, "plant": {"num": [1, 0], "den": [1, 1]}}, "strictly proper"),
+                     ({"disturbance": {"time": 1.0, "size": 2.0}}, "'time' and 'magnitude'")):
+        r = run("control_systems", "pid_simulation", expect_success=False, **{**base, **bad})
+        assert r.status.value == "failed" and why in r.errors[0], r.errors
