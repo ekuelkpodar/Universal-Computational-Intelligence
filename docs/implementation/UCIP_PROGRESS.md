@@ -1206,6 +1206,18 @@ The fixes:
 * An investigation that needs 14 jobs starts exactly 10 under `max_jobs = 10`.
 * Research projects with budgets of 12 and 17 stay within them, and the investigation receives the remainder.
 
+### CI postgres job: test isolation in a shared store
+
+CI's postgres job runs the whole suite with `UCIP_DATABASE_URL`, so every `Store` shares one database. The
+job failed on 892bc30 in `test_unseeded_stochastic_runs_are_flagged_and_not_cached`. That test asserted that a
+repeated seeded request is served from the first run's job id. In a shared store the first run can itself be a
+cache hit on an identical request from an earlier run, which makes the assertion false. It was reproduced
+locally: the test failed on the second run against a shared database. `test_cache_misses_after_a_helper_change`
+has the same pattern and failed the same way.
+
+Both tests now use inputs that are unique per run, and they pass repeatedly with `UCIP_DATABASE_URL` set and
+with the file store. The platform behaviour was correct throughout; only the test assumptions were wrong.
+
 ### Seedless random runs were cached as deterministic
 
 Algorithms default to `deterministic=True`, and the job manager caches deterministic algorithms even without a

@@ -1,5 +1,7 @@
 """The cache key's implementation fingerprint covers shared helpers, not only the engine module."""
 
+import uuid
+
 from ucip.core.schemas import EngineRequest
 from ucip.runtime import jobs as J
 from ucip.runtime.jobs import JobManager, ucip_module_closure
@@ -34,7 +36,9 @@ def test_cache_misses_after_a_helper_change(tmp_path, monkeypatch):
     """Simulate an edit to a shared helper between two identical requests: the second must recompute."""
     store = Store(tmp_path)
     jm = JobManager(store, isolation="thread", max_workers=1)
-    req = EngineRequest(engine_id="numerical", algorithm_id="quad", inputs={"expression": "x", "lower": 0, "upper": 1},
+    # unique bounds per run: with a shared (PostgreSQL) store an identical request from another run may be cached
+    req = EngineRequest(engine_id="numerical", algorithm_id="quad",
+                        inputs={"expression": "x", "lower": 0, "upper": 1 + uuid.uuid4().int % 10**6 / 1e7},
                         use_cache=True)
     first = jm.run_sync(req)
     assert jm.run_sync(req).get("cached_from") == first["id"]  # same code: a cache hit
