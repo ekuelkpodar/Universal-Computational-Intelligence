@@ -834,6 +834,13 @@ Each scenario of `intervention_comparison` now reports:
 Outcomes are often bimodal, early extinction versus a major outbreak, and the mean alone hides that. This is
 asserted in `test_paired_intervention_seeds`.
 
+### Optimization: time-limited MILP
+
+`test_time_limited_milp_reports_its_gap` runs a 120-variable multi-dimensional knapsack stopped at 0.2 s. It is
+reported as `time_or_node_limit`, never as optimal. The reported gap equals |bound − incumbent| / |incumbent|
+(measured: 0.011), and the dual bound lies above the incumbent. Both the gap and the optimality checks fail. If a
+faster machine closes the problem, the test instead requires the gap to meet the tolerance.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

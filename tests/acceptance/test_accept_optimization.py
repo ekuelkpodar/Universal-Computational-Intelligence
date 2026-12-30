@@ -119,3 +119,28 @@ def test_infeasible_unbounded_and_certified_vs_heuristic_tour(run):
     assert h.outputs["proven_optimal"] is False
     assert any("no optimality proof" in w for w in h.warnings)
     assert h.outputs["length"] >= brute - 1e-9
+
+
+@pytest.mark.acceptance(engine="optimization", kind="edge",
+                        reference="HiGHS MIP gap = |dual bound - incumbent| / |incumbent|; for maximisation the dual "
+                                  "bound is >= the incumbent; a time-limited solve is reported as such, with its "
+                                  "gap, and never as optimal")
+def test_time_limited_milp_reports_its_gap(run):
+    rng = np.random.default_rng(3)
+    n, m = 120, 25  # a multi-dimensional 0-1 knapsack that HiGHS does not close in 0.2 s
+    W = rng.integers(20, 100, (m, n))
+    v = rng.integers(20, 100, n) + W.mean(0)
+    r = run("optimization", "linear_program", c=v.tolist(), A_ub=W.tolist(), b_ub=(W.sum(1) * 0.4).tolist(),
+            bounds=[[0, 1]] * n, integrality=[1] * n, sense="maximize", time_limit_s=0.2)
+    o = r.outputs
+    checks = {c["name"]: c["passed"] for c in r.validation.checks}
+    assert o["feasible"] and checks["feasible"] and checks["integrality"]
+    x = np.array([o["solution"][k] for k in sorted(o["solution"], key=lambda s: int(s[1:]))])
+    assert float(v @ x) == pytest.approx(o["objective"], rel=1e-9)
+    bound, obj, gap = o["mip_dual_bound"], o["objective"], o["optimality_gap"]
+    assert bound >= obj - 1e-6 and gap == pytest.approx(abs(bound - obj) / abs(obj), rel=1e-6)
+    if o["status"] == "optimal":  # a fast machine may close it: then the gap meets the tolerance
+        assert gap <= 1e-4 and checks["solved_to_optimality"]
+    else:
+        assert o["status"] == "time_or_node_limit" and gap > 0
+        assert checks["solved_to_optimality"] is False and checks["mip_gap_within_tolerance"] is False

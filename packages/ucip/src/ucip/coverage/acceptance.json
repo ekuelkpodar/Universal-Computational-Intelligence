@@ -213,13 +213,14 @@
       "known_failures": [],
       "gaps": [
         "convex, NLP, global, CP-SAT and job-shop time limits not separately tested",
-        "LP time-limit gap reporting not tested"
+        "MILP time-limit gap reporting tested; a time-limited pure LP (status only, no gap) not exercised"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_optimization.py::test_infeasible_unbounded_and_certified_vs_heuristic_tour",
         "tests/acceptance/test_accept_optimization.py::test_lp_duals_are_an_independent_optimality_certificate",
         "tests/acceptance/test_accept_optimization.py::test_small_milp_matches_exhaustive_enumeration",
-        "tests/acceptance/test_accept_optimization.py::test_time_limit_separates_feasible_from_certified"
+        "tests/acceptance/test_accept_optimization.py::test_time_limit_separates_feasible_from_certified",
+        "tests/acceptance/test_accept_optimization.py::test_time_limited_milp_reports_its_gap"
       ]
     },
     {
