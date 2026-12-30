@@ -776,7 +776,7 @@ only on intervals narrower than 1e-9 brings it to 1.4 s, with the same value to 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from a full run at 84dc183, on a tree left unchanged during the run: 442 of 442 executed, 0 problems.
 
 ### Algorithms no test executed (5, now 0)
 
