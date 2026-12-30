@@ -54,11 +54,11 @@
       "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
       "known_failures": [],
       "gaps": [
-        "no cluster-robust covariance: observation-level HC3 covers ~60% under clustering (ICC 0.5)",
-        "only HC3 offered (no HC0-HC2 or HAC)",
-        "an exactly collinear design returns meaningless estimates (~5.7e14) with only a VIF warning"
+        "HC3 and cluster-robust (CR1) only; no HC0-HC2, HAC or wild cluster bootstrap",
+        "an exactly collinear design returns one minimum-norm solution; the non-identifiable coefficients are flagged, with no SE, p-value or interval"
       ],
       "required_tests": [
+        "tests/acceptance/test_accept_statistical.py::test_cluster_robust_standard_errors_match_the_sandwich",
         "tests/acceptance/test_accept_statistical.py::test_coverage_under_clustered_observations",
         "tests/acceptance/test_accept_statistical.py::test_coverage_under_heteroscedasticity",
         "tests/acceptance/test_accept_statistical.py::test_degenerate_designs",

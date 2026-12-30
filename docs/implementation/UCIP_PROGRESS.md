@@ -525,7 +525,7 @@ Next: M8 (executable coverage registry for every engine algorithm).
 
 The largest gaps the acceptance tests exposed:
 * no grouped or nested CV;
-* no cluster-robust covariance;
+* no cluster-robust covariance (since added: `robust_se="cluster"`, CR1 with G - 1 df, checked against a direct sandwich computation);
 * no analytic Jacobian input for ODEs;
 * no warm-up detection;
 * no exact restoration scheduler;
@@ -681,6 +681,18 @@ Still open (1):
 * `probability.metropolis_hastings` gains outputs `unvisited_modes` and `mode_probe_log_density_evaluations`, and
   can end in `warning` where it ended `passed`. Draws and summaries are unchanged.
 * `resilience.restoration_ordering` accepts strategy `exact`, and then reports `optimality_gap` for the others.
+
+### Regression: cluster-robust errors and rank reporting
+
+* `robust_se="cluster"` with `clusters`: the CR1 sandwich (small-sample factor G/(G-1) (N-1)/(N-K)), with t
+  intervals and p-values on G - 1 degrees of freedom. Fewer than 30 clusters gives a warning, since CR1 is biased
+  downward then. `test_cluster_robust_standard_errors_match_the_sandwich` checks it against a direct computation
+  of the sandwich, relabelling invariance, and the reduction to HC1 with one observation per cluster. Missing,
+  mis-sized or single-cluster labels are refused.
+* A rank-deficient design now reports `design_rank`, a failed `full_rank_design` check, `identifiable` per
+  coefficient and a warning naming the coefficients that cannot be identified. Before, only the VIF warning
+  showed. The matrix gap that said such designs return "meaningless estimates (~5.7e14)" was stale since the
+  rank fix earlier tonight; it now describes the current behaviour.
 
 ### Coverage registry
 

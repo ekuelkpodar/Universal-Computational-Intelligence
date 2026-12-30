@@ -119,7 +119,9 @@ class RegressionInputs(Inputs):
     model: Literal["ols", "logistic", "glm"] = "ols"
     family: Literal["gaussian", "binomial", "poisson", "gamma"] = "gaussian"
     add_intercept: bool = True
-    robust_se: Literal["none", "HC3"] = "none"
+    robust_se: Literal["none", "HC3", "cluster"] = "none"
+    clusters: list[str | int] | None = Field(None, description="cluster label per observation (robust_se='cluster'): "
+                                                              "CR1 sandwich, t inference with G - 1 df")
     confidence_level: float = Field(0.95, gt=0.5, lt=1)
 
 
@@ -505,7 +507,20 @@ class StatisticalEngine(Engine):
         if y.size <= X.shape[1]:
             raise InputValidationError("need more observations than parameters")
         alpha = 1 - p.confidence_level
-        kw = {"cov_type": "HC3"} if p.robust_se == "HC3" else {}
+        kw: dict = {"cov_type": "HC3"} if p.robust_se == "HC3" else {}
+        n_clusters = None
+        if p.robust_se == "cluster":
+            if p.clusters is None or len(p.clusters) != y.size:
+                raise InputValidationError("robust_se='cluster' needs one cluster label per observation (clusters)")
+            codes = np.unique(np.asarray([str(c) for c in p.clusters]), return_inverse=True)[1]
+            n_clusters = int(codes.max()) + 1
+            if n_clusters < 2:
+                raise InputValidationError("cluster-robust standard errors need at least 2 clusters")
+            # CR1: G/(G-1) * (N-1)/(N-K) small-sample factor; t (and F) inference with G - 1 degrees of freedom
+            kw = {"cov_type": "cluster", "cov_kwds": {"groups": codes, "use_correction": True, "df_correction": True},
+                  "use_t": True}
+        elif p.clusters is not None:
+            raise InputValidationError("clusters is only used with robust_se='cluster'")
         # Coefficients with a component in the null space of X are not identifiable. Whether statsmodels' QR fit
         # raises or returns NaN for them depends on the LAPACK build (numpy 2.4 raises, 2.5 returns NaN), so the
         # rank-deficient case is decided here, the same way on every stack.
@@ -544,6 +559,23 @@ class StatisticalEngine(Engine):
                      "aic": float(fit.aic), "bic": float(fit.bic), "log_likelihood": float(fit.llf),
                      "covariance_type": p.robust_se}
         out = Out(res)
+        res["design_rank"] = x_rank
+        for i, n in enumerate(names):
+            coefs[n]["identifiable"] = not bool(unidentified[i])
+        out.check("full_rank_design", x_rank == X.shape[1], {"rank": x_rank, "parameters": X.shape[1]},
+                  severity="warning")
+        if x_rank < X.shape[1]:
+            out.warnings.append(f"the design has rank {x_rank} < {X.shape[1]} parameters: coefficients "
+                                f"{[n for i, n in enumerate(names) if unidentified[i]]} are not identifiable. Their "
+                                "estimates are one (minimum-norm) solution among infinitely many and carry no "
+                                "standard error, p-value or interval; drop or combine the collinear predictors")
+        if n_clusters is not None:
+            res["n_clusters"] = n_clusters
+            res["inference_df"] = n_clusters - 1
+            if n_clusters < 30:
+                out.warnings.append(f"only {n_clusters} clusters: CR1 cluster-robust standard errors are biased "
+                                    "downward with few clusters, so intervals may be too narrow (consider a wild "
+                                    "cluster bootstrap)")
         if p.robust_se == "HC3" and p.model == "ols":
             # HC3 weights each squared residual by 1 / (1 - h_ii)^2. A point with h_ii = 1 is fitted exactly (residual
             # 0), so its contribution is 0 / 0: the robust covariance, and every SE, CI and p-value, is not estimable.

@@ -92,6 +92,10 @@ def test_degenerate_designs(run):
     assert any("multicollinearity" in w for w in r.warnings)
     for k in ("a", "b"):  # the individual coefficients are not identifiable: no standard error or interval
         assert o["coefficients"][k]["std_error"] is None and o["coefficients"][k]["ci"] == [None, None]
+        assert o["coefficients"][k]["identifiable"] is False
+    assert o["coefficients"]["const"]["identifiable"] is True and o["design_rank"] == 2
+    assert any("not identifiable" in w and "'a'" in w and "'b'" in w for w in r.warnings)
+    assert any(c["name"] == "full_rank_design" and not c["passed"] for c in r.validation.checks)
     # the null space of [1, x, 2x] is (0, 2, -1): the intercept stays identifiable, on every numpy/LAPACK build
     assert o["coefficients"]["const"]["std_error"] is not None and o["coefficients"]["const"]["std_error"] > 0
     mismatch = run("statistical", "regression", expect_success=False, X={"a": x}, y=x[:-1])
@@ -152,3 +156,57 @@ def test_effect_sizes_match_their_definitions(run):
     assert far["eta_squared"] == pytest.approx(float(f_ss_b / f_ss_t), rel=1e-9)
     bad = run("statistical", "effect_size", expect_success=False, groups=[[1.0, 2.0]])
     assert bad.status.value == "failed"
+
+
+@pytest.mark.acceptance(engine="statistical", kind="reference",
+                        reference="CR1 cluster sandwich computed directly: V = c (X'X)^-1 [sum_g X_g' e_g e_g' X_g] "
+                                  "(X'X)^-1, c = G/(G-1) (N-1)/(N-K); t intervals and p-values with G - 1 df; one "
+                                  "observation per cluster reduces to HC1 = N/(N-K) HC0; invariant to cluster relabelling")
+def test_cluster_robust_standard_errors_match_the_sandwich(run):
+    from scipy import stats as st
+
+    rng = np.random.default_rng(4)
+    G, per = 12, 6
+    g = np.repeat(np.arange(G), per)
+    x = rng.normal(size=G * per) + 0.8 * rng.normal(size=G)[g]
+    y = 1.0 + 0.5 * x + rng.normal(size=G)[g] + 0.5 * rng.normal(size=G * per)  # errors correlated within clusters
+    X = np.column_stack([np.ones_like(x), x])
+    N, K = X.shape
+    XtXi = np.linalg.inv(X.T @ X)
+    b = XtXi @ X.T @ y
+    e = y - X @ b
+
+    def sandwich(groups, c):
+        meat = sum(np.outer(X[groups == k].T @ e[groups == k], X[groups == k].T @ e[groups == k]) for k in np.unique(groups))
+        return c * XtXi @ meat @ XtXi
+
+    V = sandwich(g, G / (G - 1) * (N - 1) / (N - K))
+    r = run("statistical", "regression", X={"x": x.tolist()}, y=y.tolist(), robust_se="cluster",
+            clusters=[f"c{k}" for k in g])
+    o = r.outputs
+    assert (o["n_clusters"], o["inference_df"]) == (G, G - 1)
+    tq = st.t.ppf(0.975, G - 1)
+    for i, name in enumerate(("const", "x")):
+        c = o["coefficients"][name]
+        se = np.sqrt(V[i, i])
+        assert c["estimate"] == pytest.approx(b[i], rel=1e-10) and c["std_error"] == pytest.approx(se, rel=1e-8)
+        assert c["ci"] == pytest.approx([b[i] - tq * se, b[i] + tq * se], rel=1e-8)
+        assert c["p_value"] == pytest.approx(2 * st.t.sf(abs(b[i] / se), G - 1), rel=1e-6)
+    assert any("only 12 clusters" in w for w in r.warnings)
+    # relabelling the clusters changes nothing
+    perm = rng.permutation(G)
+    o2 = run("statistical", "regression", X={"x": x.tolist()}, y=y.tolist(), robust_se="cluster",
+             clusters=[int(perm[k]) for k in g]).outputs
+    assert o2["coefficients"]["x"]["std_error"] == pytest.approx(o["coefficients"]["x"]["std_error"], rel=1e-12)
+    # one observation per cluster: CR1 = HC1
+    hc1 = sandwich(np.arange(N), N / (N - K))
+    o3 = run("statistical", "regression", X={"x": x.tolist()}, y=y.tolist(), robust_se="cluster",
+             clusters=list(range(N))).outputs
+    assert o3["coefficients"]["x"]["std_error"] == pytest.approx(np.sqrt(hc1[1, 1]), rel=1e-8)
+    # ignoring the clustering understates the slope's uncertainty here
+    naive = run("statistical", "regression", X={"x": x.tolist()}, y=y.tolist()).outputs
+    assert naive["coefficients"]["x"]["std_error"] < o["coefficients"]["x"]["std_error"]
+    for bad in ({"robust_se": "cluster"}, {"robust_se": "cluster", "clusters": [0] * N},
+                {"robust_se": "cluster", "clusters": [0, 1]}, {"clusters": list(range(N))}):
+        assert run("statistical", "regression", expect_success=False, X={"x": x.tolist()}, y=y.tolist(),
+                   **bad).status.value == "failed", bad
