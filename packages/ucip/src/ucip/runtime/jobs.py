@@ -746,7 +746,9 @@ class JobManager:
         # submits the same request must find it. (Written after _finish, there was a window in which the identical
         # request missed the cache.) Lookups serve an entry only if its job has succeeded, so an entry written
         # here for a job that then loses its lease, or whose status write fails, is never served.
-        if status == ExecutionStatus.SUCCEEDED and cacheable:
+        # a run that drew from an unseeded generator is one random draw, not the answer to the request: never cached
+        unseeded = int(((result or {}).get("provenance") or {}).get("unseeded_random_draws") or 0)
+        if status == ExecutionStatus.SUCCEEDED and cacheable and not unseeded:
             self.store.cache_put(job["cache_key"], job_id)
         authoritative = self._finish(job_id, status, result, err, failure_kind=kind)
         if not authoritative:  # another attempt owns the job now: its result stands, this one is discarded

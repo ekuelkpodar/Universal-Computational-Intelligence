@@ -1206,6 +1206,24 @@ The fixes:
 * An investigation that needs 14 jobs starts exactly 10 under `max_jobs = 10`.
 * Research projects with budgets of 12 and 17 stay within them, and the investigation receives the remainder.
 
+### Seedless random runs were cached as deterministic
+
+Algorithms default to `deterministic=True`, and the job manager caches deterministic algorithms even without a
+seed. A static scan found at least 21 algorithms declared deterministic whose code draws from `ctx.rng()`, and
+most others take the default. With no seed, that generator is unseeded (OS entropy). So a seedless bootstrap or
+Monte Carlo was cached, and every later identical request got the first random draw back with no warning. This
+was verified on 9aaf82d with `statistical.bootstrap_ci`.
+
+The context now counts generators created without a seed. The count is shared with child contexts; seeds
+derived from `derive_seed` are deterministic and not counted. The count is recorded as
+`provenance.unseeded_random_draws`. A run with draws:
+* carries a warning that it cannot be reproduced exactly;
+* is never written to the cache.
+
+Seeded runs and runs with no randomness are cached as before. `tests/unit/test_unseeded_randomness.py` covers
+all three cases and child propagation. The unit and integration suites (277 passed, 21 skipped) pass with the
+change.
+
 ### Full suites at 8cfd669, bc96191 and 9aaf82d
 
 Both runs used PostgreSQL, on trees left unchanged during the run.

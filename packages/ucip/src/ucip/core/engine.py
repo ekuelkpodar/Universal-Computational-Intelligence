@@ -395,7 +395,12 @@ class Engine:
                     "once a person has authorised it")
             model = self.validate_input(spec.id, payload)
             ctx.check_cancelled()
+            draws_before = ctx.rng_audit["unseeded"]
             out = self.run(spec.id, model, ctx)
+            prov.unseeded_random_draws = ctx.rng_audit["unseeded"] - draws_before
+            if prov.unseeded_random_draws:
+                out.warnings.append("No seed was given and the algorithm drew random numbers, so this result cannot be "
+                                    "reproduced exactly (and is not cached); pass a seed for a reproducible run.")
             large: list[dict[str, Any]] = []
             stored: list[ComputationalArtifact] = []
             limit = ctx.max_output_elements or MAX_OUTPUT_ELEMENTS
