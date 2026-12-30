@@ -118,6 +118,14 @@ def test_paired_intervention_seeds(run):
                              (half["attack_rate_ci95"][1] - half["attack_rate_ci95"][0]) / 2)
     assert pd["ci95"][0] > 0  # halving transmission reduces the attack rate, significantly
     assert paired_half < unpaired_half, (paired_half, unpaired_half)
+    # per-run outcome distribution: consistent with the mean, ordered quantiles, identical under identical seeds
+    for row in (base, half):
+        a = np.asarray(row["attack_rates"])
+        assert len(a) == 40 and a.mean() == pytest.approx(row["attack_rate_mean"], abs=1e-12)
+        q = row["attack_rate_quantiles"]
+        assert q["p05"] <= q["p25"] <= q["p50"] <= q["p75"] <= q["p95"] and q["p50"] == pytest.approx(np.median(a))
+        assert row["major_outbreak_probability"] == pytest.approx(np.mean(a > 0.05))
+    assert copy["attack_rates"] == base["attack_rates"]
 
 
 @pytest.mark.acceptance(engine="propagation", kind="edge",

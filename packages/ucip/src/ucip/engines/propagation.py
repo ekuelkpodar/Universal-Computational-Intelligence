@@ -353,6 +353,8 @@ class InterventionInputs(Inputs):
     n_initial: int = Field(3, ge=1)
     runs: int = Field(40, ge=1, le=500)
     scenarios: list[Scenario] = Field(..., min_length=1, max_length=20)
+    major_outbreak_threshold: float = Field(0.05, gt=0, lt=1, description="attack rate above which a run counts as "
+                                            "a major outbreak")
 
 
 # ============================================================================ engine
@@ -1260,7 +1262,13 @@ class PropagationEngine(Engine):
             rows.append({"scenario": sc.name, "attack_rate_mean": float(attack.mean()), "attack_rate_ci95": [float(attack.mean() - 1.96 * se),
                          float(attack.mean() + 1.96 * se)], "peak_prevalence_mean": float(peak.mean()), "peak_time_mean": float(peak_t.mean()),
                          "nodes_immunised": int(round((sc.vaccinate_degree + sc.vaccinate_random) * n)),
-                         "mean_isolated": float(np.mean(isolated)) if isolated else 0.0, "_attack": attack})
+                         "mean_isolated": float(np.mean(isolated)) if isolated else 0.0,
+                         # outcomes are typically bimodal (early extinction vs major outbreak): the mean alone hides that
+                         "attack_rate_quantiles": {q: float(np.quantile(attack, v)) for q, v in
+                                                   (("p05", 0.05), ("p25", 0.25), ("p50", 0.5), ("p75", 0.75),
+                                                    ("p95", 0.95))},
+                         "major_outbreak_probability": float(np.mean(attack > p.major_outbreak_threshold)),
+                         "attack_rates": attack.tolist(), "_attack": attack})
             bands[sc.name] = prev_all.mean(0)
         base = rows[0]
         for row in rows:

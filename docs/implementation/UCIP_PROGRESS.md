@@ -824,6 +824,16 @@ They now assert:
 
 The time-series warning says what is kept.
 
+### Intervention comparison: per-run outcome distribution
+
+Each scenario of `intervention_comparison` now reports:
+* the per-run `attack_rates`;
+* the 5/25/50/75/95% quantiles;
+* `major_outbreak_probability`, with a `major_outbreak_threshold` input as in `network_epidemic`.
+
+Outcomes are often bimodal, early extinction versus a major outbreak, and the mean alone hides that. This is
+asserted in `test_paired_intervention_seeds`.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
