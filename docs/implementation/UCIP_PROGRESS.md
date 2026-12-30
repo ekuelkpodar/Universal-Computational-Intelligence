@@ -1188,6 +1188,24 @@ Before this, an all-missing run returned the open-loop forecast with no warning.
 a 14-step gap, and complete data with no warning. A separate test checks that 3D-Var returns the background
 unchanged.
 
+### Job budgets are a hard cap
+
+`InvestigationRequest.max_jobs`, default 400, was written into the evaluation plan but never enforced. The
+research driver checked its own `max_jobs` only between steps, and it started each investigation with that
+investigation's default budget, so a project could overshoot.
+
+The fixes:
+* The discovery pipeline checks the budget before each engine job. At the cap it records a `budget_exhausted`
+  call and stops. The run is `failed` with `stop_reason: "budget_exhausted"`; the status stays `failed` so
+  existing pollers still see a terminal state.
+* The research driver checks the cap inside `_job`. It passes the remaining budget down as the investigation's
+  `max_jobs`, and does not start an investigation with fewer than 10 jobs left.
+* Replay reruns are capped by the remaining budget.
+
+`test_job_budget_is_a_hard_cap` checks these:
+* An investigation that needs 14 jobs starts exactly 10 under `max_jobs = 10`.
+* Research projects with budgets of 12 and 17 stay within them, and the investigation receives the remainder.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

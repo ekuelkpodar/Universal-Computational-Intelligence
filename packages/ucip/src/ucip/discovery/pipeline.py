@@ -38,6 +38,10 @@ ENSEMBLE_MATERIAL_CONTRIBUTION = 0.02
 NEGLIGIBLE_RESIDUAL = 1e-3  # per variable, for held-out observations and each candidate's predictions
 
 
+class JobBudgetExhausted(RuntimeError):
+    """The investigation reached its max_jobs before starting another engine job."""
+
+
 class InvestigationRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000)
     dataset_id: str | None = None
@@ -123,6 +127,12 @@ class DiscoveryPipeline:
         except Exception as exc:
             log.append({"engine": engine_id, "algorithm": algorithm_id, "status": "unavailable", "error": str(exc)})
             return None
+        limit = int((doc.get("request") or {}).get("max_jobs") or 400)
+        if len(doc["jobs"]) >= limit:  # enforced before the job starts, so the budget is never exceeded
+            log.append({"engine": engine_id, "algorithm": algorithm_id, "status": "budget_exhausted",
+                        "reason": f"max_jobs = {limit} already used"})
+            raise JobBudgetExhausted(f"job budget exhausted: {len(doc['jobs'])} of max_jobs = {limit} used before "
+                                     f"{engine_id}.{algorithm_id}")
         job = self.p.jobs.run_sync(EngineRequest(engine_id=engine_id, algorithm_id=algorithm_id, inputs=inputs, seed=seed,
                                                  timeout_s=timeout_s), owner=doc.get("owner"), parent=doc["id"])
         doc["jobs"].append(job["id"])
@@ -158,6 +168,8 @@ class DiscoveryPipeline:
         except Exception as exc:
             doc["status"] = "failed"
             doc["error"] = f"{type(exc).__name__}: {exc}"
+            if isinstance(exc, JobBudgetExhausted):
+                doc["stop_reason"] = "budget_exhausted"  # a stop, not a fault; the stages before it are kept
             doc["stages"][doc["stage"]]["status"] = "failed"
             doc["traceback"] = traceback.format_exc()[-4000:]
         doc["ended_at"] = utcnow().isoformat()

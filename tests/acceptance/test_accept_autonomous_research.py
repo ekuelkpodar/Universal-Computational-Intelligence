@@ -171,3 +171,30 @@ def test_failed_candidates_and_unattainable_patterns(run):
     assert any("No parameter set reproduced all patterns" in w for w in p.warnings)
     assert o["best_fit"]["parameters"]["K"] <= 150  # the nearest sample stays inside the prior, far from the pattern
     assert o["best_fit"]["distance"] > 800
+
+
+@pytest.mark.acceptance(engine="autonomous_research", kind="edge",
+                        reference="a job budget is a hard cap: an investigation that needs 14 jobs with max_jobs = 10 "
+                                  "starts exactly 10 and stops with stop_reason budget_exhausted (before, max_jobs was "
+                                  "recorded but not enforced); a research project never uses more than its max_jobs, "
+                                  "counting investigation jobs and replay reruns, and passes the remainder down")
+def test_job_budget_is_a_hard_cap(plat):
+    from ucip.discovery.pipeline import InvestigationRequest
+
+    ds = plat.datasets.register_dataframe(_linear(5), name="accept-budget")
+    common = dict(question="What determines y?", dataset_id=ds["id"], objective="relationship", target_columns=["y"])
+    full = plat.discovery.run(plat.discovery.create(InvestigationRequest(**common), owner="acc")["id"])
+    need = len(full["jobs"])
+    assert full["status"] == "succeeded" and need > 10
+    capped = plat.discovery.run(plat.discovery.create(InvestigationRequest(max_jobs=10, **common), owner="acc")["id"])
+    assert len(capped["jobs"]) == 10 and capped["status"] == "failed" and capped["stop_reason"] == "budget_exhausted"
+    assert "JobBudgetExhausted" in capped["error"]
+    assert any(c.get("status") == "budget_exhausted" for st in capped["stages"].values() for c in st.get("calls", []))
+
+    for budget in (12, need + 3):
+        doc = plat.research.run(plat.research.create(_req([ds["id"]], budget={"max_jobs": budget}), owner="acc")["id"])
+        assert doc["usage"]["jobs"] <= budget, (budget, doc["usage"])
+        inv = plat.store.research_projects.get(doc["investigation_ids"][0])
+        assert inv["request"]["max_jobs"] == budget  # nothing used before the investigation: it gets everything
+        if budget == 12:
+            assert inv.get("stop_reason") == "budget_exhausted" and doc["status"] == "budget_exhausted"

@@ -785,12 +785,12 @@
       "gaps": [
         "failure injected by monkeypatching; no built-in fault-injection hook",
         "the result cache is keyed by inputs and owner, not implementation, so a cached result can hide a runtime fault for the same owner",
-        "POM with an unattainable pattern still returns an ABC posterior with validation 'passed' (warning only)",
-        "the max_jobs budget is checked between steps, so an investigation can overshoot it"
+        "POM with an unattainable pattern still returns an ABC posterior with validation 'passed' (warning only)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_autonomous_research.py::test_failed_candidates_and_unattainable_patterns",
         "tests/acceptance/test_accept_autonomous_research.py::test_injected_failure_of_winning_run",
+        "tests/acceptance/test_accept_autonomous_research.py::test_job_budget_is_a_hard_cap",
         "tests/acceptance/test_accept_autonomous_research.py::test_rank_candidates_against_brute_force",
         "tests/acceptance/test_accept_autonomous_research.py::test_stop_conditions"
       ]

@@ -182,6 +182,8 @@ class ResearchOrchestrator:
         except Exception as exc:
             self._log(doc, role, f"skip {engine_id}.{algorithm_id}", reason=str(exc))
             return None
+        if doc["usage"]["jobs"] >= doc["budget"]["max_jobs"]:  # hard cap, also between the step-level checks
+            raise _Budget(f"budget exhausted before {engine_id}.{algorithm_id}: {doc['usage']}")
         job = self.p.jobs.run_sync(EngineRequest(engine_id=engine_id, algorithm_id=algorithm_id, inputs=inputs,
                                                  use_cache=use_cache, seed=seed), owner=doc.get("owner"), parent=doc["id"])
         doc["usage"]["jobs"] += 1
@@ -325,7 +327,10 @@ class ResearchOrchestrator:
             if any(i["dataset_id"] == ds for i in doc["findings"].get("investigations", [])):
                 continue
             self._check(doc, t0)
-            ir = InvestigationRequest(question=req.question, dataset_id=ds, domain=req.domain, objective=req.objective,
+            remaining = doc["budget"]["max_jobs"] - doc["usage"]["jobs"]
+            if remaining < 10:  # an investigation needs at least 10 jobs (its own minimum max_jobs)
+                raise _Budget(f"budget exhausted: {remaining} jobs left, below the 10 an investigation needs")
+            ir = InvestigationRequest(max_jobs=remaining, question=req.question, dataset_id=ds, domain=req.domain, objective=req.objective,
                                       target_columns=req.target_columns, time_column=req.time_column,
                                       known_constraints=req.known_constraints, literature=req.literature, seed=req.seed,
                                       allowed_engines=req.allowed_engines,
@@ -397,6 +402,9 @@ class ResearchOrchestrator:
             inv = self.p.store.research_projects.get(inv_id)
             if inv is None:
                 continue
+            left = min(left, doc["budget"]["max_jobs"] - doc["usage"]["jobs"])  # reruns count against max_jobs too
+            if left <= 0:
+                break
             rep = replay_investigation(self.p, inv, budget=left, owner=doc.get("owner"), can_read=reader)
             left -= rep["reruns_used"]
             doc["usage"]["jobs"] += rep["reruns_used"]
@@ -407,6 +415,7 @@ class ResearchOrchestrator:
                              "identical_outputs": j.get("verdict") == "exact"} for j in a["jobs"]]
         # jobs the roles ran directly (no claim depends on them) use what budget is left
         for s in doc["steps"]:
+            left = min(left, doc["budget"]["max_jobs"] - doc["usage"]["jobs"])
             if left <= 0 or not s.get("job_id") or any(c["job_id"] == s["job_id"] for c in checked):
                 continue
             self._check(doc, t0)
