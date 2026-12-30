@@ -147,3 +147,24 @@ def test_overlap_failure_is_flagged(run):
     one_arm = run("causal", "estimate_ate", expect_success=False, data={"t": [1.0] * 5, "y": [1, 2, 3, 4, 5]},
                   treatment="t", outcome="y")
     assert one_arm.status.value == "failed" and any("both arms" in e for e in one_arm.errors)
+
+
+@pytest.mark.acceptance(engine="causal", kind="validation",
+                        reference="100 simulated observational datasets (n 300, logistic confounding by x, true ATE 2, "
+                                  "outcome linear in x): the percentile-bootstrap 95% intervals of regression "
+                                  "adjustment, IPW and AIPW must cover the true ATE in at least 85 of 100 (expected "
+                                  "about 93: measured 0.92-0.947 over 300 datasets, a mild undercoverage)")
+def test_bootstrap_interval_coverage(run, record_property):
+    rng = np.random.default_rng(1)
+    truth, R, n = 2.0, 100, 300
+    cover = {"regression_adjustment": 0, "ipw": 0, "aipw": 0}
+    for i in range(R):
+        x = rng.normal(size=n)
+        t = (rng.uniform(size=n) < 1 / (1 + np.exp(-0.8 * x))).astype(float)
+        y = 1 + truth * t + 1.5 * x + rng.normal(size=n)
+        o = run("causal", "estimate_ate", seed=i, data={"t": t.tolist(), "y": y.tolist(), "x": x.tolist()},
+                treatment="t", outcome="y", covariates=["x"], n_bootstrap=200).outputs
+        for k, (lo, hi) in o["bootstrap_ci"].items():
+            cover[k] += lo <= truth <= hi
+    record_property("bootstrap_coverage", {k: v / R for k, v in cover.items()})
+    assert all(v >= 85 for v in cover.values()), cover

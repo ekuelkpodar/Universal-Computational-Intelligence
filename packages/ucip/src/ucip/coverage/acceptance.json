@@ -252,10 +252,11 @@
       "gaps": [
         "no overlap trimming: overlap failure is flagged, not corrected",
         "no dedicated negative-control estimator",
-        "bootstrap CIs not exercised"
+        "percentile-bootstrap intervals undercover mildly (0.92-0.947 for nominal 0.95); no BCa or influence-function intervals for RA/IPW"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_causal.py::test_ate_and_att_match_independent_computation",
+        "tests/acceptance/test_accept_causal.py::test_bootstrap_interval_coverage",
         "tests/acceptance/test_accept_causal.py::test_latent_confounding_and_negative_control",
         "tests/acceptance/test_accept_causal.py::test_overlap_failure_is_flagged"
       ]

@@ -803,12 +803,18 @@ which is (0.549 × 0.221) / (1 − 0.549 × 0.779).
 `test_named_graphs_round_trip_and_query` checks a TriG → N-Quads → TriG → N-Quads round trip with identical quads,
 per-graph and default-graph queries, and the refusals.
 
+### Causal: bootstrap interval coverage
+
+`test_bootstrap_interval_coverage`: across 100 confounded datasets with true ATE 2, the 95% percentile-bootstrap
+intervals covered the truth 92 times for regression adjustment, 93 for IPW and 94 for AIPW. Over 300 datasets
+the range was 0.92–0.947. That is a mild undercoverage, recorded as a gap; the test requires at least 85 of 100.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from a full run at 84dc183, on a tree left unchanged during the run: 442 of 442 executed, 0 problems.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183 and a9f5b44, each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
 
 ### Algorithms no test executed (5, now 0)
 
