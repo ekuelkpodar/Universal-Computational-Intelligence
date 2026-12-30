@@ -163,3 +163,46 @@ def test_all_zero_game_vertex_enumeration(run):
     Z = np.zeros((2, 2))
     r = run(E, "nash_equilibria", A=Z.tolist(), B=Z.tolist(), method="vertex_enumeration")
     assert r.outputs["degenerate_game_warning"] is True and r.outputs["n_equilibria"] >= 1
+
+
+@pytest.mark.acceptance(engine="game_theory", kind="reference",
+                        reference="Hedge with eta = sqrt(8 ln k / T) has external regret <= range * sqrt(T ln k / 2) "
+                                  "(Cesa-Bianchi & Lugosi 2006, Thm 2.2), so average regret falls as 1/sqrt(T); in a "
+                                  "zero-sum game the average strategies are an epsilon-Nash equilibrium with epsilon <= "
+                                  "(R_row + R_col) / T (Freund & Schapire 1999); compared with the LP solution of a "
+                                  "weighted rock-paper-scissors (value 11/26)")
+def test_hedge_regret_bound_and_zero_sum_convergence(run):
+    from ucip.engines.game_theory import solve_zero_sum
+
+    # weighted rock-paper-scissors: the uniform start is NOT the equilibrium, so play must move (in plain RPS
+    # self-play starts at the equilibrium and regret stays exactly 0, which would test nothing)
+    A = [[0, -1, 2], [2, 0, -1], [-1, 3, 0]]
+    value, x_star, y_star, _ = solve_zero_sum(np.array(A, float))
+    avg, gaps = [], []
+    for T in (1000, 4000, 16000):
+        r = run("game_theory", "learning_dynamics", A=A, dynamics="hedge", iterations=T)
+        o = r.outputs
+        checks = {c["name"]: c["passed"] for c in r.validation.checks}
+        assert checks["regret_within_bound"] and checks["zero_sum_gap_within_regret"]
+        for side in ("row", "col"):
+            assert 0 < o["external_regret"][side] <= o["regret_bound"][side]  # positive: the bound is exercised
+        assert o["epsilon_nash_gap"] <= (o["external_regret"]["row"] + o["external_regret"]["col"]) / T + 1e-12
+        avg.append(max(o["average_regret"].values()))
+        gaps.append(o["epsilon_nash_gap"])
+    assert avg[0] > avg[1] > avg[2] and gaps[0] > gaps[1] > gaps[2]  # no-regret: both fall with T
+    assert o["empirical_row"] == pytest.approx(list(x_star), abs=0.01)
+    assert o["empirical_col"] == pytest.approx(list(y_star), abs=0.01)
+    assert float(np.asarray(o["empirical_row"]) @ np.array(A) @ np.asarray(o["empirical_col"])) == pytest.approx(
+        value, abs=0.01)
+
+    # a zero-sum game with a unique interior equilibrium (matching-pennies variant; NE row (0.4, 0.6), value 0.2)
+    A = [[2, -1], [-1, 1]]
+    o = run("game_theory", "learning_dynamics", A=A, dynamics="hedge", iterations=20000).outputs
+    assert o["epsilon_nash_gap"] < 0.02 and o["empirical_row"] == pytest.approx([0.4, 0.6], abs=0.02)
+
+    # general-sum: the regret bound still holds, Nash is not promised
+    pd = run("game_theory", "learning_dynamics", A=[[3, 0], [5, 1]], B=[[3, 5], [0, 1]], dynamics="hedge",
+             iterations=4000)
+    assert {c["name"]: c["passed"] for c in pd.validation.checks}["regret_within_bound"]
+    assert any("coarse correlated" in w for w in pd.warnings)
+    assert pd.outputs["empirical_row"][1] > 0.95  # defection dominates, so no-regret play finds it

@@ -197,9 +197,11 @@ class BargainInputs(Inputs):
 class LearningInputs(Inputs):
     A: list[list[float]]
     B: list[list[float]] | None = None
-    dynamics: Literal["fictitious_play", "best_response"] = "fictitious_play"
+    dynamics: Literal["fictitious_play", "best_response", "hedge"] = "fictitious_play"
     iterations: int = Field(2000, ge=1, le=1_000_000)
     tol: float = Field(0.02, gt=0)
+    learning_rate: float | None = Field(None, gt=0, description="hedge step on payoffs scaled to [0, 1] (default "
+                                                                "sqrt(8 ln k / T), the rate behind the regret bound)")
 
 
 # --------------------------------------------------------------------------- IPD strategies
@@ -729,6 +731,8 @@ class GameTheoryEngine(Engine):
     def learning_dynamics(self, p: LearningInputs, ctx) -> Out:
         """Fictitious play or simultaneous best-response dynamics with convergence diagnostics."""
         A, B = _bimatrix(p.A, p.B)
+        if p.dynamics == "hedge":
+            return self._hedge(A, B, p, ctx)
         m, n = A.shape
         cr, cc = np.zeros(m), np.zeros(n)
         i, j = 0, 0
@@ -759,6 +763,62 @@ class GameTheoryEngine(Engine):
                    "note": "Empirical frequencies of fictitious play converge to NE in zero-sum and potential games; "
                            "cycling (e.g. Shapley's game) is possible otherwise."})
         out.check("converged_to_epsilon_nash", regret < p.tol, float(regret), severity="warning")
+        return out
+
+    def _hedge(self, A: np.ndarray, B: np.ndarray, p: LearningInputs, ctx) -> Out:
+        """Both players run Hedge (exponential weights) on full-information expected payoffs."""
+        m, n = A.shape
+        T = p.iterations
+        ra, rb = float(A.max() - A.min()) or 1.0, float(B.max() - B.min()) or 1.0  # payoff ranges for scaling
+        eta_r = p.learning_rate or float(np.sqrt(8 * np.log(max(m, 2)) / T))
+        eta_c = p.learning_rate or float(np.sqrt(8 * np.log(max(n, 2)) / T))
+        Ur, Uc = np.zeros(m), np.zeros(n)  # cumulative (unscaled) payoff of each pure action
+        gain_r = gain_c = 0.0
+        sx, sy = np.zeros(m), np.zeros(n)
+        hist = []
+        for t in range(T):
+            if t % 5000 == 0:
+                ctx.check_cancelled()
+            wr = eta_r * Ur / ra
+            wc = eta_c * Uc / rb
+            x = np.exp(wr - wr.max())
+            x /= x.sum()
+            y = np.exp(wc - wc.max())
+            y /= y.sum()
+            ur, uc = A @ y, x @ B
+            gain_r += float(x @ ur)
+            gain_c += float(uc @ y)
+            Ur += ur
+            Uc += uc
+            sx += x
+            sy += y
+            if t % max(1, T // 200) == 0:
+                hist.append((sx / (t + 1)).tolist())
+        reg_r, reg_c = float(Ur.max() - gain_r), float(Uc.max() - gain_c)
+        bound_r = ra * float(np.sqrt(T * np.log(max(m, 2)) / 2)) if p.learning_rate is None else None
+        bound_c = rb * float(np.sqrt(T * np.log(max(n, 2)) / 2)) if p.learning_rate is None else None
+        xa, ya = sx / T, sy / T
+        gap = max((A @ ya).max() - xa @ A @ ya, (xa @ B).max() - xa @ B @ ya)
+        zero_sum = bool(np.allclose(A + B, 0))
+        out = Out({"dynamics": "hedge", "iterations": T, "learning_rate": {"row": eta_r, "col": eta_c},
+                   "external_regret": {"row": reg_r, "col": reg_c},
+                   "average_regret": {"row": reg_r / T, "col": reg_c / T},
+                   "regret_bound": {"row": bound_r, "col": bound_c,
+                                    "formula": "range * sqrt(T ln k / 2) at eta = sqrt(8 ln k / T) "
+                                               "(Cesa-Bianchi & Lugosi 2006, Thm 2.2)"},
+                   "empirical_row": xa, "empirical_col": ya, "epsilon_nash_gap": float(gap),
+                   "approximately_nash": bool(gap < p.tol), "row_frequency_history": hist, "zero_sum": zero_sum,
+                   "note": "Time-averaged Hedge play converges to the coarse correlated equilibria; in zero-sum games "
+                           "the averages are an epsilon-Nash equilibrium with epsilon <= (R_row + R_col) / T."})
+        if bound_r is not None:
+            out.check("regret_within_bound", reg_r <= bound_r + 1e-9 and reg_c <= bound_c + 1e-9,
+                      {"row": [reg_r, bound_r], "col": [reg_c, bound_c]})
+        if zero_sum:
+            out.check("zero_sum_gap_within_regret", gap <= (reg_r + reg_c) / T + 1e-9, [gap, (reg_r + reg_c) / T])
+        else:
+            out.warnings.append("General-sum game: no-regret averages approach the coarse correlated equilibrium set, "
+                                "not necessarily a Nash equilibrium.")
+        out.check("converged_to_epsilon_nash", gap < p.tol, float(gap), severity="warning")
         return out
 
 

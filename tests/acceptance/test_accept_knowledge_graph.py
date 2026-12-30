@@ -244,3 +244,39 @@ def test_named_graphs_round_trip_and_query(run):
     r = run("knowledge_graph", "sparql_query", expect_success=False, rdf_text=NAMED, rdf_format="trig",
             inference="rdfs", query=pre + "ASK { ?s ?p ?o }")
     assert r.status.value == "failed" and any("inference over named graphs" in e for e in r.errors)
+
+
+@pytest.mark.acceptance(engine="knowledge_graph", kind="edge",
+                        reference="OWL 2 structural specification, section 3.1: at most one version IRI, and only on an "
+                                  "ontology with an IRI; priorVersion / backwardCompatibleWith / incompatibleWith name "
+                                  "other versions; a version number in the version IRI must agree with owl:versionInfo; "
+                                  "the built-in UCIP ontology declares a version IRI matching its versionInfo")
+def test_ontology_version_iri_and_prior_version_checks(run):
+    ttl = """@prefix owl: <http://www.w3.org/2002/07/owl#> .
+<http://ex.org/o> a owl:Ontology ; owl:versionIRI <http://ex.org/o/2.1.0> ; owl:versionInfo "2.1.0" ;
+  owl:priorVersion <http://ex.org/o/2.0.0> ; owl:backwardCompatibleWith <http://ex.org/o/2.0.0> .
+<http://ex.org/bad> a owl:Ontology ; owl:versionIRI <http://ex.org/bad/1.2> , <http://ex.org/bad/1.3> ;
+  owl:priorVersion <http://ex.org/bad> ; owl:incompatibleWith <http://ex.org/bad/1.0> ;
+  owl:backwardCompatibleWith <http://ex.org/bad/1.0> .
+<http://ex.org/mis> a owl:Ontology ; owl:versionIRI <http://ex.org/mis/3.0.1> ; owl:versionInfo "3.0.0" .
+[] a owl:Ontology ; owl:versionIRI <http://ex.org/anon/1.0> .
+<http://ex.org/nov> a owl:Ontology ; owl:versionInfo "1.0" .
+"""
+    r = run("knowledge_graph", "ontology_summary", rdf_text=ttl)
+    by = {o["iri"]: o for o in r.outputs["ontologies"]}
+    good = by["http://ex.org/o"]
+    assert good["version_iri"] == "http://ex.org/o/2.1.0" and good["prior_version"] == ["http://ex.org/o/2.0.0"]
+    assert good["backward_compatible_with"] == ["http://ex.org/o/2.0.0"] and good["problems"] == []
+    bad = " | ".join(by["http://ex.org/bad"]["problems"])
+    assert "at most one" in bad and "points to this ontology itself" in bad and "both backward compatible" in bad
+    assert by["http://ex.org/mis"]["problems"] == ["version IRI says 3.0.1 but owl:versionInfo says 3.0.0"]
+    assert "without an IRI" in by[None]["problems"][0]
+    assert by["http://ex.org/nov"]["problems"] == [] and any("nov declares no owl:versionIRI" in w for w in r.warnings)
+    checks = {c["name"]: c["passed"] for c in r.validation.checks}
+    assert checks["ontology_header:http://ex.org/o"] and not checks["ontology_header:http://ex.org/bad"]
+
+    ucip = run("knowledge_graph", "ontology_summary")
+    (o,) = ucip.outputs["ontologies"]
+    assert o["iri"] == UCIP_NS.rstrip("#") and o["problems"] == []
+    assert o["version_iri"].endswith("/" + o["version_info"][0])  # the pinned IRI and versionInfo agree
+    assert not any("versionIRI" in w for w in ucip.warnings)

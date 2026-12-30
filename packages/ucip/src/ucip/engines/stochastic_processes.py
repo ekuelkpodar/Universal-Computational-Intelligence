@@ -179,6 +179,9 @@ class SDEInputs(Inputs):
     n_steps: int = Field(256, ge=1, le=100_000)
     n_paths: int = Field(1000, ge=1, le=100_000)
     scheme: Literal["euler_maruyama", "milstein"] = "milstein"
+    interpretation: Literal["ito", "stratonovich"] = Field(
+        "ito", description="how the noise term is read; a Stratonovich SDE is converted exactly to the Ito SDE with "
+                           "drift a + b db/dx / 2 and then integrated (scalar case)")
     exact_solution: str | None = Field(None, description="optional X(t, W) closed form using symbols t, W, x0 and parameters")
     convergence_check: bool = False
     convergence_levels: int = Field(5, ge=3, le=8)
@@ -771,13 +774,18 @@ class StochasticProcessesEngine(Engine):
     @algorithm("sde_simulation", inputs=SDEInputs, capabilities=["sde", "euler_maruyama", "milstein", "strong_convergence"],
                backend="numpy + sympy (safe expressions, symbolic b'(x))", deterministic=False, complexity="O(n_paths * n_steps)",
                references=["Kloeden & Platen, Numerical Solution of SDEs (1992)", "Higham 2001, SIAM Review 43:525"],
-               assumptions=["Ito interpretation; scalar SDE"])
+               assumptions=["Scalar SDE; Ito by default, Stratonovich through the exact drift conversion"])
     def sde_simulation(self, p: SDEInputs, ctx) -> Out:
-        """Scalar Ito SDE dX = a(X,t) dt + b(X,t) dW via Euler-Maruyama or Milstein, with optional strong-order convergence check."""
+        """Scalar Ito or Stratonovich SDE via Euler-Maruyama or Milstein, with optional strong-order convergence check."""
         _check_budget(p.n_paths, p.n_steps)
         a_e, a_f = _expr(p.drift, ["x", "t"], p.parameters)
         b_e, b_f = _expr(p.diffusion, ["x", "t"], p.parameters)
-        db_f = compile_numeric(sp.diff(b_e, sp.Symbol("x", real=True)), ["x", "t"])
+        db_e = sp.diff(b_e, sp.Symbol("x", real=True))
+        db_f = compile_numeric(db_e, ["x", "t"])
+        a_input = a_e
+        if p.interpretation == "stratonovich":  # dX = a dt + b o dW  <=>  dX = (a + b b'/2) dt + b dW
+            a_e = sp.simplify(a_e + sp.Rational(1, 2) * b_e * db_e)
+            a_f = compile_numeric(a_e, ["x", "t"])
         rng = ctx.rng()
 
         def integrate_paths(dW: np.ndarray, scheme: str, T: float) -> np.ndarray:
@@ -815,7 +823,8 @@ class StochasticProcessesEngine(Engine):
                 x = xn
                 X[:, k + 1] = x[:sub]
         finite = np.isfinite(x)
-        res: dict[str, Any] = {"scheme": p.scheme, "terminal_mean": float(x[finite].mean()) if finite.any() else None,
+        res: dict[str, Any] = {"scheme": p.scheme, "interpretation": p.interpretation,
+                               "input_drift": str(a_input), "ito_drift": str(a_e), "terminal_mean": float(x[finite].mean()) if finite.any() else None,
                                "terminal_std": float(x[finite].std(ddof=1)) if finite.sum() > 1 else None,
                                "fraction_diverged": float(1 - finite.mean()), "drift": str(a_e), "diffusion": str(b_e),
                                "diffusion_derivative": str(sp.diff(b_e, sp.Symbol("x", real=True)))}

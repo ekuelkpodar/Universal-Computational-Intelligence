@@ -24,6 +24,47 @@ MAX_TEXT = 2_000_000
 MAX_TRIPLES = 50_000
 MAX_INFERENCE_TRIPLES = 20_000
 
+def _ontology_versions(g, out: Out) -> list[dict[str, Any]]:
+    """OWL 2 ontology header per owl:Ontology: IRI, versionIRI, versionInfo, priorVersion and compatibility links,
+    with the structural rules of OWL 2 (section 3.1) and their common misuses checked."""
+    import re
+
+    from rdflib import OWL, RDF, URIRef
+
+    res = []
+    for ont in sorted(set(g.subjects(RDF.type, OWL.Ontology)), key=str):
+        vi = sorted(str(v) for v in g.objects(ont, OWL.versionIRI))
+        info = sorted(str(v) for v in g.objects(ont, OWL.versionInfo))
+        prior = sorted(str(v) for v in g.objects(ont, OWL.priorVersion))
+        d = {"iri": str(ont) if isinstance(ont, URIRef) else None, "version_iri": vi[0] if len(vi) == 1 else vi or None,
+             "version_info": info, "prior_version": prior,
+             "backward_compatible_with": sorted(str(v) for v in g.objects(ont, OWL.backwardCompatibleWith)),
+             "incompatible_with": sorted(str(v) for v in g.objects(ont, OWL.incompatibleWith)),
+             "imports": sorted(str(v) for v in g.objects(ont, OWL.imports))}
+        name = d["iri"] or "anonymous ontology"
+        problems = []
+        if d["iri"] is None and vi:
+            problems.append("an ontology without an IRI cannot have a version IRI (OWL 2, section 3.1)")
+        if len(vi) > 1:
+            problems.append(f"{len(vi)} version IRIs; OWL 2 allows at most one")
+        own = set(vi) | ({d["iri"]} if d["iri"] else set())
+        for rel in ("prior_version", "backward_compatible_with", "incompatible_with"):
+            if own & set(d[rel]):
+                problems.append(f"{rel.replace('_', ' ')} points to this ontology itself")
+        if set(d["backward_compatible_with"]) & set(d["incompatible_with"]):
+            problems.append("a version is declared both backward compatible and incompatible")
+        if len(vi) == 1 and info:  # a version number spelled in the IRI must match versionInfo
+            nums = re.findall(r"\d+(?:\.\d+)+", vi[0])
+            if nums and not any(nums[-1] == i or i.endswith(nums[-1]) for i in info):
+                problems.append(f"version IRI says {nums[-1]} but owl:versionInfo says {', '.join(info)}")
+        d["problems"] = problems
+        out.check(f"ontology_header:{name}", not problems, problems or None, severity="warning")
+        if not vi and d["iri"]:
+            out.warnings.append(f"{name} declares no owl:versionIRI: imports of it cannot pin a version.")
+        res.append(d)
+    return res
+
+
 UCIP_ONTOLOGY_TTL = """\
 @prefix ucip: <https://applied-insight.org/ucip#> .
 @prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -33,6 +74,7 @@ UCIP_ONTOLOGY_TTL = """\
 
 <https://applied-insight.org/ucip> a owl:Ontology ;
     rdfs:label "UCIP scientific ontology" ;
+    owl:versionIRI <https://applied-insight.org/ucip/0.2.0> ;
     owl:versionInfo "0.2.0" .
 
 ucip:Concept    a owl:Class ; rdfs:label "Concept" ; rdfs:comment "A scientific concept or construct." .
@@ -927,6 +969,7 @@ class KnowledgeGraphEngine(Engine):
                    "hierarchy": [tree(r) for r in roots], "subclass_cycles": cycles[:20],
                    "max_depth": max((nx.dag_longest_path_length(dg) if nx.is_directed_acyclic_graph(dg) else -1), 0) if len(dg) else 0})
         out.check("hierarchy_acyclic", not cycles, cycles[:5], severity="warning")
+        out.outputs["ontologies"] = _ontology_versions(g, out)
         out.visualizations.append(viz.network("Class hierarchy", [{"id": n, "label": n} for n in dg.nodes],
                                               [{"source": u, "target": v} for u, v in dg.edges], directed=True))
         return out

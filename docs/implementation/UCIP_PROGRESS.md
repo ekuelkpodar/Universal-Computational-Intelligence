@@ -1109,6 +1109,53 @@ span:
 * A causal step response settles to within 6e-4 after the span.
 * The span doubles when the cutoff halves, and grows with the order: 181, 296 and 624 samples.
 
+### Game theory, optimization, knowledge graph, graph and stochastic processes
+
+These five changes were developed in a separate worktree while a full suite ran on the frozen main tree, then
+applied together.
+
+**Game theory: Hedge.** `learning_dynamics` gains `dynamics="hedge"` (exponential weights on full-information
+expected payoffs, with η = √(8 ln k / T) on payoffs scaled to [0, 1]). It reports external regret, the bound
+range·√(T ln k / 2) and the ε-Nash gap. `test_hedge_regret_bound_and_zero_sum_convergence` uses a weighted
+rock-paper-scissors with value 11/26:
+* Regret is positive and within the bound, for example 14.5 against 93.7 at T = 1000.
+* The gap is at most (R_row + R_col)/T and falls with T: 0.015, 0.005, 0.0025.
+* The averages converge to the LP equilibrium within 0.01.
+
+A first version of the test used plain rock-paper-scissors. There the uniform start is already the equilibrium
+and regret stays exactly 0, so the test checked nothing. It was replaced.
+
+**Optimization: a time-limited pure LP.** HiGHS returns no point, and the result used to say only
+"iteration_or_time_limit". The status now distinguishes time_limit from iteration_limit, using the solver
+message, and a warning says that no objective exists. A MILP stopped early now warns that its point is not
+certified optimal and gives the gap. `test_time_limited_lp_reports_no_objective` uses a 600 × 800 LP at 1 ms.
+
+**Knowledge graph: ontology version headers.** `ontology_summary` reports each owl:Ontology's versionIRI,
+versionInfo, priorVersion and compatibility links. It checks these OWL 2 rules (section 3.1):
+* at most one version IRI;
+* none on an anonymous ontology;
+* no self-reference;
+* no version that is both compatible and incompatible;
+* the version IRI number must match versionInfo.
+
+It warns when no versionIRI is declared. The built-in UCIP ontology now declares
+<https://applied-insight.org/ucip/0.2.0>.
+
+**Graph.** These acceptance tests are new; the graph engine code did not change:
+* Bellman–Ford by hand on a graph with a negative edge, with refusal of negative cycles and of negative
+  undirected edges.
+* Closed forms on the path P_n for betweenness, closeness and degree.
+* PageRank against a dense eigenvector solve of the Google matrix, with dangling mass spread uniformly.
+
+**Stochastic processes: Stratonovich.** `sde_simulation` takes `interpretation="stratonovich"`. The drift is
+converted exactly by adding b·b′/2, computed symbolically, and the result reports `ito_drift`. For
+dX = 0.5 X ∘ dW, `test_stratonovich_interpretation` measures:
+* a mean of 1.140 against e^{1/8} = 1.133;
+* a strong error of 5.7e-4 against x0·e^{σW};
+* a Milstein strong order of 0.86.
+
+Reading the same SDE as Itô gives a strong error above 0.05 against the Stratonovich solution.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

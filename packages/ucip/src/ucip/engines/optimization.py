@@ -558,6 +558,8 @@ class OptimizationEngine(Engine):
                                    A_eq=A_eq if len(b_eq) else None, b_eq=b_eq if len(b_eq) else None,
                                    bounds=bounds, method="highs", options={"time_limit": p.time_limit_s})
             status = {0: "optimal", 1: "iteration_or_time_limit", 2: "infeasible", 3: "unbounded", 4: "numerical_difficulties"}.get(res.status, str(res.status))
+            if res.status == 1:  # HiGHS says which limit in the message
+                status = "time_limit" if "time limit" in str(res.message).lower() else "iteration_limit"
             x = res.x
             if res.status == 0:
                 out_extra["duals_ub"] = (sign * res.ineqlin.marginals).tolist() if len(b_ub) else []
@@ -606,6 +608,13 @@ class OptimizationEngine(Engine):
             o.visualizations.append(viz.bar("Optimal decision variables", names[:200], x[:200].tolist()))
         else:
             o.outputs.update({"objective": None, "solution": None, "feasible": False})
+        if status in ("time_limit", "iteration_limit", "time_or_node_limit"):
+            what = {"time_limit": f"the {p.time_limit_s} s time limit", "iteration_limit": "the iteration limit",
+                    "time_or_node_limit": f"the {p.time_limit_s} s time limit or the node limit"}[status]
+            o.warnings.append(f"The solver stopped at {what}: " + (
+                "no solution was returned, so there is no objective value." if not feasible else
+                "the returned point is not certified optimal" + (
+                    f" (relative gap {gap:.3g})." if gap is not None else "; an LP stopped early has no gap bound.")))
         o.check("solved_to_optimality", status == "optimal", status, severity="warning")
         return o
 

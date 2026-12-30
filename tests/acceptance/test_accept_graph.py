@@ -223,3 +223,52 @@ def test_graph_stats_reference_values(run):
 
     split = run("graph", "graph_stats", graph={"nodes": [0, 1, 2, 3, 4, 9], "edges": [[0, 1], [1, 2], [3, 4]]}).outputs
     assert split["connected_components"] == 3 and split["isolated_nodes"] == 1 and split["largest_component_size"] == 3
+
+
+@pytest.mark.acceptance(engine="graph", kind="reference",
+                        reference="shortest paths by hand on a directed graph with a negative edge (Bellman-Ford): "
+                                  "a->c->b->d = 2 - 1 + 3 = 4; a negative cycle and a negative undirected edge are refused")
+def test_shortest_paths_with_negative_edges(run):
+    g = {"edges": [["a", "b", 4], ["a", "c", 2], ["c", "b", -1], ["b", "d", 3], ["c", "d", 6]], "directed": True,
+         "weighted": True}
+    o = run("graph", "shortest_paths", graph=g, source="a").outputs
+    assert o["method"] == "bellman_ford"
+    assert o["distances"] == {"a": 0, "b": 1.0, "c": 2.0, "d": 4.0}
+    assert o["paths"]["d"] == ["a", "c", "b", "d"]
+    for bad, why in (({"edges": [["a", "b", 1], ["b", "c", -3], ["c", "a", 1]], "directed": True, "weighted": True},
+                      "negative-weight cycle"),
+                     ({"edges": [["a", "b", 1], ["b", "c", -3]], "directed": False, "weighted": True},
+                      "undirected graph")):
+        r = run("graph", "shortest_paths", expect_success=False, graph=bad, source="a")
+        assert r.status.value == "failed" and why in r.errors[0]
+
+
+@pytest.mark.acceptance(engine="graph", kind="reference",
+                        reference="closed forms on the path P_n: normalised betweenness i (n-1-i) / C(n-1, 2), closeness "
+                                  "(n-1) / sum of distances, degree k / (n-1); PageRank equals the stationary vector of "
+                                  "the Google matrix d (P + dangling / n) + (1 - d) / n, solved densely in the test")
+def test_centrality_closed_forms_and_pagerank_reference(run):
+    n = 7
+    o = run("graph", "centrality", graph={"edges": [[i, i + 1] for i in range(n - 1)]},
+            measures=["betweenness", "closeness", "degree"]).outputs["centrality"]
+    for i in range(n):
+        dist = sum(abs(i - j) for j in range(n))
+        assert o["betweenness"][str(i)] == pytest.approx(i * (n - 1 - i) / ((n - 1) * (n - 2) / 2))
+        assert o["closeness"][str(i)] == pytest.approx((n - 1) / dist)
+        assert o["degree"][str(i)] == pytest.approx((1 if i in (0, n - 1) else 2) / (n - 1))
+
+    edges = [[0, 1], [0, 2], [1, 2], [2, 0], [3, 2], [4, 3], [4, 1], [1, 5]]  # node 5 is dangling
+    m, d = 6, 0.85
+    P = np.zeros((m, m))
+    for u, v in edges:
+        P[u, v] = 1.0
+    out_deg = P.sum(1)
+    P[out_deg > 0] /= out_deg[out_deg > 0, None]
+    P[out_deg == 0] = 1.0 / m  # dangling mass spread uniformly
+    G = d * P + (1 - d) / m
+    w, V = np.linalg.eig(G.T)
+    pi = np.real(V[:, np.argmin(np.abs(w - 1))])
+    pi /= pi.sum()
+    pr = run("graph", "centrality", graph={"edges": edges, "directed": True}, measures=["pagerank"],
+             damping=d).outputs["centrality"]["pagerank"]
+    assert [pr[str(i)] for i in range(m)] == pytest.approx(pi.tolist(), abs=1e-6)

@@ -113,3 +113,28 @@ def test_divergence_flagged_and_invalid_inputs_rejected(run):
     assert g.status.value == "failed" and "GBM requires x0 > 0" in g.errors[0]
     b = run(E, "brownian_motion", expect_success=False, n_paths=100_000, n_steps=100_000)
     assert b.status.value == "failed" and "exceeds" in b.errors[0]
+
+
+@pytest.mark.acceptance(engine="stochastic_processes", kind="reference",
+                        reference="dX = s X o dW (Stratonovich) has X = x0 exp(s W) and E X_T = x0 exp(s^2 T / 2); the "
+                                  "same equation read as Ito has X = x0 exp(s W - s^2 t / 2) and E X_T = x0 (Kloeden & "
+                                  "Platen 1992, 4.9); the conversion adds b b'/2 = s^2 x / 2 to the drift")
+def test_stratonovich_interpretation(run):
+    import sympy as sp
+
+    s, n = 0.5, 20000
+    kw = dict(drift="0", diffusion="s*x", parameters={"s": s}, x0=1.0, T=1.0, n_steps=128, n_paths=n)
+    st = run("stochastic_processes", "sde_simulation", seed=1, interpretation="stratonovich",
+             exact_solution="x0*exp(s*W)", convergence_check=True, **kw).outputs
+    x = sp.Symbol("x")
+    assert sp.simplify(sp.sympify(st["ito_drift"]) - s**2 * x / 2) == 0 and st["input_drift"] == "0"
+    se = st["terminal_std"] / np.sqrt(n)
+    assert abs(st["terminal_mean"] - np.exp(s**2 / 2)) < 3 * se
+    assert st["strong_error_vs_exact"] < 2e-3
+    assert st["convergence"]["estimated_strong_order"]["milstein"] > 0.75
+
+    ito = run("stochastic_processes", "sde_simulation", seed=1, exact_solution="x0*exp(s*W - s**2*t/2)", **kw).outputs
+    assert ito["interpretation"] == "ito" and abs(ito["terminal_mean"] - 1.0) < 3 * ito["terminal_std"] / np.sqrt(n)
+    assert ito["strong_error_vs_exact"] < 2e-3
+    wrong = run("stochastic_processes", "sde_simulation", seed=1, exact_solution="x0*exp(s*W)", **kw).outputs
+    assert wrong["strong_error_vs_exact"] > 0.05  # reading a Stratonovich model as Ito is a real, visible error

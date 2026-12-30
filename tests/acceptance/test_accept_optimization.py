@@ -144,3 +144,25 @@ def test_time_limited_milp_reports_its_gap(run):
     else:
         assert o["status"] == "time_or_node_limit" and gap > 0
         assert checks["solved_to_optimality"] is False and checks["mip_gap_within_tolerance"] is False
+        assert any("not certified optimal" in w and "relative gap" in w for w in r.warnings)
+
+
+@pytest.mark.acceptance(engine="optimization", kind="edge",
+                        reference="a pure LP (600 x 800 dense) stopped by a 1 ms time limit: HiGHS returns no point; the "
+                                  "result must say which limit stopped it, report no objective, fail the optimality "
+                                  "check and warn, while the same LP without a binding limit solves to optimality")
+def test_time_limited_lp_reports_no_objective(run):
+    rng = np.random.default_rng(0)
+    A = rng.uniform(0, 1, (600, 800))
+    kw = dict(c=(-rng.uniform(1, 2, 800)).tolist(), A_ub=A.tolist(), b_ub=(A.sum(1) * 0.3).tolist())
+    r = run("optimization", "linear_program", time_limit_s=0.001, **kw)
+    o = r.outputs
+    if o["status"] == "optimal":  # an implausibly fast machine: nothing to assert about the limit
+        pytest.skip("solved within 1 ms")
+    assert o["status"] == "time_limit" and "Time limit reached" in o["solver_message"]
+    assert o["objective"] is None and o["solution"] is None and o["feasible"] is False
+    assert o["optimality_gap"] is None and "duals_ub" not in o  # no duals without an optimal basis
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["solved_to_optimality"] is False
+    assert any("time limit" in w and "no objective value" in w for w in r.warnings)
+    full = run("optimization", "linear_program", time_limit_s=60, **kw).outputs
+    assert full["status"] == "optimal" and full["feasible"] and full["objective"] < 0
