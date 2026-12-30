@@ -457,7 +457,7 @@ class ExperimentationEngine(Engine):
         return payload
 
     # ------------------------------------------------------------------ algorithms
-    @algorithm("design_experiment", inputs=DesignInputs, capabilities=["design_of_experiments", "full_factorial",
+    @algorithm("design_experiment", deterministic=False, inputs=DesignInputs, capabilities=["design_of_experiments", "full_factorial",
                "fractional_factorial", "latin_hypercube", "sobol_sequences", "parameter_sweeps"],
                backend="itertools + scipy.stats.qmc")
     def design_experiment(self, p: DesignInputs, ctx) -> Out:
@@ -839,7 +839,7 @@ class ExperimentationEngine(Engine):
                             "round-0 score spread against the differences between arms.")
         return out
 
-    @algorithm("hyperparameter_search", inputs=HPOInputs, capabilities=["hyperparameter_optimization", "random_search",
+    @algorithm("hyperparameter_search", deterministic=False, inputs=HPOInputs, capabilities=["hyperparameter_optimization", "random_search",
                "bayesian_optimization"], backend="numpy random search / sklearn GaussianProcessRegressor + expected improvement",
                assumptions=["The objective is evaluated by executing the target algorithm; noise is averaged over repetitions"])
     def hyperparameter_search(self, p: HPOInputs, ctx) -> Out:
@@ -962,7 +962,7 @@ class ExperimentationEngine(Engine):
         out.check("no_failed_trials", len(ok) == len(trials), len(trials) - len(ok), severity="warning")
         return out
 
-    @algorithm("response_surface", inputs=ResponseSurfaceInputs, capabilities=["synthetic_response", "benchmark_functions"],
+    @algorithm("response_surface", deterministic=False, inputs=ResponseSurfaceInputs, capabilities=["synthetic_response", "benchmark_functions"],
                backend="sympy safe expression + seeded Gaussian noise")
     def response_surface(self, p: ResponseSurfaceInputs, ctx) -> Out:
         """Evaluate a known response y = f(factors) + N(0, noise_std²); a ground-truth target for experiments."""

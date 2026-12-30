@@ -460,7 +460,7 @@ class AnomalyDetectionEngine(Engine):
 
     @algorithm("multivariate_outliers", inputs=MultiInputs, capabilities=["isolation_forest", "local_outlier_factor", "one_class_svm",
                "robust_covariance", "pca_reconstruction", "ecod", "copod", "knn_outlier"],
-               backend="scikit-learn | pyod", requires=["sklearn", "pyod"], deterministic=True, complexity="IF O(n log n); LOF/kNN O(n^2) worst",
+               backend="scikit-learn | pyod", requires=["sklearn", "pyod"], deterministic=False, complexity="IF O(n log n); LOF/kNN O(n^2) worst",
                references=["Liu, Ting & Zhou 2008 (Isolation Forest)", "Breunig et al. 2000 (LOF)", "Li et al. 2022 (ECOD)", "Li et al. 2020 (COPOD)"])
     def multivariate_outliers(self, p: MultiInputs, ctx) -> Out:
         """Tabular outlier detection with scikit-learn/PyOD detectors; per-alert feature attributions via robust z."""
@@ -492,7 +492,7 @@ class AnomalyDetectionEngine(Engine):
                                                   color=pred.astype(int).tolist()))
         return _finish(out, scores, thr, p.labels, explain)
 
-    @algorithm("ensemble_outliers", inputs=EnsembleInputs, capabilities=["outlier_ensemble", "rank_aggregation"],
+    @algorithm("ensemble_outliers", deterministic=False, inputs=EnsembleInputs, capabilities=["outlier_ensemble", "rank_aggregation"],
                backend="scikit-learn + pyod", requires=["sklearn", "pyod"], complexity="sum of member costs",
                references=["Aggarwal & Sathe, Outlier Ensembles (2017)"])
     def ensemble_outliers(self, p: EnsembleInputs, ctx) -> Out:

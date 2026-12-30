@@ -590,7 +590,7 @@ class CausalEngine(Engine):
                capabilities=["average_treatment_effect", "regression_adjustment", "inverse_probability_weighting",
                              "doubly_robust_estimation"],
                backend="numpy OLS + statsmodels Logit (Newton, standardised covariates; sklearn fallback); nonparametric bootstrap", requires=["sklearn"],
-               deterministic=True, complexity="O(B * n p^2)",
+               deterministic=False, complexity="O(B * n p^2)",
                assumptions=["Binary treatment", "Conditional exchangeability given covariates (no unmeasured confounding)",
                             "Positivity (overlap)", "SUTVA (no interference, consistent treatment)",
                             "Linear outcome model / logistic propensity (AIPW is consistent if either is correct)"])
@@ -898,7 +898,7 @@ class CausalEngine(Engine):
 
     @algorithm("estimate_mediation", inputs=MediationInputs, capabilities=["mediation_analysis"],
                backend="numpy OLS (Baron-Kenny / product of coefficients) + bootstrap + Sobel",
-               deterministic=True, complexity="O(B n p^2)",
+               deterministic=False, complexity="O(B n p^2)",
                assumptions=["Linear models without treatment-mediator interaction",
                             "No unmeasured treatment-outcome, mediator-outcome or treatment-mediator confounding",
                             "No mediator-outcome confounder affected by treatment"])
@@ -946,7 +946,7 @@ class CausalEngine(Engine):
     @algorithm("counterfactual_scm", inputs=SCMInputs, capabilities=["counterfactual_reasoning", "structural_causal_models",
                "interventions"], backend="abduction-action-prediction (exact Gaussian conditioning for linear SCMs; "
                "additive-noise inversion otherwise) + Monte Carlo do()",
-               deterministic=True, complexity="O(V^3) linear; O(n V) Monte Carlo",
+               deterministic=False, complexity="O(V^3) linear; O(n V) Monte Carlo",
                assumptions=["Structural equations and noise distributions are correct", "Acyclic SCM",
                             "Additive, mutually independent noise terms (no hidden confounding)"])
     def counterfactual_scm(self, p: SCMInputs, ctx) -> Out:
@@ -1044,7 +1044,7 @@ class CausalEngine(Engine):
 
     @algorithm("refute_estimate", inputs=RefuteInputs, capabilities=["refutation_tests", "robustness_checks"],
                backend="numpy/sklearn re-estimation under placebo treatment, random common cause and data subsets",
-               deterministic=True, complexity="O(n_simulations * estimator cost)",
+               deterministic=False, complexity="O(n_simulations * estimator cost)",
                assumptions=["Refutations can falsify, never confirm, a causal estimate"])
     def refute_estimate(self, p: RefuteInputs, ctx) -> Out:
         """Refutation tests: placebo treatment, random common cause, data subset."""

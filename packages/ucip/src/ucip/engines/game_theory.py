@@ -425,7 +425,7 @@ class GameTheoryEngine(Engine):
     # ------------------------------------------------------------------ IPD
     @algorithm("repeated_game_tournament", inputs=IPDInputs, capabilities=["repeated_games", "iterated_prisoners_dilemma",
                "strategic_simulation"], backend="numpy round-robin simulation (axelrod optional, not required)",
-               deterministic=True, complexity="O(k^2 * rounds * repetitions)",
+               deterministic=False, complexity="O(k^2 * rounds * repetitions)",
                assumptions=["Fixed, known number of rounds per match (end effects ignored by these strategies)",
                             "Noise flips intended moves independently"])
     def repeated_game_tournament(self, p: IPDInputs, ctx) -> Out:
@@ -476,7 +476,7 @@ class GameTheoryEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ replicator
-    @algorithm("replicator_dynamics", inputs=ReplicatorInputs, capabilities=["evolutionary_game_theory",
+    @algorithm("replicator_dynamics", deterministic=False, inputs=ReplicatorInputs, capabilities=["evolutionary_game_theory",
                "replicator_dynamics", "evolutionarily_stable_strategies"],
                backend="scipy solve_ivp + nashpy symmetric equilibria + Haigh ESS test", requires=["nashpy"],
                complexity="O(steps * k^2) + enumeration",
@@ -536,7 +536,7 @@ class GameTheoryEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ Moran
-    @algorithm("moran_process", inputs=MoranInputs, capabilities=["evolutionary_game_theory", "fixation_probability"],
+    @algorithm("moran_process", deterministic=False, inputs=MoranInputs, capabilities=["evolutionary_game_theory", "fixation_probability"],
                backend="exact birth-death formula (Nowak et al. 2004) + optional seeded simulation",
                complexity="O(N) exact; O(sims * N^2) simulation",
                assumptions=["Finite well-mixed population of size N", "Frequency-dependent Moran birth-death process",

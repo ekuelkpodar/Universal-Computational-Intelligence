@@ -482,7 +482,7 @@ class DigitalTwinEngine(Engine):
 
     # ------------------------------------------------------------------ synthetic stream
     @algorithm("generate_sensor_stream", inputs=StreamInputs, capabilities=["synthetic_sensor_data", "fault_injection",
-               "simulation"], backend="RK4 / Euler-Maruyama (numpy)", deterministic=True,
+               "simulation"], backend="RK4 / Euler-Maruyama (numpy)", deterministic=False,
                assumptions=["Additive white Gaussian sensor noise; process noise as Brownian increments"])
     def generate_sensor_stream(self, p: StreamInputs, ctx) -> Out:
         """Simulate the true process and noisy sensor readings, optionally injecting faults at given times."""
@@ -818,7 +818,7 @@ class DigitalTwinEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ predictive maintenance
-    @algorithm("predictive_maintenance", inputs=MaintenanceInputs, capabilities=["predictive_maintenance",
+    @algorithm("predictive_maintenance", deterministic=False, inputs=MaintenanceInputs, capabilities=["predictive_maintenance",
                "remaining_useful_life", "degradation_modeling"], backend="scipy curve fitting + residual bootstrap",
                assumptions=["Degradation follows the fitted trend (linear or exponential) beyond the observed window",
                             "Residuals are exchangeable (no regime change)"])

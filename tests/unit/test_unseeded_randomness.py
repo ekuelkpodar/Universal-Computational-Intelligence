@@ -38,3 +38,18 @@ def test_unseeded_stochastic_runs_are_flagged_and_not_cached(tmp_path):
     assert d1["result"]["provenance"]["unseeded_random_draws"] == 0 and d2.get("cached_from") == d1["id"]
     assert not any("cannot be reproduced" in w for w in d1["result"]["warnings"])
     assert jm.close(wait_s=10)
+
+
+def test_reproducing_a_seedless_random_run_explains_the_mismatch(tmp_path):
+    jm = JobManager(Store(tmp_path), isolation="thread", max_workers=1)
+    orig = jm.run_sync(EngineRequest(engine_id="statistical", algorithm_id="bootstrap_ci", inputs=BOOT))
+    rep = jm.wait(jm.reproduce(orig["id"])["id"])
+    v = rep["reproduction"]
+    assert v["comparison"]["unseeded_random_draws"]["a"] >= 1 and v["comparison"]["unseeded_random_draws"]["b"] >= 1
+    assert v["identical_outputs"] is False and v["verdict"] == "different" and "unseeded generator" in v["note"]
+    seeded = jm.run_sync(EngineRequest(engine_id="statistical", algorithm_id="bootstrap_ci", inputs=BOOT, seed=5,
+                                       use_cache=False))
+    again = jm.wait(jm.reproduce(seeded["id"])["id"])["reproduction"]
+    assert again["identical_outputs"] is True and "note" not in again
+    assert again["comparison"]["unseeded_random_draws"] == {"a": 0, "b": 0}
+    assert jm.close(wait_s=10)

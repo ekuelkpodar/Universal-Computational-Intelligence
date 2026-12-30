@@ -852,7 +852,7 @@ class StatisticalEngine(Engine):
 
     # --------------------------------------------------------------- bootstrap
     @algorithm("bootstrap_ci", inputs=BootstrapInputs, capabilities=["bootstrap", "confidence_intervals"],
-               backend="scipy.stats.bootstrap", deterministic=True, complexity="O(B n)",
+               backend="scipy.stats.bootstrap", deterministic=False, complexity="O(B n)",
                assumptions=["Observations are i.i.d. (pairs for two-sample statistics)",
                             "The statistic is smooth enough for bootstrap consistency"])
     def bootstrap_ci(self, p: BootstrapInputs, ctx) -> Out:

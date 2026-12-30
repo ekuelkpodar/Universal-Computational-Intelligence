@@ -1053,7 +1053,7 @@ class DataAssimilationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ 4D-Var
-    @algorithm("variational_4dvar", inputs=FourDVarInputs, capabilities=["variational_assimilation", "smoothing",
+    @algorithm("variational_4dvar", deterministic=False, inputs=FourDVarInputs, capabilities=["variational_assimilation", "smoothing",
                                                                           "initial_state_estimation"],
                backend="scipy L-BFGS-B with adjoint (tangent-linear transpose) gradient", complexity="O(iterations * T n^2)",
                assumptions=GAUSS + ["Strong constraint: the model is perfect over the window (Q ignored)",

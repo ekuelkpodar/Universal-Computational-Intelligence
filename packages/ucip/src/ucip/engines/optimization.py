@@ -778,7 +778,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ nonlinear
-    @algorithm("nonlinear_minimize", inputs=NLPInputs, capabilities=["nonlinear_optimization", "constrained_optimization"],
+    @algorithm("nonlinear_minimize", deterministic=False, inputs=NLPInputs, capabilities=["nonlinear_optimization", "constrained_optimization"],
                backend="scipy.optimize.minimize (SLSQP / trust-constr / L-BFGS-B / Nelder-Mead / COBYLA)",
                complexity="O(iterations * (n^2 + m n))",
                assumptions=["Objective/constraints are differentiable for gradient methods (exact sympy gradients)",
@@ -833,7 +833,7 @@ class OptimizationEngine(Engine):
     # ------------------------------------------------------------------ global
     @algorithm("global_optimize", inputs=GlobalInputs, capabilities=["global_optimization", "metaheuristics"],
                backend="scipy.optimize.differential_evolution / dual_annealing / basinhopping",
-               deterministic=True, complexity="O(max_iter * population)",
+               deterministic=False, complexity="O(max_iter * population)",
                assumptions=["Finite box bounds", "Stochastic search: no global-optimality certificate"])
     def global_optimize(self, p: GlobalInputs, ctx) -> Out:
         """Stochastic global optimization (seeded) inside a box."""
@@ -999,7 +999,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ multiobjective
-    @algorithm("multiobjective", inputs=MOInputs, capabilities=["multiobjective_optimization", "pareto_analysis"],
+    @algorithm("multiobjective", deterministic=False, inputs=MOInputs, capabilities=["multiobjective_optimization", "pareto_analysis"],
                backend="NSGA-II (numpy) / weighted-sum & epsilon-constraint (scipy SLSQP)",
                complexity="O(G * M * N^2) for NSGA-II",
                assumptions=["All objectives are minimized", "Weighted sum only finds supported (convex-hull) Pareto points"])
@@ -1111,7 +1111,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ Bayesian optimization
-    @algorithm("bayesian_optimization", inputs=BOInputs, capabilities=["bayesian_optimization", "surrogate_optimization"],
+    @algorithm("bayesian_optimization", deterministic=False, inputs=BOInputs, capabilities=["bayesian_optimization", "surrogate_optimization"],
                backend="sklearn GaussianProcessRegressor (Matern 5/2) + expected improvement", requires=["sklearn"],
                complexity="O(n_iter * n_eval^3)",
                assumptions=["Objective is a smooth black box well modelled by a stationary GP",
@@ -1180,7 +1180,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ genetic algorithm
-    @algorithm("genetic_algorithm", inputs=GAInputs, capabilities=["evolutionary_optimization", "metaheuristics"],
+    @algorithm("genetic_algorithm", deterministic=False, inputs=GAInputs, capabilities=["evolutionary_optimization", "metaheuristics"],
                backend="real-coded GA (numpy): tournament, SBX crossover, polynomial mutation, elitism",
                complexity="O(generations * population * cost(f))",
                assumptions=["Constraints handled with a static penalty", "Heuristic: no optimality certificate"])
@@ -1230,7 +1230,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ robust LP
-    @algorithm("robust_lp", inputs=RobustLPInputs, capabilities=["robust_optimization"],
+    @algorithm("robust_lp", deterministic=False, inputs=RobustLPInputs, capabilities=["robust_optimization"],
                backend="box-uncertainty robust counterpart solved with scipy linprog (HiGHS)",
                complexity="LP of size (m, 2n)",
                assumptions=["Each coefficient a_ij varies independently in [A_ij - D_ij, A_ij + D_ij] (box set)",
@@ -1286,7 +1286,7 @@ class OptimizationEngine(Engine):
     # ------------------------------------------------------------------ stochastic (SAA)
     @algorithm("stochastic_saa", inputs=SAAInputs, capabilities=["stochastic_optimization", "sample_average_approximation"],
                backend="sample average approximation + scipy differential_evolution (seeded)",
-               deterministic=True, complexity="O(n_samples * evaluations)",
+               deterministic=False, complexity="O(n_samples * evaluations)",
                assumptions=["Random variables are independent with the declared distributions",
                             "Expectation is approximated by the sample mean (SAA)"])
     def stochastic_saa(self, p: SAAInputs, ctx) -> Out:

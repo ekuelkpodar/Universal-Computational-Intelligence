@@ -311,7 +311,7 @@ class ProbabilityEngine(Engine):
                  "External: the 6 NIST StRD MCMC datasets (docs/EXTERNAL_VALIDATION.md).")
 
     # ------------------------------------------------------------ distributions
-    @algorithm("distribution", inputs=DistInputs, capabilities=["probability_distributions", "random_sampling", "quantiles"],
+    @algorithm("distribution", deterministic=False, inputs=DistInputs, capabilities=["probability_distributions", "random_sampling", "quantiles"],
                backend="scipy.stats", complexity="O(n)")
     def distribution(self, p: DistInputs, ctx) -> Out:
         """pdf/pmf, cdf, ppf, sf, moments, intervals and seeded sampling for whitelisted distributions."""
@@ -432,7 +432,7 @@ class ProbabilityEngine(Engine):
         return out
 
     @algorithm("posterior_predictive_check", inputs=PPCInputs, capabilities=["posterior_predictive_check", "model_checking"],
-               backend="numpy (simulation from conjugate posterior)", deterministic=True, complexity="O(R n)")
+               backend="numpy (simulation from conjugate posterior)", deterministic=False, complexity="O(R n)")
     def posterior_predictive_check(self, p: PPCInputs, ctx) -> Out:
         """Posterior predictive p-value of a test statistic for a conjugate model."""
         post = self._posterior(p)
@@ -477,7 +477,7 @@ class ProbabilityEngine(Engine):
             raise InputValidationError("log density is not finite at the initial point")
         return logp, x0
 
-    @algorithm("mcmc_emcee", inputs=EmceeInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
+    @algorithm("mcmc_emcee", deterministic=False, inputs=EmceeInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
                backend="emcee affine-invariant ensemble sampler", requires=["emcee"], long_running=True,
                complexity="O(n_steps * n_walkers * n_obs)",
                assumptions=["Posterior is proper", "Chains reach stationarity after burn-in (check R-hat, ESS, tau)"])
@@ -535,7 +535,7 @@ class ProbabilityEngine(Engine):
             out.warnings.append("Chain is shorter than 50 autocorrelation times; the tau estimate (and ESS) may be unreliable.")
             out.check("chain_longer_than_50_tau", False, {"n_kept": n_kept, "tau": tau}, severity="warning")
 
-    @algorithm("metropolis_hastings", inputs=MHInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
+    @algorithm("metropolis_hastings", deterministic=False, inputs=MHInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
                backend="numpy random-walk Metropolis (adaptive during burn-in)", long_running=True,
                complexity="O(n_steps * n_chains * n_obs)",
                assumptions=["Posterior is proper", "Chains reach stationarity after burn-in"])
@@ -639,7 +639,7 @@ class ProbabilityEngine(Engine):
         return out
 
     # ----------------------------------------------------------- Monte Carlo
-    @algorithm("monte_carlo_integration", inputs=MCIntInputs, capabilities=["monte_carlo_integration", "quasi_monte_carlo"],
+    @algorithm("monte_carlo_integration", deterministic=False, inputs=MCIntInputs, capabilities=["monte_carlo_integration", "quasi_monte_carlo"],
                backend="numpy / scipy.stats.qmc (scrambled Sobol)", complexity="O(N)",
                assumptions=["Integrand has finite variance on the domain"])
     def monte_carlo_integration(self, p: MCIntInputs, ctx) -> Out:
@@ -685,7 +685,7 @@ class ProbabilityEngine(Engine):
                                                    method=method, interpretation="CLT-based interval for the Monte Carlo estimator."))
         return out
 
-    @algorithm("importance_sampling", inputs=ISInputs, capabilities=["importance_sampling", "monte_carlo_integration"],
+    @algorithm("importance_sampling", deterministic=False, inputs=ISInputs, capabilities=["importance_sampling", "monte_carlo_integration"],
                backend="numpy (Gaussian / Student-t proposal)", complexity="O(N d)",
                assumptions=["Proposal has heavier tails than |f| (finite variance of weights)"])
     def importance_sampling(self, p: ISInputs, ctx) -> Out:

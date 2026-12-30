@@ -296,7 +296,7 @@ class MathematicalEngine(Engine):
         return out
 
     @algorithm("nmf", inputs=NMFInputs, capabilities=["matrix_factorization", "non_negative_matrix_factorization"],
-               backend="numpy (Lee-Seung multiplicative updates) | sklearn.decomposition.NMF", deterministic=True,
+               backend="numpy (Lee-Seung multiplicative updates) | sklearn.decomposition.NMF", deterministic=False,
                complexity="O(iter * m n r)", assumptions=["V is element-wise non-negative", "Solution is a local optimum"])
     def nmf(self, p: NMFInputs, ctx) -> Out:
         """Non-negative matrix factorization V ~ W H with reconstruction error."""
@@ -431,7 +431,7 @@ class MathematicalEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ sparse
-    @algorithm("sparse_matrix", inputs=SparseInputs, capabilities=["sparse_matrices", "sparse_eigenvalues"],
+    @algorithm("sparse_matrix", deterministic=False, inputs=SparseInputs, capabilities=["sparse_matrices", "sparse_eigenvalues"],
                backend="scipy.sparse / ARPACK", complexity="O(nnz) per matvec; ARPACK O(k nnz iterations)")
     def sparse_matrix(self, p: SparseInputs, ctx) -> Out:
         """Statistics, mat-vec products, norms and a few extreme eigen/singular values of a sparse matrix."""

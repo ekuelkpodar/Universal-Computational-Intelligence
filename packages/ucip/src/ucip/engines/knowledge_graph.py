@@ -1185,7 +1185,7 @@ class KnowledgeGraphEngine(Engine):
 
     # ------------------------------------------------------------------ embeddings
     @algorithm("transe_link_prediction", inputs=EmbeddingInputs, capabilities=["knowledge_graph_embeddings", "link_prediction",
-               "knowledge_graph_completion"], backend="numpy TransE (margin ranking, minibatch SGD)", deterministic=True,
+               "knowledge_graph_completion"], backend="numpy TransE (margin ranking, minibatch SGD)", deterministic=False,
                complexity="O(epochs * n_triples * dim) training; O(n_test * n_entities * dim) evaluation",
                references=["Bordes et al. 2013, Translating Embeddings for Modeling Multi-relational Data"],
                assumptions=["Relations act as translations h + r ≈ t; held-out triples come from the same distribution"])

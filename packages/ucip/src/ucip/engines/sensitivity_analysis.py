@@ -214,7 +214,7 @@ class SensitivityAnalysisEngine(Engine):
         if n > cap:
             raise InputValidationError(f"{n} model evaluations requested exceeds the cap of {cap} for {kind} models")
 
-    @algorithm("sobol", inputs=SobolInputs, capabilities=["global_sensitivity_analysis", "sobol_indices", "interaction_effects",
+    @algorithm("sobol", deterministic=False, inputs=SobolInputs, capabilities=["global_sensitivity_analysis", "sobol_indices", "interaction_effects",
                "parameter_ranking"], backend="SALib (Saltelli/Sobol sampling + Jansen/Saltelli estimators)", requires=["SALib"],
                complexity="N (2d + 2) model evaluations (N (d + 2) without second order)",
                references=["Saltelli et al. (2010) Comput. Phys. Commun. 181, 259"])
@@ -266,7 +266,7 @@ class SensitivityAnalysisEngine(Engine):
         out.visualizations.append(fig)
         return out
 
-    @algorithm("morris", inputs=MorrisInputs, capabilities=["screening", "elementary_effects", "parameter_ranking"],
+    @algorithm("morris", deterministic=False, inputs=MorrisInputs, capabilities=["screening", "elementary_effects", "parameter_ranking"],
                backend="SALib Morris (trajectory design)", requires=["SALib"], complexity="r (d + 1) model evaluations",
                references=["Campolongo, Cariboni & Saltelli (2007) Environ. Model. Softw. 22, 1509"])
     def morris(self, p: MorrisInputs, ctx) -> Out:
@@ -295,7 +295,7 @@ class SensitivityAnalysisEngine(Engine):
         out.warnings.append("Morris is a screening method: it ranks parameters but does not apportion output variance.")
         return out
 
-    @algorithm("fast", inputs=FASTInputs, capabilities=["global_sensitivity_analysis", "fast"], backend="SALib extended FAST",
+    @algorithm("fast", deterministic=False, inputs=FASTInputs, capabilities=["global_sensitivity_analysis", "fast"], backend="SALib extended FAST",
                requires=["SALib"], complexity="2 N d model evaluations (two random-phase replicates)",
                references=["Saltelli, Tarantola & Chan (1999) Technometrics 41, 39"])
     def fast(self, p: FASTInputs, ctx) -> Out:

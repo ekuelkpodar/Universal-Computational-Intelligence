@@ -528,7 +528,7 @@ class SpatialEngine(Engine):
     @algorithm("spatial_autocorrelation", inputs=AutocorrInputs,
                capabilities=["spatial_autocorrelation", "morans_i", "gearys_c", "permutation_inference"],
                backend="numpy (dense weights) with conditional-randomization permutation tests",
-               deterministic=True, complexity="O(n^2 * permutations)",
+               deterministic=False, complexity="O(n^2 * permutations)",
                assumptions=["Spatial weights encode the relevant neighbourhood structure",
                             "Permutation null: values exchangeable across locations"])
     def spatial_autocorrelation(self, p: AutocorrInputs, ctx) -> Out:
@@ -870,7 +870,7 @@ class SpatialEngine(Engine):
 
     # ------------------------------------------------------------------ space-time
     @algorithm("spatiotemporal_test", inputs=SpaceTimeInputs, capabilities=["space_time_interaction", "knox_test", "mantel_test"],
-               backend="numpy Monte Carlo permutation of event times", deterministic=True,
+               backend="numpy Monte Carlo permutation of event times", deterministic=False,
                complexity="O(n^2 * permutations)",
                assumptions=["Under H0 event times are exchangeable across locations (no space-time interaction)",
                             "Population shifts can create spurious interaction"])

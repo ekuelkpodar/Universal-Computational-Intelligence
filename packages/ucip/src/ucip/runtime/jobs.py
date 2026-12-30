@@ -551,6 +551,9 @@ class JobManager:
         verdict = {"of": orig_id, "identical_outputs": identical, "original_hash": original_hash, "new_hash": outputs_hash,
                    "status": status.value, "checked_at": utcnow().isoformat(), "comparison": cmp,
                    "verdict": C.verdict(cmp)}
+        if any((cmp.get("unseeded_random_draws") or {}).values()) and not identical:
+            verdict["note"] = ("a run drew from an unseeded generator (no seed given), so the outputs are independent "
+                               "random draws and are not expected to match; rerun with a seed to test reproducibility")
         self.store.jobs.update(job_id, reproduction=verdict)
         entry = {"job_id": job_id, "identical_outputs": identical, "verdict": verdict["verdict"],
                  "checked_at": verdict["checked_at"]}

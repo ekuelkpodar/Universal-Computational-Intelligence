@@ -272,6 +272,9 @@ def compare_runs(a: dict[str, Any], b: dict[str, Any], pol: ComparePolicy = DEFA
     return {**base, "comparable": True, "environment_match": ea == eb,
             "environment_differences": {k: (ea[k], eb[k]) for k in ea if ea[k] != eb[k]},
             "seed": {"a": (a.get("request") or {}).get("seed"), "b": (b.get("request") or {}).get("seed")},
+            # generators created without a seed: such a run is one random draw, so a rerun is not expected to match
+            "unseeded_random_draws": {n: int((((j.get("result") or {}).get("provenance") or {})
+                                               .get("unseeded_random_draws")) or 0) for n, j in (("a", a), ("b", b))},
             "independent_replication": not cached and not same_source,
             "independence_reason": ("cache hit: " + ", ".join(map(str, cached))) if cached else
             ("same producing run" if same_source else "distinct executions, no cache"),

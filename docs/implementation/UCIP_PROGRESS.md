@@ -1224,7 +1224,20 @@ Seeded runs and runs with no randomness are cached as before. `tests/unit/test_u
 all three cases and child propagation. The unit and integration suites (277 passed, 21 skipped) pass with the
 change.
 
-### Full suites at 8cfd669, bc96191 and 9aaf82d
+Reproductions use the same count. `compare_runs` reports `unseeded_random_draws` for both runs, and a
+reproduction that differs because a run was seedless carries a note saying the outputs are independent draws,
+not a reproducibility failure. The verdict word stays `different`: the outputs do differ. A seeded run
+reproduces identically with no note.
+
+The metadata is corrected too. An AST scan found 61 algorithms whose body calls `ctx.rng()` but which were
+declared deterministic: 41 by default and 20 explicitly, among them the bootstraps, MCMC, Monte Carlo, Sobol
+and Morris, genetic and Bayesian optimisation, k-means and TransE. They now declare `deterministic=False`. The
+workbench shows "stochastic (set a seed)" for them, and seedless requests are not looked up in the cache.
+
+`tests/unit/test_determinism_flags.py` repeats the scan, so a new algorithm cannot reintroduce the mismatch.
+Randomness reached only through helpers is still caught at run time by the unseeded-draw count.
+
+### Full suites at 8cfd669, bc96191, 9aaf82d and 892bc30
 
 Both runs used PostgreSQL, on trees left unchanged during the run.
 * **8cfd669 (trace19):** every test passed (exit 0); the coverage check reported the 1 problem described
@@ -1233,6 +1246,8 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
   xfailed. The registry was regenerated from this trace.
 * **9aaf82d (trace21):** every test passed (exit 0); 443 of 443 executed, 0 problems, only E5 xfailed. The
   registry was regenerated from this trace.
+* **892bc30 (trace22):** every test passed (exit 0); 443 of 443 executed, 0 problems, only E5 xfailed. The
+  registry was not regenerated from this trace; the next commit was run in full, and its trace was used.
 
 ### Material created by the non_negative clamp
 

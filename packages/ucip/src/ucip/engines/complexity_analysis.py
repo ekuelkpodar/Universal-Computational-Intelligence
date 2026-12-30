@@ -912,7 +912,7 @@ class ComplexityAnalysisEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ bifurcation
-    @algorithm("bifurcation_analysis", inputs=BifurcationInputs, capabilities=["bifurcation_analysis", "equilibrium_continuation",
+    @algorithm("bifurcation_analysis", deterministic=False, inputs=BifurcationInputs, capabilities=["bifurcation_analysis", "equilibrium_continuation",
                "stability_analysis", "orbit_diagram"], backend="sympy (derivatives/Jacobians) + scipy.optimize.root",
                complexity="map O(n_values * n_iter); ode O(n_values * n_guesses * solve)",
                assumptions=["Grid-based continuation; equilibria found from multiple initial guesses may be missed"])

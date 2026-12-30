@@ -665,7 +665,7 @@ class ScientificDiscoveryEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ symbolic regression
-    @algorithm("symbolic_regression", inputs=SymRegInputs, capabilities=["symbolic_regression", "equation_discovery",
+    @algorithm("symbolic_regression", deterministic=False, inputs=SymRegInputs, capabilities=["symbolic_regression", "equation_discovery",
                "model_selection", "pareto_front"], backend="numpy (library + exhaustive subset OLS + STLSQ path), BIC/AIC",
                complexity="O(sum_k C(n_terms, k) * n * k^2)",
                assumptions=["y = sum of library terms + i.i.d. Gaussian noise", "Information criteria compare models fit to the same data"])
@@ -1054,7 +1054,7 @@ class ScientificDiscoveryEngine(Engine):
         out.assumptions.append("Dimensional analysis constrains the form of a relation; the function Phi must be determined empirically.")
         return out
 
-    @algorithm("scaling_law", inputs=ScalingInputs, capabilities=["scaling_law_discovery", "power_law_fit", "allometry"],
+    @algorithm("scaling_law", deterministic=False, inputs=ScalingInputs, capabilities=["scaling_law_discovery", "power_law_fit", "allometry"],
                backend="OLS in log space (numpy/scipy)",
                assumptions=["Multiplicative log-normal errors", "Power-law form holds over the sampled range"])
     def scaling_law(self, p: ScalingInputs, ctx) -> Out:

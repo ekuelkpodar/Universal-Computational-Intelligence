@@ -79,7 +79,7 @@ class AutonomousResearchEngine(Engine):
     benchmark = ("POM/ABC on logistic growth N' = r N (1 - N/K) with r=0.8, K=100: the true parameters lie inside the 95% "
                  "ABC posterior intervals; Pareto ranking recovers the known non-dominated set.")
 
-    @algorithm("pattern_oriented_modeling", inputs=POMInputs, long_running=True, deterministic=True,
+    @algorithm("pattern_oriented_modeling", inputs=POMInputs, long_running=True, deterministic=False,
                capabilities=["pattern_oriented_modeling", "approximate_bayesian_computation", "parameter_inference",
                              "model_filtering"], backend="scipy.integrate.solve_ivp + rejection ABC",
                complexity="O(n_samples * ODE solve)",

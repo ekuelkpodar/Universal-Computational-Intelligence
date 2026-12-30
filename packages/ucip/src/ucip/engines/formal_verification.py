@@ -1464,7 +1464,7 @@ class FormalVerificationEngine(Engine):
     # ------------------------------------------------------------------ empirical
     @algorithm("property_test", inputs=PropertyTestInputs, capabilities=["property_based_testing", "random_testing",
                "counterexample_search"], backend="seeded random sampling + boundary values + greedy shrinking",
-               deterministic=True, assumptions=["Absence of counterexamples is EMPIRICAL evidence only"])
+               deterministic=False, assumptions=["Absence of counterexamples is EMPIRICAL evidence only"])
     def property_test(self, p: PropertyTestInputs, ctx) -> Out:
         """Randomized (hypothesis-style) testing of a property over bounded domains; EMPIRICAL, not a proof."""
         rng = ctx.rng()

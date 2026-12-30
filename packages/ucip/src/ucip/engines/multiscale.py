@@ -586,7 +586,7 @@ class MultiscaleEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ network renormalization
-    @algorithm("network_coarse_grain", inputs=NetworkCGInputs, capabilities=["network_coarse_graining", "renormalization",
+    @algorithm("network_coarse_grain", deterministic=False, inputs=NetworkCGInputs, capabilities=["network_coarse_graining", "renormalization",
                "supernodes", "weight_conservation"], backend="networkx Louvain + quotient graph",
                assumptions=["Community structure is a meaningful mesoscale; supernodes aggregate weights additively"])
     def network_coarse_grain(self, p: NetworkCGInputs, ctx) -> Out:
@@ -641,7 +641,7 @@ class MultiscaleEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ random walk -> diffusion
-    @algorithm("random_walk_diffusion", inputs=RandomWalkInputs, capabilities=["cross_scale_mapping", "diffusion_coefficient_estimation",
+    @algorithm("random_walk_diffusion", deterministic=False, inputs=RandomWalkInputs, capabilities=["cross_scale_mapping", "diffusion_coefficient_estimation",
                "micro_to_macro"], backend="numpy random walkers + OLS on MSD + heat kernel comparison",
                assumptions=["Independent, unbiased steps with finite variance (central limit regime)",
                             "Macro model: diffusion equation u_t = D Δu with D = σ²/(2Δt)"])
@@ -699,7 +699,7 @@ class MultiscaleEngine(Engine):
     # ------------------------------------------------------------------ heterogeneous multiscale method
     @algorithm("heterogeneous_multiscale", inputs=HMMInputs, capabilities=["multiscale_simulation", "heterogeneous_multiscale_method",
                "agent_to_ode"], backend="numpy tau-leaping birth-death agents + HMM macro stepping + scipy ODE",
-               deterministic=True, references=["E & Engquist 2003, The heterogeneous multiscale methods"],
+               deterministic=False, references=["E & Engquist 2003, The heterogeneous multiscale methods"],
                assumptions=["Mean-field limit (Kurtz): stochastic birth-death converges to the logistic ODE as K → ∞"])
     def heterogeneous_multiscale(self, p: HMMInputs, ctx) -> Out:
         """Couple stochastic logistic agents (micro) to the logistic ODE (macro) by HMM drift estimation; compare all three."""
@@ -948,7 +948,7 @@ class MultiscaleEngine(Engine):
     # ------------------------------------------------------------------ multi-resolution communities
     @algorithm("multiresolution_communities", inputs=MultiresCommunityInputs, capabilities=["multiscale_network_analysis",
                "community_detection", "partition_stability"], backend="networkx Louvain + scikit-learn NMI", requires=["sklearn"],
-               deterministic=True, assumptions=["Modularity resolution γ sets the characteristic community scale"])
+               deterministic=False, assumptions=["Modularity resolution γ sets the characteristic community scale"])
     def multiresolution_communities(self, p: MultiresCommunityInputs, ctx) -> Out:
         """Community structure across Louvain resolution γ with stability (NMI across seeds and adjacent γ) and plateaus."""
         from sklearn.metrics import normalized_mutual_info_score as nmi

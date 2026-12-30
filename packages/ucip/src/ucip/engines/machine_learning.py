@@ -284,7 +284,7 @@ class MachineLearningEngine(Engine):
                  "linear regression on y = 3 x0 - 2 x1 + 0.5 x2 + noise recovers coefficients within 0.05.")
 
     # ------------------------------------------------------------- supervised
-    @algorithm("supervised", inputs=SupervisedInputs, capabilities=["classification", "regression", "cross_validation", "model_card"],
+    @algorithm("supervised", deterministic=False, inputs=SupervisedInputs, capabilities=["classification", "regression", "cross_validation", "model_card"],
                backend="scikit-learn", requires=["sklearn"], complexity="model dependent (e.g. RF O(T n log n d))",
                assumptions=["i.i.d. samples", "test split is representative of deployment data"])
     def supervised(self, p: SupervisedInputs, ctx) -> Out:
@@ -390,7 +390,7 @@ class MachineLearningEngine(Engine):
         return out
 
     # ------------------------------------------------------------- clustering
-    @algorithm("clustering", inputs=ClusterInputs, capabilities=["clustering", "unsupervised_learning"],
+    @algorithm("clustering", deterministic=False, inputs=ClusterInputs, capabilities=["clustering", "unsupervised_learning"],
                backend="scikit-learn (KMeans, DBSCAN, AgglomerativeClustering, GaussianMixture)", requires=["sklearn"],
                complexity="kmeans O(n k d iter); agglomerative O(n^2)", assumptions=["Distance in (standardized) feature space is meaningful"])
     def clustering(self, p: ClusterInputs, ctx) -> Out:
@@ -439,7 +439,7 @@ class MachineLearningEngine(Engine):
                                               color=labels[:5000].tolist()))
         return out
 
-    @algorithm("dimensionality_reduction", inputs=DimRedInputs, capabilities=["dimensionality_reduction", "pca", "manifold_learning"],
+    @algorithm("dimensionality_reduction", deterministic=False, inputs=DimRedInputs, capabilities=["dimensionality_reduction", "pca", "manifold_learning"],
                backend="scikit-learn (PCA, TSNE, Isomap)", requires=["sklearn"], complexity="PCA O(n d^2); t-SNE O(n log n) per iter")
     def dimensionality_reduction(self, p: DimRedInputs, ctx) -> Out:
         """Low-dimensional embedding; PCA reports explained variance and loadings."""
@@ -487,7 +487,7 @@ class MachineLearningEngine(Engine):
         return out
 
     # ------------------------------------------------------------- selection
-    @algorithm("model_selection", inputs=SelectionInputs, capabilities=["automated_model_selection", "cross_validation"],
+    @algorithm("model_selection", deterministic=False, inputs=SelectionInputs, capabilities=["automated_model_selection", "cross_validation"],
                backend="scikit-learn cross_val_score", requires=["sklearn"], complexity="sum over models of CV cost")
     def model_selection(self, p: SelectionInputs, ctx) -> Out:
         """Compare candidate models with identical K-fold splits and rank by mean CV score."""
@@ -523,7 +523,7 @@ class MachineLearningEngine(Engine):
         out.visualizations.append(viz.bar(f"CV {scoring} by model", [r["model"] for r in ok], [r["mean"] for r in ok], scoring))
         return out
 
-    @algorithm("hyperparameter_search", inputs=SearchInputs, capabilities=["hyperparameter_optimization", "cross_validation"],
+    @algorithm("hyperparameter_search", deterministic=False, inputs=SearchInputs, capabilities=["hyperparameter_optimization", "cross_validation"],
                backend="scikit-learn GridSearchCV / RandomizedSearchCV", requires=["sklearn"],
                complexity="O(candidates * folds * fit cost)")
     def hyperparameter_search(self, p: SearchInputs, ctx) -> Out:
@@ -599,7 +599,7 @@ class MachineLearningEngine(Engine):
             out.warnings.append("The selected hyperparameters differ between outer folds: the choice is unstable.")
         return out
 
-    @algorithm("permutation_importance", inputs=ImportanceInputs, capabilities=["explainability", "feature_importance"],
+    @algorithm("permutation_importance", deterministic=False, inputs=ImportanceInputs, capabilities=["explainability", "feature_importance"],
                backend="sklearn.inspection.permutation_importance", requires=["sklearn"],
                complexity="O(n_repeats * d * predict cost)",
                assumptions=["Correlated features share importance (permuting one leaves its correlate informative)"])

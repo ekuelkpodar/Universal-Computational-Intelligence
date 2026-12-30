@@ -825,7 +825,7 @@ class DecisionEngine(Engine):
     # ------------------------------------------------------------------ sensitivity
     @algorithm("weight_sensitivity", inputs=SensitivityInputs, capabilities=["decision_sensitivity", "rank_reversal_analysis",
                "tornado_analysis"], backend="numpy (one-at-a-time perturbation, weight scans, Dirichlet Monte Carlo)",
-               deterministic=True, complexity="O(n * grid * cost(method) + n_mc * cost(method))",
+               deterministic=False, complexity="O(n * grid * cost(method) + n_mc * cost(method))",
                assumptions=["When one weight changes the others are rescaled proportionally"])
     def weight_sensitivity(self, p: SensitivityInputs, ctx) -> Out:
         """Tornado data, rank-reversal weight thresholds and rank acceptability indices."""

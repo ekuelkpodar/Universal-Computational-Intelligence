@@ -305,7 +305,7 @@ class InformationTheoryEngine(Engine):
         out.visualizations.append(viz.bar("Information gain", [r["feature"] for r in rows], [r["information_gain"] for r in rows], _unit(p.base)))
         return out
 
-    @algorithm("mutual_information_ksg", inputs=KSGInputs, capabilities=["mutual_information", "continuous_estimators"],
+    @algorithm("mutual_information_ksg", deterministic=False, inputs=KSGInputs, capabilities=["mutual_information", "continuous_estimators"],
                backend="scipy.spatial.cKDTree (Kraskov-Stoegbauer-Grassberger estimator 1)", complexity="O(n log n)",
                assumptions=["Continuous variables with densities", "i.i.d. samples"],
                references=["Kraskov, Stoegbauer & Grassberger (2004) Phys. Rev. E 69, 066138"])
@@ -356,7 +356,7 @@ class InformationTheoryEngine(Engine):
         pval = float((1 + np.sum(null >= te)) / (1 + n_perm)) if n_perm else None
         return te, n_eff, null, pval
 
-    @algorithm("transfer_entropy", inputs=TEInputs, capabilities=["transfer_entropy", "information_flow", "permutation_test"],
+    @algorithm("transfer_entropy", deterministic=False, inputs=TEInputs, capabilities=["transfer_entropy", "information_flow", "permutation_test"],
                backend="numpy discrete plug-in estimator + surrogate test", complexity="O(n_perm * n log n)",
                assumptions=["Stationary series", "History lengths k, l capture the relevant memory"],
                references=["Schreiber (2000) Phys. Rev. Lett. 85, 461"])
@@ -385,7 +385,7 @@ class InformationTheoryEngine(Engine):
             out.visualizations.append(viz.histogram(f"Surrogate TE (observed = {te / c:.4g} {_unit(p.base)})", (null / c).tolist()))
         return out
 
-    @algorithm("transfer_entropy_network", inputs=NetworkInputs, capabilities=["information_transfer_network", "transfer_entropy",
+    @algorithm("transfer_entropy_network", deterministic=False, inputs=NetworkInputs, capabilities=["information_transfer_network", "transfer_entropy",
                "multiple_testing_correction"], backend="numpy pairwise TE + permutation tests + Benjamini-Hochberg",
                complexity="O(m^2 * n_perm * n log n)", long_running=True,
                assumptions=["Pairwise (bivariate) TE: indirect and common-driver links are not removed"])
