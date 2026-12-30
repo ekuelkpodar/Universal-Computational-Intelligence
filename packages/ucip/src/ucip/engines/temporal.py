@@ -4,6 +4,7 @@ change points, dynamic time warping, temporal graphs, motif discovery (matrix pr
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 import numpy as np
@@ -19,14 +20,52 @@ from ucip.engines._shared import as_array, downsample
 Timestamps = list[str] | list[float]
 
 
-def to_utc_index(ts: Timestamps, name: str = "timestamps"):
-    """Parse ISO-8601 strings (any offset; naive strings are taken as UTC) or epoch seconds into a UTC DatetimeIndex."""
+# an explicit UTC offset (or Z) after a clock time; a bare date such as 2026-01-01 has none
+_HAS_OFFSET = re.compile(r"\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[Zz]|[+-]\d{2}(?::?\d{2})?)$")
+
+
+def check_timezone(timezone: str | None) -> None:
+    if timezone is None:
+        return
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise InputValidationError(f"unknown IANA time zone {timezone!r} (e.g. 'Europe/Berlin', 'UTC')") from None
+
+
+def to_utc_index(ts: Timestamps, name: str = "timestamps", timezone: str | None = None):
+    """Parse ISO-8601 strings or epoch seconds into a UTC DatetimeIndex.
+
+    Strings with an offset (or Z) keep it. Strings without one are wall-clock times in ``timezone`` (an IANA name,
+    daylight-saving rules applied), or UTC when no zone is given. A wall-clock time that a DST change skips or
+    repeats is refused rather than guessed. Epoch seconds are absolute and unaffected by ``timezone``."""
     import pandas as pd
 
     if len(ts) == 0:
         raise InputValidationError(f"{name}: empty")
+    check_timezone(timezone)
     try:
-        if isinstance(ts[0], str):
+        if isinstance(ts[0], str) and timezone is not None:
+            s = pd.Series(ts)
+            aware = s.str.strip().map(lambda x: bool(_HAS_OFFSET.search(x))).to_numpy(bool)
+            out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns, UTC]")
+            if aware.any():
+                out[aware] = pd.to_datetime(s[aware], utc=True, format="ISO8601")
+            if (~aware).any():
+                naive = pd.DatetimeIndex(pd.to_datetime(s[~aware], format="ISO8601"))
+                try:
+                    local = naive.tz_localize(timezone, ambiguous="raise", nonexistent="raise")
+                except (ValueError, TypeError) as exc:  # pandas' AmbiguousTimeError / NonExistentTimeError
+                    kind = ("does not exist (skipped by a daylight-saving change)" if "nonexistent" in str(exc).lower()
+                            else "is ambiguous (repeated by a daylight-saving change)")
+                    when = re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?", str(exc))
+                    raise InputValidationError(f"{name}: local time {when.group(0) if when else ''} {kind} in "
+                                               f"{timezone}; give that time an explicit UTC offset") from None
+                out[~aware] = local.tz_convert("UTC")
+            idx = out
+        elif isinstance(ts[0], str):
             idx = pd.to_datetime(pd.Series(ts), utc=True, format="ISO8601")
         else:
             idx = pd.to_datetime(pd.Series(np.asarray(ts, float)), unit="s", utc=True)
@@ -43,10 +82,10 @@ def seconds_between(idx) -> np.ndarray:
     return np.diff(np.asarray(idx.values)) / np.timedelta64(1, "s")
 
 
-def _series(ts, values, name="values"):
+def _series(ts, values, name="values", timezone: str | None = None):
     import pandas as pd
 
-    idx = to_utc_index(ts)
+    idx = to_utc_index(ts, timezone=timezone)
     v = np.asarray(values, dtype=float) if values is not None else np.ones(len(idx))
     if len(v) != len(idx):
         raise InputValidationError(f"{name} and timestamps must have equal length")
@@ -157,6 +196,8 @@ def _sample_entropy(x: np.ndarray, m: int = 2, r_factor: float = 0.2) -> float |
 
 
 class RepInputs(Inputs):
+    timezone: str | None = Field(None, description="IANA zone (e.g. 'Europe/Berlin') for timestamps without a UTC "
+                                                 "offset; default UTC. DST-skipped or repeated times are refused")
     timestamps: Timestamps = Field(..., min_length=2, max_length=1_000_000,
                                    description="ISO-8601 strings with offsets (converted to UTC) or epoch seconds")
     values: list[float] | None = None
@@ -164,6 +205,8 @@ class RepInputs(Inputs):
 
 
 class ResampleInputs(Inputs):
+    timezone: str | None = Field(None, description="IANA zone (e.g. 'Europe/Berlin') for timestamps without a UTC "
+                                                 "offset; default UTC. DST-skipped or repeated times are refused")
     timestamps: Timestamps = Field(..., min_length=1, max_length=1_000_000)
     values: list[float]
     rule: str = Field(..., max_length=20, description="pandas offset alias, e.g. '1h', '15min', '1D'")
@@ -172,6 +215,8 @@ class ResampleInputs(Inputs):
 
 
 class RollingInputs(Inputs):
+    timezone: str | None = Field(None, description="IANA zone (e.g. 'Europe/Berlin') for timestamps without a UTC "
+                                                 "offset; default UTC. DST-skipped or repeated times are refused")
     timestamps: Timestamps | None = Field(None, description="required for time-based windows like '3h'")
     values: list[float] = Field(..., min_length=1, max_length=1_000_000)
     window: int | str = Field(..., description="number of observations or time span ('3h')")
@@ -181,6 +226,8 @@ class RollingInputs(Inputs):
 
 
 class JoinInputs(Inputs):
+    timezone: str | None = Field(None, description="IANA zone (e.g. 'Europe/Berlin') for timestamps without a UTC "
+                                                 "offset; default UTC. DST-skipped or repeated times are refused")
     left_timestamps: Timestamps = Field(..., min_length=1, max_length=1_000_000)
     left_values: dict[str, list[float]] = Field({}, description="left table columns")
     right_timestamps: Timestamps = Field(..., min_length=1, max_length=1_000_000)
@@ -199,6 +246,8 @@ class LagInputs(Inputs):
 
 
 class EventInputs(Inputs):
+    timezone: str | None = Field(None, description="IANA zone (e.g. 'Europe/Berlin') for timestamps without a UTC "
+                                                 "offset; default UTC. DST-skipped or repeated times are refused")
     timestamps: Timestamps = Field(..., min_length=3, max_length=1_000_000)
 
 
@@ -284,8 +333,8 @@ class TemporalEngine(Engine):
                backend="pandas (UTC DatetimeIndex)", complexity="O(n log n)")
     def time_series_representation(self, p: RepInputs, ctx) -> Out:
         """Parse timestamps to UTC, sort, detect duplicates, gaps and sampling irregularity."""
-        s = _series(p.timestamps, p.values)
-        raw = to_utc_index(p.timestamps)
+        s = _series(p.timestamps, p.values, timezone=p.timezone)
+        raw = to_utc_index(p.timestamps, timezone=p.timezone)
         dt = seconds_between(s.index)
         med = float(np.median(dt)) if len(dt) else 0.0
         gaps = np.where(dt > p.gap_factor * med)[0] if med > 0 else np.array([], int)
@@ -312,7 +361,7 @@ class TemporalEngine(Engine):
                assumptions=["Bins are left-closed, left-labelled, in UTC"])
     def resample(self, p: ResampleInputs, ctx) -> Out:
         """Aggregate to a regular grid with an explicit missing-value policy."""
-        s = _series(p.timestamps, p.values)
+        s = _series(p.timestamps, p.values, timezone=p.timezone)
         try:
             r = s.resample(p.rule)
         except (ValueError, TypeError) as exc:
@@ -349,13 +398,13 @@ class TemporalEngine(Engine):
         if isinstance(p.window, str):
             if p.timestamps is None:
                 raise InputValidationError("time-based windows need timestamps")
-            s = _series(p.timestamps, p.values)
+            s = _series(p.timestamps, p.values, timezone=p.timezone)
             if p.center:
                 raise InputValidationError("centered time-based windows are not supported")
         else:
             if p.window < 1:
                 raise InputValidationError("window must be >= 1")
-            s = _series(p.timestamps, p.values) if p.timestamps is not None else pd.Series(np.asarray(p.values, float))
+            s = _series(p.timestamps, p.values, timezone=p.timezone) if p.timestamps is not None else pd.Series(np.asarray(p.values, float))
         try:
             r = s.rolling(p.window, center=p.center, min_periods=p.min_periods)
             res = {st: getattr(r, st)().to_numpy() for st in p.statistics}
@@ -378,12 +427,12 @@ class TemporalEngine(Engine):
         """As-of join: attach to each left row the nearest right row in time within a tolerance."""
         import pandas as pd
 
-        L = pd.DataFrame({"t": to_utc_index(p.left_timestamps, "left_timestamps")})
+        L = pd.DataFrame({"t": to_utc_index(p.left_timestamps, "left_timestamps", p.timezone)})
         for k, v in p.left_values.items():
             if len(v) != len(L):
                 raise InputValidationError(f"left column {k} length mismatch")
             L[k] = v
-        R = pd.DataFrame({"t": to_utc_index(p.right_timestamps, "right_timestamps")})
+        R = pd.DataFrame({"t": to_utc_index(p.right_timestamps, "right_timestamps", p.timezone)})
         for k, v in p.right_values.items():
             if len(v) != len(R):
                 raise InputValidationError(f"right column {k} length mismatch")
@@ -459,7 +508,7 @@ class TemporalEngine(Engine):
                assumptions=["Events are point events; simultaneous events produce zero intervals"])
     def event_intervals(self, p: EventInputs, ctx) -> Out:
         """Inter-event times, burstiness B = (s - m)/(s + m), memory coefficient, Poisson (exponential) comparison."""
-        idx = to_utc_index(p.timestamps).sort_values()
+        idx = to_utc_index(p.timestamps, timezone=p.timezone).sort_values()
         tau = seconds_between(idx)
         mu, sd = float(tau.mean()), float(tau.std())
         B = (sd - mu) / (sd + mu) if sd + mu > 0 else 0.0

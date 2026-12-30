@@ -140,3 +140,37 @@ def test_seconds_between_is_independent_of_the_index_unit():
     base = pd.date_range("2024-01-01", periods=4, freq="30min", tz="UTC")
     for unit in ("ns", "us", "ms", "s"):
         assert seconds_between(base.as_unit(unit)).tolist() == [1800.0, 1800.0, 1800.0], unit
+
+
+@pytest.mark.acceptance(engine="temporal", kind="reference",
+                        reference="IANA tz database via zoneinfo: New York is UTC-4 in July and UTC-5 in January; "
+                                  "01:00 to 03:00 on 2026-03-08 (spring forward) is one hour; 02:30 that day does not "
+                                  "exist and 01:30 on 2026-11-01 occurs twice, so both are refused; explicit offsets "
+                                  "and bare dates are handled as written")
+def test_named_time_zones(run):
+    ny = "America/New_York"
+    rep = run("temporal", "time_series_representation", timezone=ny,
+              timestamps=["2026-01-15T12:00", "2026-07-01T12:00", "2026-07-01T12:00+02:00", "2026-07-01T12:00Z"]).outputs
+    want = [dt.datetime(2026, 1, 15, 12, tzinfo=ZoneInfo(ny)), dt.datetime(2026, 7, 1, 12, tzinfo=ZoneInfo(ny)),
+            dt.datetime(2026, 7, 1, 10, tzinfo=dt.UTC), dt.datetime(2026, 7, 1, 12, tzinfo=dt.UTC)]
+    got = sorted(dt.datetime.fromisoformat(t) for t in rep["timestamps_utc"])
+    assert got == sorted(w.astimezone(dt.UTC) for w in want)
+    spring = run("temporal", "time_series_representation", timezone=ny,
+                 timestamps=["2026-03-08T01:00", "2026-03-08T03:00"]).outputs
+    assert spring["median_interval_s"] == 3600.0
+    # without a zone the same wall-clock strings are UTC and two hours apart (the documented default)
+    assert run("temporal", "time_series_representation",
+               timestamps=["2026-03-08T01:00", "2026-03-08T03:00"]).outputs["median_interval_s"] == 7200.0
+    days = run("temporal", "time_series_representation", timezone="Europe/Berlin",
+               timestamps=["2026-01-01", "2026-01-02"]).outputs  # bare dates are local midnight, not an offset
+    assert days["start_utc"] == "2025-12-31T23:00:00+00:00"
+    ev = run("temporal", "event_intervals", timezone=ny,  # 00:30, 01:30, then 03:30 is one hour later
+             timestamps=["2026-03-08T00:30", "2026-03-08T01:30", "2026-03-08T03:30"]).outputs
+    assert ev["mean_interval_s"] == 3600.0
+    for bad, msg in ((["2026-03-08T02:30", "2026-03-08T04:00"], "2026-03-08 02:30:00 does not exist"),
+                     (["2026-11-01T01:30", "2026-11-01T04:00"], "2026-11-01 01:30:00 is ambiguous"),):
+        r = run("temporal", "time_series_representation", expect_success=False, timezone=ny, timestamps=bad)
+        assert r.status.value == "failed" and msg in r.errors[0] and "explicit UTC offset" in r.errors[0], r.errors
+    r = run("temporal", "time_series_representation", expect_success=False, timezone="Mars/Olympus",
+            timestamps=["2026-01-01", "2026-01-02"])
+    assert r.status.value == "failed" and "unknown IANA time zone" in r.errors[0]

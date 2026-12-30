@@ -286,13 +286,13 @@
       "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
       "known_failures": [],
       "gaps": [
-        "no bitemporal (event vs knowledge time) join",
-        "named IANA time zones not accepted as input"
+        "no bitemporal (event vs knowledge time) join"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_temporal.py::test_interval_seconds_have_correct_units",
         "tests/acceptance/test_accept_temporal.py::test_join_with_duplicate_right_times_is_order_invariant_or_flagged",
         "tests/acceptance/test_accept_temporal.py::test_naive_local_times_and_duplicates_are_flagged",
+        "tests/acceptance/test_accept_temporal.py::test_named_time_zones",
         "tests/acceptance/test_accept_temporal.py::test_offsets_are_representation_invariant_across_dst",
         "tests/acceptance/test_accept_temporal.py::test_point_in_time_join_matches_brute_force_across_dst",
         "tests/acceptance/test_accept_temporal.py::test_seconds_between_is_independent_of_the_index_unit"

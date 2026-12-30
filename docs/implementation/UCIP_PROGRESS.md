@@ -771,6 +771,20 @@ infinite-horizon value iteration with full cross-sum backups, pruned to the exac
 A first version took 254 s: round-off duplicates multiplied through the cross-sums. Pruning lines that are maximal
 only on intervals narrower than 1e-9 brings it to 1.4 s, with the same value to 13 digits.
 
+### Temporal: named IANA time zones
+
+Five temporal algorithms take `timezone`: representation, resample, rolling window, point-in-time join and event
+intervals. With a zone given:
+* Timestamps without a UTC offset are wall-clock times in that zone, with daylight-saving rules from zoneinfo.
+  Timestamps with an explicit offset keep it.
+* A local time that a daylight-saving change skips or repeats is refused, naming the time; it is never guessed.
+* An unknown zone is refused.
+* Without a zone the behaviour is unchanged: naive times are UTC.
+
+`test_named_time_zones` covers New York summer and winter offsets, the one-hour gap across spring-forward, a
+Berlin bare date as local midnight, and both refusals. While writing it I found that a naive offset regex treated
+bare dates such as `2026-01-01` as carrying offset `-01`. The pattern now requires a clock time first.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
