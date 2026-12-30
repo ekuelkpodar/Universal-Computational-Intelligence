@@ -38,7 +38,8 @@ def legacy(tmp_path, isolated_database_url):
         doc["request"]["dataset_id"] = doc["dataset_id"] = ds["id"]
         plat.store.research_projects.put(doc, kind="investigation")
         ids[name] = doc["id"]
-    return plat, ids, recs
+    yield plat, ids, recs
+    assert plat.close(wait_s=30)  # before the database is dropped
 
 
 def test_dry_run_classifies_and_writes_nothing(legacy):

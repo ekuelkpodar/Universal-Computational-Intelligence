@@ -36,6 +36,15 @@ class Platform:
         self.load_settings()
 
     # ------------------------------------------------------------- settings
+    def close(self, wait_s: float = 30.0) -> bool:
+        """Stop the job manager, wait up to ``wait_s`` for its threads, then close the store.
+
+        Returns whether every job-manager thread stopped. The store is closed either way; a thread still running
+        then fails with an error from the closed store instead of writing to it."""
+        stopped = self.jobs.close(wait_s=wait_s)
+        self.store.close()
+        return stopped
+
     def runtime_settings(self) -> dict[str, Any]:
         return {"default_timeout_s": self.jobs.default_timeout_s, "default_memory_mb": self.jobs.default_memory_mb,
                 "disabled_engines": sorted(e.id for e in self.registry.engines() if not e.enabled)}

@@ -15,8 +15,12 @@ from ucip.runtime.store import Store
 
 
 @pytest.fixture(scope="module")
-def plat(tmp_path_factory):
-    return Platform(store=Store(tmp_path_factory.mktemp("api")), isolation="thread", max_workers=2)
+def plat(tmp_path_factory, isolated_database_url_module):
+    # a database of its own: under UCIP_DATABASE_URL a shared result cache would serve some jobs from earlier runs
+    store = Store(tmp_path_factory.mktemp("api"), database_url=isolated_database_url_module)
+    platform = Platform(store=store, isolation="thread", max_workers=2)
+    yield platform
+    assert platform.close(wait_s=30)  # before the database is dropped
 
 
 @pytest.fixture(scope="module")

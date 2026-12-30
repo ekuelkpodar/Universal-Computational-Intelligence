@@ -208,3 +208,14 @@ def test_close_with_wait_stops_every_thread(db, shared):
     assert [d["status"] for d in wait_all(jm, ids)] == ["succeeded"] * 3
     assert jm.close(wait_s=10) is True  # workers, heartbeat (and the cancel watcher) have all exited
     assert not any(t.is_alive() for t in [*jm._threads, *jm._background])
+
+
+def test_platform_close_stops_jobs_then_closes_store(tmp_path):
+    from ucip.runtime.platform import Platform
+
+    plat = Platform(store=Store(tmp_path), isolation="thread", max_workers=2)
+    job = plat.jobs.run_sync(quad(2))
+    assert job["status"] == "succeeded"
+    assert plat.close(wait_s=10) is True
+    with pytest.raises(Exception, match="closed"):
+        plat.store.jobs.get(job["id"])

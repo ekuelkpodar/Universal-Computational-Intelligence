@@ -622,7 +622,11 @@ is corrected above. Causes:
 Test-isolation caveat found locally: three tests (`test_execute_memory_option_validated`,
 `test_register_persists_before_fitting_and_classifies_test_access`, `test_dataset_ingest_profile_and_refs`) fail
 when `UCIP_DATABASE_URL` points at a database that already holds results from earlier runs (cache hits and
-dataset deduplication return older records). They pass on a fresh database, which is what CI provides each run.
+dataset deduplication return older records). They pass on a fresh database, which is what CI provides each run. Fixed: their stores now use the
+isolated-database fixtures, so they also pass against a database full of earlier results (checked against the
+reused local database). `Platform.close(wait_s)` stops and joins the job manager and then closes the store. The
+module fixtures that own an isolated database call it before the database is dropped, which removes the
+"database does not exist" errors that leftover workers logged after teardown.
 
 Reproduced locally before fixing, in a fresh venv resolved the way CI resolves it, with a PostgreSQL superuser
 named `ucip` as on CI, and in a Python 3.11 venv.

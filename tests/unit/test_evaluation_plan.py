@@ -77,10 +77,10 @@ def test_feature_leakage_rules():
         S.check_features(["x", "z"], targets=["y"], availability_lag={"z": 1.0})
 
 
-def test_register_persists_before_fitting_and_classifies_test_access(tmp_path):
+def test_register_persists_before_fitting_and_classifies_test_access(tmp_path, isolated_database_url):
     from ucip.runtime.store import Store
 
-    store = Store(tmp_path)
+    store = Store(tmp_path, database_url=isolated_database_url)  # earlier accesses to this split would count
     frame = pd.DataFrame({"t": np.arange(40.0), "a": np.sin(np.arange(40.0))})
     pl = _plan()
     sp = P.make_split(pl, frame)

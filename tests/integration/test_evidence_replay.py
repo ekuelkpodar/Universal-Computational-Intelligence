@@ -28,7 +28,9 @@ def plat(tmp_path_factory, isolated_database_url_module):
     # A cold cache of its own: an identical investigation elsewhere in a shared database would serve these jobs from
     # cache, and a cached original can never be independently replicated.
     store = Store(tmp_path_factory.mktemp("store"), database_url=isolated_database_url_module)
-    return Platform(store=store, isolation="thread", max_workers=2)
+    platform = Platform(store=store, isolation="thread", max_workers=2)
+    yield platform
+    assert platform.close(wait_s=30)  # before the database is dropped
 
 
 @pytest.fixture(scope="module")
