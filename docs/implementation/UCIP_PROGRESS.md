@@ -1170,6 +1170,24 @@ replay attaches its comparison there. `test_replay_record_never_terminal_without
 stored snapshot of a replay and asserts that each terminal one carries `reproduced`, `replay_comparison` and
 `replay_of`. It fails on the previous code and passes now.
 
+### Data assimilation: observation coverage
+
+Every filter and smoother now reports `observation_coverage`:
+* observed values, and observed values per channel;
+* steps without any observation;
+* the longest unobserved run.
+
+This covers KF, EKF, UKF, EnKF, PF, 3D-Var, 4D-Var and the ODE ensemble. Each also gets a
+`has_observations` check. The algorithms warn in three cases:
+* nothing was observed, so the result is the prior (the background, or the model forecast from x0);
+* a channel has no values at all;
+* the longest unobserved run is at least a quarter of the record.
+
+Before this, an all-missing run returned the open-loop forecast with no warning.
+`test_missing_observation_coverage_is_reported` covers all six sequential methods in three cases: all missing,
+a 14-step gap, and complete data with no warning. A separate test checks that 3D-Var returns the background
+unchanged.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

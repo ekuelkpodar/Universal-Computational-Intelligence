@@ -204,6 +204,38 @@ def _setup(p: SSMInputs):
     return mdl, Q, R, x0, P0, Y, xt
 
 
+def _observation_coverage(out: Out, Y: np.ndarray) -> None:
+    """Report how much of the observation array is present; warn when there is nothing to assimilate.
+
+    With no observations a filter returns the prior propagated through the model (an open-loop forecast);
+    the output must not read as an estimate informed by data.
+    """
+    Y = np.asarray(Y, float)
+    obs = np.isfinite(Y)
+    per_time = obs.any(axis=1)
+    runs, longest = 0, 0
+    for v in per_time:
+        runs = 0 if v else runs + 1
+        longest = max(longest, runs)
+    cov = {"n_times": int(Y.shape[0]), "n_values": int(Y.size), "n_observed_values": int(obs.sum()),
+           "fraction_observed": float(obs.mean()) if Y.size else 0.0,
+           "n_times_without_observation": int((~per_time).sum()), "longest_unobserved_run": int(longest),
+           "fraction_observed_per_channel": obs.mean(axis=0).tolist() if Y.size else []}
+    out.outputs["observation_coverage"] = cov
+    out.check("has_observations", bool(obs.any()), cov["n_observed_values"])
+    if not obs.any():
+        out.warnings.append("No observations at all: every value is missing, so the result is the prior (the "
+                            "background, or the model forecast from x0), not an estimate informed by data.")
+        return
+    dead = [j for j in range(Y.shape[1]) if not obs[:, j].any()]
+    if dead:
+        out.warnings.append(f"Observation channel(s) {dead} have no values at all; those components are not "
+                            "constrained by data.")
+    if Y.shape[0] > 1 and longest >= max(2, Y.shape[0] // 4):
+        out.warnings.append(f"The longest run without any observation is {longest} of {Y.shape[0]} steps; estimates "
+                            "there are model predictions with growing uncertainty.")
+
+
 def _consistency(out: Out, nis, dofs, nees, n):
     """Chi-square consistency tests of time-averaged NIS and NEES (two-sided 95%)."""
     res = {}
@@ -439,6 +471,7 @@ class DataAssimilationEngine(Engine):
             outputs["smoothed_mean"] = Xs
             outputs["smoothed_std"] = np.sqrt(np.clip(np.einsum("kii->ki", Ps), 0, None))
         out = Out(outputs)
+        _observation_coverage(out, Y)
         outputs["consistency"] = _consistency(out, nis, dofs, nees if xt is not None else None, n)
         if xt is not None:
             outputs["filter_error"] = _rmse(Xf, xt)
@@ -525,6 +558,7 @@ class DataAssimilationEngine(Engine):
                    "linearization_note": "Gaussian approximation via first-order Taylor expansion; can be biased or "
                                          "diverge for strong nonlinearity"}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         outputs["consistency"] = _consistency(out, nis, dofs, nees if xt is not None else None, n)
         if xt is not None:
             outputs["filter_error"] = _rmse(Xf, xt)
@@ -595,6 +629,7 @@ class DataAssimilationEngine(Engine):
                    "log_likelihood": float(ll), "state_names": mdl.names, "final_covariance": P,
                    "sigma_point_parameters": {"alpha": p.alpha, "beta": p.beta, "kappa": p.kappa, "lambda": lam}}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         outputs["consistency"] = _consistency(out, nis, dofs, nees if xt is not None else None, n)
         if xt is not None:
             outputs["filter_error"] = _rmse(Xf, xt)
@@ -659,6 +694,7 @@ class DataAssimilationEngine(Engine):
                    "log_likelihood_gaussian_approx": float(ll), "state_names": mdl.names, "final_ensemble": E.T,
                    "n_ensemble": N, "inflation": p.inflation}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         if N < 10 * n:
             out.warnings.append(f"ensemble size {N} < 10 x state dimension: sampling error and spurious correlations "
                                 "likely (consider inflation/localization)")
@@ -736,6 +772,7 @@ class DataAssimilationEngine(Engine):
                    "log_likelihood": float(ll), "state_names": mdl.names, "n_particles": N,
                    "min_ess_fraction": float(min(ess_hist) / N)}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         if ctx_w:
             out.warnings.append(ctx_w)
         if min(ess_hist) < 0.01 * N:
@@ -939,6 +976,7 @@ class DataAssimilationEngine(Engine):
         dchi = float(d @ np.linalg.solve(S, d))
         outputs["innovation_chi2"] = dchi
         out = Out(outputs)
+        _observation_coverage(out, y_all[None, :])
         lo, hi = stats.chi2.ppf([0.005, 0.995], max(len(y), 1))
         out.check("innovation_consistent_with_B_R", lo <= dchi <= hi, {"chi2": dchi, "interval": [lo, hi]}, severity="warning")
         out.check("converged", res.success, res.message, severity="warning")
@@ -1045,6 +1083,7 @@ class DataAssimilationEngine(Engine):
                    "gradient_check_relative_error": grad_rel, "state_names": mdl.names,
                    "n_observations": int(sum(mk.sum() for mk in masks))}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         out.check("adjoint_gradient_matches_finite_difference", grad_rel < 1e-4, grad_rel)
         out.check("converged", res.success, str(res.message), severity="warning")
         out.check("cost_decreased", res.fun <= J0 + 1e-12, [J0, float(res.fun)])
@@ -1180,6 +1219,7 @@ class DataAssimilationEngine(Engine):
             outputs["parameter_estimates"] = {k: {"mean": float(Xa[-1, n + j]), "std": float(Sa[-1, n + j])}
                                               for j, k in enumerate(est)}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         outputs["consistency"] = _consistency(out, nis, dofs, None, n)
         if p.x_true is not None:
             errs = {}

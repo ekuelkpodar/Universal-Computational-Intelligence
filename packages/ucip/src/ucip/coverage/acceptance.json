@@ -726,14 +726,15 @@
       "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
       "known_failures": [],
       "gaps": [
-        "all-missing observations give no warning",
         "EnKF/UKF/PF not compared with open loop under dropout",
         "no built-in open-loop baseline"
       ],
       "required_tests": [
+        "tests/acceptance/test_accept_data_assimilation.py::test_3dvar_without_observations_returns_the_background",
         "tests/acceptance/test_accept_data_assimilation.py::test_degenerate_observations",
         "tests/acceptance/test_accept_data_assimilation.py::test_forecast_errors_vs_open_loop_baseline",
-        "tests/acceptance/test_accept_data_assimilation.py::test_innovation_statistics_with_dropout"
+        "tests/acceptance/test_accept_data_assimilation.py::test_innovation_statistics_with_dropout",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported"
       ]
     },
     {

@@ -126,3 +126,38 @@ def test_degenerate_observations(run):
     assert r0.status.value == "failed" and "positive definite" in r0.errors[0]
     shp = run(E, "kalman_filter", expect_success=False, observations=[[1.0, 2.0]] * 5, **base)
     assert shp.status.value == "failed" and "observations must be" in shp.errors[0]
+
+
+@pytest.mark.parametrize("alg,extra", [("kalman_filter", {}), ("extended_kalman_filter", {}),
+                                       ("unscented_kalman_filter", {}), ("ensemble_kalman_filter", {"n_ensemble": 200}),
+                                       ("particle_filter", {"n_particles": 500}), ("variational_4dvar", {})])
+@pytest.mark.acceptance(engine="data_assimilation", kind="edge",
+                        reference="with every observation missing a filter or smoother returns the prior propagated "
+                                  "through the model; the result must say so (warning and a failed has_observations "
+                                  "check) instead of reading as a data-informed estimate; a long unobserved run is "
+                                  "flagged; complete data gives no coverage warning")
+def test_missing_observation_coverage_is_reported(run, alg, extra):
+    base = dict(state_vars=["x"], transition_matrix=[[A_]], observation_matrix=[[1.0]], Q=Q_, R=R_, x0=[1.0], P0=0.2,
+                **extra)
+    none = run(E, alg, seed=0, observations=[[None]] * 20, **base)
+    cov = none.outputs["observation_coverage"]
+    assert cov["n_observed_values"] == 0 and cov["n_times_without_observation"] == 20
+    assert {c["name"]: c["passed"] for c in none.validation.checks}["has_observations"] is False
+    assert any("No observations at all" in w for w in none.warnings)
+    gap = run(E, alg, seed=0, observations=[[None]] * 5 + [[1.0]] + [[None]] * 14, **base)
+    assert gap.outputs["observation_coverage"]["longest_unobserved_run"] == 14
+    assert any("longest run without any observation is 14" in w for w in gap.warnings)
+    assert not any("No observations at all" in w for w in gap.warnings)
+    full = run(E, alg, seed=0, observations=[[1.0]] * 20, **base)
+    assert full.outputs["observation_coverage"]["fraction_observed"] == 1.0
+    assert not any("observation" in w.lower() and ("no " in w.lower() or "longest" in w) for w in full.warnings)
+
+
+@pytest.mark.acceptance(engine="data_assimilation", kind="edge",
+                        reference="3D-Var with every observation missing returns the background unchanged and says so")
+def test_3dvar_without_observations_returns_the_background(run):
+    r = run(E, "variational_3dvar", state_vars=["a", "b"], background=[1.0, 2.0], B=1.0, observations=[None, None],
+            R=[0.25, 0.25], observation_matrix=[[1, 0], [0, 1]])
+    assert r.outputs["analysis"] == pytest.approx([1.0, 2.0])
+    assert any("the background" in w for w in r.warnings)
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["has_observations"] is False
