@@ -128,3 +128,40 @@ def test_overloaded_and_critical_queues(run):
     assert any("rho=1.000" in w for w in crit.warnings)
     bad = run("simulation", "queue_simulation", expect_success=False, horizon=100, warmup=100)
     assert bad.status.value == "failed" and "warmup must be < horizon" in bad.errors[0]
+
+
+@pytest.mark.acceptance(engine="simulation", kind="reference",
+                        reference="Pollaczek-Khinchine for M/G/1 with lognormal service, cv 2, rho 0.6: Wq = lambda "
+                                  "(1 + cv^2) / (2 mu^2 (1 - rho)) = 3.75; M/D/1 at rho 0.7 matches the closed form")
+def test_mg1_matches_pollaczek_khinchine(run):
+    lam, cv = 0.6, 2.0
+    r = run("simulation", "queue_simulation", seed=11, arrival_rate=lam, service_rate=1.0, service_distribution="lognormal",
+            service_cv=cv, horizon=40_000, warmup=2000, replications=12, record_event_log=False)
+    th = r.outputs["theory_mg1"]
+    assert th["Wq"] == pytest.approx(lam * (1 + cv**2) / (2 * (1 - lam))) and th["Wq"] == pytest.approx(3.75)
+    assert r.outputs["theory_mmc"] is None
+    checks = {c["name"]: c for c in r.validation.checks}
+    for k in ("L", "Lq", "W", "Wq", "utilization"):
+        assert f"{k}_consistent_with_theory" in checks
+        row = r.outputs["summary"][k]
+        assert abs(row["mean"] - th[k]) <= 4 * _se(row, 12) + 1e-9, (k, row, th[k])
+    md1 = run("simulation", "queue_simulation", seed=3, arrival_rate=0.7, service_distribution="deterministic",
+              horizon=2000, warmup=200, replications=3, record_event_log=False).outputs["theory_mg1"]
+    assert md1["Lq"] == pytest.approx(_md1(0.7, 1.0)["Lq"]) and md1["service_cv2"] == 0.0
+    # no exact M/G/c formula for c > 1: none is claimed
+    assert run("simulation", "queue_simulation", seed=3, servers=2, arrival_rate=1.2, service_distribution="deterministic",
+               horizon=500, warmup=50, replications=2, record_event_log=False).outputs["theory_mg1"] is None
+
+
+@pytest.mark.acceptance(engine="simulation", kind="edge",
+                        reference="an overloaded M/D/1 (rho 1.2) has no steady state whatever the service "
+                                  "distribution: warned, stable_queue fails, intervals labelled finite-horizon")
+def test_overload_is_flagged_for_every_service_distribution(run):
+    for dist in ("deterministic", "lognormal"):
+        r = run("simulation", "queue_simulation", seed=5, arrival_rate=1.2, service_distribution=dist, horizon=500,
+                warmup=0.0, replications=3, record_event_log=False)
+        assert any("Unstable queue" in w for w in r.warnings), dist
+        assert {c["name"]: c["passed"] for c in r.validation.checks}["stable_queue"] is False
+        assert all(v["estimand"] == "finite_horizon_mean" for v in r.outputs["summary"].values())
+        assert all("no steady-state mean" in u.interpretation for u in r.uncertainty)
+        assert r.outputs["theory_mg1"]["stable"] is False and "Wq" not in r.outputs["theory_mg1"]

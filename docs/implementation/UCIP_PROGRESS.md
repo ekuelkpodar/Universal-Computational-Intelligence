@@ -734,6 +734,28 @@ E5 with the exact Jacobian is another negative result (tolerance ratio, finite d
 The exact Jacobian helps at the looser tolerance, but no run meets the tolerance (ratio ≤ 1), and tightening it
 often makes things worse. E5 stays the one known failure; its test is unchanged.
 
+### Queue simulation: M/G/1 theory and overload for every distribution
+
+* Bug fixed: the unstable-queue warning came from the Erlang-C theory, so it existed only for exponential service.
+  An overloaded M/D/1 or lognormal queue reported steady-state intervals with no warning at all. Stability now
+  comes from rho = lambda / (c mu) for every distribution, with a `stable_queue` check. When rho ≥ 1, each summary
+  row has `estimand: finite_horizon_mean` and its interval says it describes this horizon only.
+* M/G/1 (one server, deterministic or lognormal service) gets `theory_mg1` by Pollaczek–Khinchine. It is compared
+  with the simulation the same way Erlang C is. None is claimed for c > 1, which has no exact formula.
+* Tests: `test_mg1_matches_pollaczek_khinchine` (lognormal cv 2, rho 0.6, Wq = 3.75) and
+  `test_overload_is_flagged_for_every_service_distribution`.
+
+Negative result: MSER-5 warm-up detection was implemented and rejected.
+
+| ρ | MSER-5 on | truncation points | for comparison |
+|---|---|---|---|
+| 0.9 | each replication, 8 per seed | 0.1 to 1,908 | test bias −0.80 with no warm-up |
+| 0.9 | replication-averaged series | 12 to 114 across seeds | |
+| 0.5 | replication-averaged series | 2 to 333 | relaxation time about 12 |
+
+MSER minimises mean squared error, which is not the point where the bias ends. A warning built on it would mostly
+react to noise, so none ships, and the gap stays open.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

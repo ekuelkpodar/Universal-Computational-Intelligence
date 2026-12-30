@@ -156,11 +156,12 @@
       "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
       "known_failures": [],
       "gaps": [
-        "no automatic warm-up detection; residual warm-up bias (-0.80 at rho 0.9) only reported",
-        "CIs still reported for overloaded queues with only a warning",
-        "M/G/1 not compared with Pollaczek-Khinchine"
+        "no automatic warm-up detection; residual warm-up bias (-0.80 at rho 0.9) only reported. MSER-5 was tried per replication and on the replication-averaged series and rejected: its truncation points were too unstable to warn on",
+        "CIs for overloaded queues are reported, labelled finite-horizon (estimand finite_horizon_mean), with a failed stable_queue check"
       ],
       "required_tests": [
+        "tests/acceptance/test_accept_simulation.py::test_mg1_matches_pollaczek_khinchine",
+        "tests/acceptance/test_accept_simulation.py::test_overload_is_flagged_for_every_service_distribution",
         "tests/acceptance/test_accept_simulation.py::test_overloaded_and_critical_queues",
         "tests/acceptance/test_accept_simulation.py::test_replication_interval_coverage",
         "tests/acceptance/test_accept_simulation.py::test_stable_queues_match_theory_and_report_replication_cis",

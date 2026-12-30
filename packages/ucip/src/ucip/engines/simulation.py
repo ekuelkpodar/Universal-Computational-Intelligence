@@ -362,7 +362,19 @@ class SimulationEngine(Engine):
             if r == 0 and p.record_event_log:
                 log0 = res
             reps.append({k: res[k] for k in ("L", "Lq", "W", "Wq", "utilization", "completed_after_warmup", "arrivals")})
+        rho = p.arrival_rate / (p.servers * p.service_rate)
+        stable = rho < 1
         theory = erlang_c(p.arrival_rate, p.service_rate, p.servers) if p.service_distribution == "exponential" else None
+        theory_mg1 = None
+        if p.servers == 1 and p.service_distribution != "exponential":
+            cv2 = 0.0 if p.service_distribution == "deterministic" else p.service_cv**2
+            theory_mg1 = {"rho": rho, "stable": stable, "service_cv2": cv2,
+                          "formula": "Pollaczek-Khinchine: Wq = lambda E[S^2] / (2 (1 - rho)), E[S^2] = (1 + cv^2) / mu^2"}
+            if stable:
+                wq = p.arrival_rate * (1 + cv2) * mean_s**2 / (2 * (1 - rho))
+                theory_mg1.update({"Wq": wq, "Lq": p.arrival_rate * wq, "W": wq + mean_s,
+                                   "L": p.arrival_rate * (wq + mean_s), "utilization": rho})
+        ref = theory if theory is not None else theory_mg1
         out = Out({})
         summary = {}
         for k in ("L", "Lq", "W", "Wq", "utilization"):
@@ -372,16 +384,24 @@ class SimulationEngine(Engine):
             out.uncertainty.append(UncertaintyEstimate(quantity=k, estimate=m, lower=lo, upper=hi, level=p.confidence,
                                                        kind="confidence_interval", source="aleatoric",
                                                        method="Student-t across independent replications",
-                                                       interpretation="CI of the steady-state mean; assumes warm-up removed initialisation bias."))
-            if theory and theory.get("stable") and p.replications > 1:
-                tv = theory[k if k != "utilization" else "utilization"]
+                                                       interpretation=(
+                                                           "CI of the steady-state mean; assumes warm-up removed "
+                                                           "initialisation bias." if stable else
+                                                           f"CI of the mean over [{p.warmup:g}, {p.horizon:g}] only: "
+                                                           "the queue is unstable, there is no steady-state mean and "
+                                                           "this value grows with the horizon.")))
+            summary[k]["estimand"] = "steady_state_mean" if stable else "finite_horizon_mean"
+            if ref and ref.get("stable") and p.replications > 1:
+                tv = ref[k]
                 half = (hi - lo) / 2
                 out.check(f"{k}_consistent_with_theory", abs(m - tv) <= max(1.5 * half, 1e-9), {"sim": m, "theory": tv, "half_width": half},
                           severity="warning")
-        if theory is not None and not theory.get("stable"):
-            out.warnings.append(f"Unstable queue (rho={theory['rho']:.3f} >= 1): no steady state; statistics grow with the horizon.")
-        out.outputs.update({"replications": reps, "summary": summary, "theory_mmc": theory,
-                            "rho": p.arrival_rate / (p.servers * p.service_rate),
+        if not stable:
+            out.warnings.append(f"Unstable queue (rho={rho:.3f} >= 1): no steady state; statistics grow with the "
+                                "horizon, and their intervals describe this horizon only.")
+        out.check("stable_queue", stable, {"rho": rho}, severity="warning")
+        out.outputs.update({"replications": reps, "summary": summary, "theory_mmc": theory, "theory_mg1": theory_mg1,
+                            "rho": rho,
                             "littles_law_check": {"L": summary["L"]["mean"], "lambda_W": p.arrival_rate * summary["W"]["mean"]}})
         out.check("littles_law", abs(summary["L"]["mean"] - p.arrival_rate * summary["W"]["mean"]) <= 0.05 * max(1.0, summary["L"]["mean"]),
                   out.outputs["littles_law_check"], severity="warning")
