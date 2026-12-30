@@ -137,3 +137,76 @@ def test_cascade_boundaries_and_refusals(run):
     assert unknown.status.value == "failed" and "not in graph" in unknown.errors[0]
     many = run("propagation", "independent_cascade", expect_success=False, graph=graph, n_seeds=10)
     assert many.status.value == "failed" and "exceeds number of nodes" in many.errors[0]
+
+
+def _exact_discrete_sir_final_size(edges, n, beta, gamma, dt, start, max_steps=5000, tol=1e-14):
+    """Exact final-size distribution of the synchronous discrete-time SIR (the engine's scheme) by propagating the
+    probability of every state in {S, I, R}^n: per step each S node is infected with probability
+    1 - exp(-beta dt (# infectious neighbours)) and each I node recovers with 1 - exp(-gamma dt), independently."""
+    import itertools as it
+    from collections import defaultdict
+
+    nb = [[] for _ in range(n)]
+    for u, v in edges:
+        nb[u].append(v)
+        nb[v].append(u)
+    p_rec = 1 - np.exp(-gamma * dt)
+    state = tuple(1 if i in start else 0 for i in range(n))  # 0 S, 1 I, 2 R
+    dist = {state: 1.0}
+    final = defaultdict(float)
+    for _ in range(max_steps):
+        nxt = defaultdict(float)
+        for s, pr in dist.items():
+            if 1 not in s:
+                final[sum(x != 0 for x in s)] += pr
+                continue
+            movers = [i for i in range(n) if s[i] in (0, 1)]
+            probs = []
+            for i in movers:
+                if s[i] == 0:
+                    probs.append(1 - np.exp(-beta * dt * sum(s[j] == 1 for j in nb[i])))
+                else:
+                    probs.append(p_rec)
+            for flips in it.product((0, 1), repeat=len(movers)):
+                q = pr
+                t = list(s)
+                for i, f, pi in zip(movers, flips, probs, strict=True):
+                    q *= pi if f else 1 - pi
+                    if f:
+                        t[i] += 1
+                if q:
+                    nxt[tuple(t)] += q
+        dist = nxt
+        if sum(dist.values()) < tol:
+            break
+    for s, pr in dist.items():  # remaining mass (below tol)
+        final[sum(x != 0 for x in s)] += pr
+    return {k / n: v for k, v in final.items()}
+
+
+@pytest.mark.acceptance(engine="propagation", kind="reference",
+                        reference="exact final-size distribution of the synchronous discrete-time network SIR, by "
+                                  "propagating the probability of all 3^5 states on a 5-node graph (triangle plus a "
+                                  "two-node tail); 2000 engine runs fit it by a chi-square test")
+def test_discrete_network_sir_matches_exact_enumeration(run, record_property):
+    from scipy import stats as st
+
+    edges = [(0, 1), (1, 2), (0, 2), (2, 3), (3, 4)]
+    beta, gamma, dt = 0.6, 0.5, 0.5
+    exact = _exact_discrete_sir_final_size(edges, 5, beta, gamma, dt, {0})
+    assert sum(exact.values()) == pytest.approx(1.0, abs=1e-12)
+    attack = []
+    for seed in range(4):
+        o = run("propagation", "network_epidemic", seed=seed, graph={"edges": [list(e) for e in edges]}, model="SIR",
+                scheme="discrete", beta=beta, gamma=gamma, dt=dt, t_final=400, initial_infected=[0], runs=500).outputs
+        attack += list(o["attack_rates"])
+    sizes = sorted(exact)
+    obs = np.array([sum(abs(a - k) < 1e-9 for a in attack) for k in sizes], float)
+    assert obs.sum() == len(attack) == 2000
+    expected = np.array([exact[k] for k in sizes]) * len(attack)
+    chi2 = float(((obs - expected) ** 2 / expected).sum())
+    pval = float(st.chi2.sf(chi2, len(sizes) - 1))
+    record_property("final_size", {"exact": {k: exact[k] for k in sizes}, "observed": dict(zip(sizes, obs / 2000,
+                                                                                               strict=True)),
+                                   "chi2": chi2, "p": pval})
+    assert pval > 1e-3, (chi2, pval, exact, obs)

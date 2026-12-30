@@ -785,6 +785,13 @@ intervals. With a zone given:
 Berlin bare date as local midnight, and both refusals. While writing it I found that a naive offset regex treated
 bare dates such as `2026-01-01` as carrying offset `-01`. The pattern now requires a clock time first.
 
+### Network SIR: exact final-size distribution
+
+`test_discrete_network_sir_matches_exact_enumeration` enumerates the engine's synchronous discrete-time SIR
+exactly, propagating the probability of all 3^5 states of a five-node graph. 2,000 engine runs fit the resulting
+final-size distribution: chi-square 1.91 on 4 degrees of freedom, p = 0.75. Checked by hand: P(size 1) = 0.212,
+which is (0.549 × 0.221) / (1 − 0.549 × 0.779).
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

@@ -139,12 +139,12 @@
       "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
       "known_failures": [],
       "gaps": [
-        "no exact enumeration for discrete-time network SIR",
         "intervention_comparison reports no per-run cascade-size distribution"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_propagation.py::test_cascade_boundaries_and_refusals",
         "tests/acceptance/test_accept_propagation.py::test_cascade_size_distributions_match_exact_enumeration",
+        "tests/acceptance/test_accept_propagation.py::test_discrete_network_sir_matches_exact_enumeration",
         "tests/acceptance/test_accept_propagation.py::test_paired_intervention_seeds"
       ]
     },
