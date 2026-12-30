@@ -171,6 +171,10 @@ class ATEInputs(Inputs):
     propensity_clip: float = Field(0.01, ge=0, lt=0.5, description="propensity clipped to [c, 1 - c] for the ATE; "
                                    "for the ATT only the upper end is clipped (a small propensity is harmless there)")
     level: float = Field(0.95, gt=0.5, lt=1)
+    trim_propensity: float | None = Field(
+        None, gt=0, lt=0.5, description="drop units with estimated propensity outside [a, 1 - a] (ATT: above 1 - a) "
+                                        "before estimating (Crump et al. 2009); the estimand becomes the effect in the "
+                                        "trimmed population, which is reported")
 
 
 class CATEInputs(Inputs):
@@ -597,6 +601,25 @@ class CausalEngine(Engine):
         T, Y, Xc = D[:, 0], D[:, 1], D[:, 2:]
         if not set(np.unique(T)) <= {0.0, 1.0} or len(np.unique(T)) != 2:
             raise InputValidationError("treatment must be binary 0/1 with both arms present")
+        trim_info = None
+        if p.trim_propensity is not None:
+            if not p.covariates:
+                raise InputValidationError("trim_propensity needs covariates: without them every unit has the same "
+                                           "propensity")
+            a_ = p.trim_propensity
+            e_full, _ = _propensity(Xc, T, 0.0, p.estimand)
+            keep = (e_full <= 1 - a_) if p.estimand == "att" else (e_full >= a_) & (e_full <= 1 - a_)
+            if keep.sum() < 10 or len(np.unique(T[keep])) < 2:
+                raise InputValidationError(f"trimming at {a_} leaves {int(keep.sum())} units or one arm only")
+            trim_info = {"threshold": a_, "rule": "keep e <= 1 - a" if p.estimand == "att" else "keep a <= e <= 1 - a",
+                         "n_before": int(T.size), "n_after": int(keep.sum()),
+                         "n_dropped_treated": int(((~keep) & (T == 1)).sum()),
+                         "n_dropped_control": int(((~keep) & (T == 0)).sum()),
+                         "covariate_means_before": {c: float(Xc[:, j].mean()) for j, c in enumerate(p.covariates)},
+                         "covariate_means_after": {c: float(Xc[keep, j].mean()) for j, c in enumerate(p.covariates)},
+                         "estimand_note": f"{p.estimand.upper()} in the trimmed population (units with overlap), not in "
+                                          "the original population; the propensity is refitted on the kept units"}
+            T, Y, Xc = T[keep], Y[keep], Xc[keep]
         naive = float(Y[T == 1].mean() - Y[T == 0].mean())
         est = _estimators(Xc, T, Y, p.propensity_clip, p.method, p.estimand)
         e = est.pop("_e", None)
@@ -622,6 +645,10 @@ class CausalEngine(Engine):
         ci = {k: [float(np.quantile(v, a)), float(np.quantile(v, 1 - a))] for k, v in boots.items() if v}
         out = Out({"estimand": p.estimand, "estimates": est, "naive_difference_in_means": naive, "bootstrap_ci": ci, "level": p.level,
                    "n": n, "n_treated": int(T.sum()), "covariates_adjusted": p.covariates})
+        if trim_info is not None:
+            out.outputs["trimming"] = trim_info
+            out.warnings.append(f"Trimmed {trim_info['n_before'] - trim_info['n_after']} of {trim_info['n_before']} "
+                                f"units with poor overlap: the estimates refer to the trimmed population.")
         if aipw_se is not None:
             out.outputs["aipw_influence_function_se"] = aipw_se
         if pinfo is not None:

@@ -168,3 +168,39 @@ def test_bootstrap_interval_coverage(run, record_property):
             cover[k] += lo <= truth <= hi
     record_property("bootstrap_coverage", {k: v / R for k, v in cover.items()})
     assert all(v >= 85 for v in cover.values()), cover
+
+
+@pytest.mark.acceptance(engine="causal", kind="reference",
+                        reference="Crump et al. (2009) trimming changes the estimand: with tau(x) = 1 + x^2 and "
+                                  "propensity logistic(3x), the ATE is E[1 + x^2] = 2 while the effect among units with "
+                                  "0.1 <= e <= 0.9 (|x| <= ln 9 / 3) is ~1.17; trimmed intervals must cover the "
+                                  "trimmed-population truth and exclude 2, untrimmed ones must cover 2; trimming "
+                                  "removes the clipped propensities and raises the effective sample size")
+def test_propensity_trimming_targets_the_overlap_population(run):
+    rng = np.random.default_rng(0)
+    n = 3000
+    x = rng.normal(size=n)
+    e = 1 / (1 + np.exp(-3.0 * x))
+    t = (rng.uniform(size=n) < e).astype(float)
+    tau = 1 + x**2
+    y = 2 * x + tau * t + rng.normal(size=n)
+    data = {"t": t.tolist(), "y": y.tolist(), "x": x.tolist(), "x2": (x**2).tolist()}
+    trimmed_truth = float(tau[(e >= 0.1) & (e <= 0.9)].mean())
+    common = dict(data=data, treatment="t", outcome="y", covariates=["x", "x2"], n_bootstrap=200)
+    full = run("causal", "estimate_ate", seed=0, **common)
+    trim = run("causal", "estimate_ate", seed=0, trim_propensity=0.1, **common)
+    for k in ("regression_adjustment", "ipw", "aipw"):
+        lo, hi = full.outputs["bootstrap_ci"][k]
+        assert lo <= 2.0 <= hi, (k, lo, hi)
+        lo, hi = trim.outputs["bootstrap_ci"][k]
+        assert lo <= trimmed_truth <= hi and hi < 2.0, (k, lo, hi, trimmed_truth)
+    tr = trim.outputs["trimming"]
+    assert tr["n_before"] == n and tr["n_after"] == trim.outputs["n"] < n
+    assert tr["n_dropped_treated"] > 0 and tr["n_dropped_control"] > 0
+    assert full.outputs["overlap"]["share_clipped"] > 0.05 and trim.outputs["overlap"]["share_clipped"] == 0.0
+    ess_full, ess_trim = full.outputs["overlap"]["effective_sample_size"], trim.outputs["overlap"]["effective_sample_size"]
+    assert ess_trim["treated"] > ess_full["treated"] and ess_trim["control"] > ess_full["control"]
+    assert any("trimmed population" in w for w in trim.warnings)
+    no_cov = run("causal", "estimate_ate", expect_success=False, data=data, treatment="t", outcome="y",
+                 trim_propensity=0.1)
+    assert no_cov.status.value == "failed" and "needs covariates" in no_cov.errors[0]

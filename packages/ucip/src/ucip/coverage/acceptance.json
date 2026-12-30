@@ -250,7 +250,7 @@
       "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
       "known_failures": [],
       "gaps": [
-        "no overlap trimming: overlap failure is flagged, not corrected",
+        "overlap trimming is a fixed threshold (no data-driven Crump optimal threshold, no overlap weights)",
         "no dedicated negative-control estimator",
         "percentile-bootstrap intervals undercover mildly (0.92-0.947 for nominal 0.95); no BCa or influence-function intervals for RA/IPW"
       ],
@@ -258,7 +258,8 @@
         "tests/acceptance/test_accept_causal.py::test_ate_and_att_match_independent_computation",
         "tests/acceptance/test_accept_causal.py::test_bootstrap_interval_coverage",
         "tests/acceptance/test_accept_causal.py::test_latent_confounding_and_negative_control",
-        "tests/acceptance/test_accept_causal.py::test_overlap_failure_is_flagged"
+        "tests/acceptance/test_accept_causal.py::test_overlap_failure_is_flagged",
+        "tests/acceptance/test_accept_causal.py::test_propensity_trimming_targets_the_overlap_population"
       ]
     },
     {

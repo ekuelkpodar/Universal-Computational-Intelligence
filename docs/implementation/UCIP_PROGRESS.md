@@ -1048,6 +1048,21 @@ ends. Each must equal an exact Kalman filter (matrix exponential with Van Loan n
 appended as a sample without a reading: the state to 2e-6, the std to 1e-5 relative. Uncertainty must keep
 growing past the last reading.
 
+### Causal: propensity trimming
+
+`estimate_ate` takes `trim_propensity` = a. It drops the units whose propensity, estimated without clipping, lies
+outside [a, 1 − a] (for the ATT, those above 1 − a). It then refits the models on the kept units and reports
+`trimming`: the counts dropped by arm, covariate means before and after, and a note that the estimand is now the
+effect in the trimmed population. Without covariates it refuses.
+
+`test_propensity_trimming_targets_the_overlap_population` uses τ(x) = 1 + x² and propensity logistic(3x), with
+n = 3000:
+* The ATE is 2. The effect among units with 0.1 ≤ e ≤ 0.9 is about 1.17.
+* Untrimmed intervals cover 2 for RA, IPW and AIPW. Trimmed intervals cover 1.17 and exclude 2.
+* Trimming removes every clipped propensity (from 11% to 0%) and doubles the effective sample size.
+
+The threshold is fixed: there is no data-driven Crump optimal threshold and no overlap weights.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.
