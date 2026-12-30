@@ -164,6 +164,30 @@ class _Base(Inputs):
     feature_names: list[str] | None = None
 
 
+class _Grouped(Inputs):
+    groups: list[str | int] | None = Field(None, description="entity id per row; rows of one entity are kept in the same "
+                                           "CV fold (entity-disjoint evaluation)")
+    duplicate_policy: Literal["group", "allow"] = Field(
+        "group", description="without `groups`: 'group' keeps identical feature rows in one fold so duplicates cannot "
+                             "leak between training and evaluation; 'allow' splits rows independently")
+
+
+def _grouped_cv(task: str, k: int, seed: int, X: np.ndarray, groups, policy: str):
+    """(splitter, group ids or None, grouping report) for cross-validation over all rows."""
+    g, source, n_dup = _row_groups(X, groups, policy)
+    report = {"source": source, "n_groups": int(np.unique(g).size) if g is not None else None,
+              "n_duplicate_rows": n_dup, "split": "entity-disjoint" if g is not None else "row-wise"}
+    if g is None:
+        return _cv(task, k, seed), None, report
+    from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
+
+    if np.unique(g).size < k:
+        raise InputValidationError(f"only {np.unique(g).size} distinct groups for {k} folds")
+    splitter = (StratifiedGroupKFold(k, shuffle=True, random_state=seed) if task == "classification"
+                else GroupKFold(k, shuffle=True, random_state=seed))
+    return splitter, g, report
+
+
 class SupervisedInputs(_Base):
     y: list[Scalar] = Field(..., description="targets: class labels (classification) or numbers (regression)")
     task: Literal["classification", "regression"]
@@ -204,14 +228,14 @@ class DimRedInputs(_Base):
     standardize: bool = True
 
 
-class SelectionInputs(_Base):
+class SelectionInputs(_Base, _Grouped):
     y: list[Scalar]
     task: Literal["classification", "regression"]
     models: list[ModelName] = Field(["ridge", "random_forest", "gradient_boosting", "knn"], min_length=2, max_length=9)
     cv_folds: int = Field(5, ge=2, le=20)
 
 
-class SearchInputs(_Base):
+class SearchInputs(_Base, _Grouped):
     y: list[Scalar]
     task: Literal["classification", "regression"]
     model: ModelName = "random_forest"
@@ -467,7 +491,7 @@ class MachineLearningEngine(Engine):
 
         X, y, classes = _xy(p.X, p.y, p.task)
         seed = int(ctx.rng().integers(2**31 - 1))
-        cv = _cv(p.task, p.cv_folds, seed)
+        cv, g, grouping = _grouped_cv(p.task, p.cv_folds, seed, X, p.groups, p.duplicate_policy)
         scoring = "accuracy" if p.task == "classification" else "r2"
         rows = []
         for i, m in enumerate(p.models):
@@ -478,7 +502,7 @@ class MachineLearningEngine(Engine):
             except InputValidationError as exc:
                 rows.append({"model": m, "error": str(exc)})
                 continue
-            s = cross_val_score(est, X, y, cv=cv, scoring=scoring)
+            s = cross_val_score(est, X, y, cv=cv, scoring=scoring, groups=g)
             rows.append({"model": m, "mean": float(s.mean()), "std": float(s.std(ddof=1)), "folds": s})
         ok = sorted([r for r in rows if "mean" in r], key=lambda r: -r["mean"])
         if not ok:
@@ -487,7 +511,10 @@ class MachineLearningEngine(Engine):
         for r in ok:
             r["within_one_se_of_best"] = bool(r["mean"] >= best["mean"] - best["std"] / np.sqrt(p.cv_folds))
         out = Out({"scoring": scoring, "ranking": ok, "skipped": [r for r in rows if "error" in r], "best_model": best["model"],
-                   "cv_folds": p.cv_folds, "classes": classes})
+                   "cv_folds": p.cv_folds, "classes": classes, "grouping": grouping})
+        if grouping["n_duplicate_rows"] and g is None:
+            out.warnings.append(f"{grouping['n_duplicate_rows']} rows duplicate an earlier row and were split independently "
+                                "(duplicate_policy='allow'): CV scores may be optimistic.")
         out.warnings.append("Models within one standard error of the best are statistically hard to distinguish; prefer the simplest.")
         out.visualizations.append(viz.bar(f"CV {scoring} by model", [r["model"] for r in ok], [r["mean"] for r in ok], scoring))
         return out
@@ -513,18 +540,22 @@ class MachineLearningEngine(Engine):
         prefix = f"{est.steps[-1][0]}__" if hasattr(est, "steps") else ""
         grid = {prefix + k: [tuple(x) if isinstance(x, list) else x for x in v] for k, v in p.param_grid.items()}
         scoring = "accuracy" if p.task == "classification" else "r2"
-        cv = _cv(p.task, p.cv_folds, seed)
+        cv, g, grouping = _grouped_cv(p.task, p.cv_folds, seed, X, p.groups, p.duplicate_policy)
         if p.search == "grid":
             s = GridSearchCV(est, grid, cv=cv, scoring=scoring)
         else:
             s = RandomizedSearchCV(est, grid, n_iter=min(p.n_iter, n_comb), cv=cv, scoring=scoring, random_state=seed)
-        s.fit(X, y)
+        s.fit(X, y, groups=g)
         cr = s.cv_results_
         table = [{"params": {k.removeprefix(prefix): v for k, v in prm.items()}, "mean": float(m), "std": float(sd), "rank": int(r)}
                  for prm, m, sd, r in zip(cr["params"], cr["mean_test_score"], cr["std_test_score"], cr["rank_test_score"], strict=True)]
         table.sort(key=lambda r: r["rank"])
         out = Out({"best_params": {k.removeprefix(prefix): v for k, v in s.best_params_.items()}, "best_score": float(s.best_score_),
-                   "scoring": scoring, "n_candidates": len(table), "results": table[:200], "classes": classes})
+                   "scoring": scoring, "n_candidates": len(table), "results": table[:200], "classes": classes,
+                   "grouping": grouping})
+        if grouping["n_duplicate_rows"] and g is None:
+            out.warnings.append(f"{grouping['n_duplicate_rows']} rows duplicate an earlier row and were split independently "
+                                "(duplicate_policy='allow'): CV scores may be optimistic.")
         out.warnings.append("best_score is optimistically biased (selected on the same folds); use nested CV or a held-out "
                             "set for an unbiased performance estimate.")
         return out

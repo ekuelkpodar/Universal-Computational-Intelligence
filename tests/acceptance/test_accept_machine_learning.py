@@ -1,8 +1,8 @@
 """Acceptance tests for the machine_learning engine.
 
 Brief: entity-disjoint nested evaluation, training-only preprocessing, duplicates must not cross folds.
-The engine exposes only random (stratified) K-fold CV with no group/entity argument and no nested CV,
-so the duplicate-leakage check is a strict xfail (known failure) and nested evaluation is a reported gap.
+supervised, model_selection and hyperparameter_search take entity ids (`groups`) and, without them, keep identical
+feature rows in one fold. Nested evaluation is a reported gap.
 """
 
 import numpy as np
@@ -135,3 +135,42 @@ def test_explicit_groups_and_allow_policy(run):
     r = run("machine_learning", "supervised", X=exact.tolist(), y=(exact[:, 0] > 0).astype(int).tolist(),
             task="classification", model="knn", params={"n_neighbors": 1}, cv_folds=5, duplicate_policy="allow")
     assert r.outputs["grouping"]["split"] == "row-wise" and any("optimistic" in w for w in r.warnings)
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="reference",
+                        reference="model selection and hyperparameter search on pure-noise labels with every record "
+                                  "tripled: entity-disjoint CV gives chance accuracy (~0.5, sd ~0.05), while "
+                                  "row-wise CV lets 1-NN find each copy and scores ~1; the engine must report the "
+                                  "former by default and the latter only with duplicate_policy='allow' (shown with 1-NN in the search)")
+def test_selection_and_search_keep_duplicates_in_one_fold(run):
+    rng = np.random.default_rng(11)
+    n_entities = 100
+    Xe = rng.normal(size=(n_entities, 4))
+    ye = rng.integers(0, 2, n_entities)
+    X, y = np.repeat(Xe, 3, axis=0).tolist(), np.repeat(ye, 3).tolist()
+    ids = np.repeat(np.arange(n_entities), 3).tolist()
+
+    sel = run("machine_learning", "model_selection", X=X, y=y, task="classification", models=["knn", "ridge"]).outputs
+    knn = next(r for r in sel["ranking"] if r["model"] == "knn")
+    assert sel["grouping"] == {"source": "identical_feature_rows", "n_groups": 100, "n_duplicate_rows": 200,
+                               "split": "entity-disjoint"}
+    assert knn["mean"] < 0.70
+    explicit = run("machine_learning", "model_selection", X=X, y=y, task="classification", models=["knn", "ridge"],
+                   groups=ids).outputs
+    assert explicit["grouping"]["source"] == "groups" and explicit["grouping"]["n_groups"] == 100
+    leaky = run("machine_learning", "model_selection", X=X, y=y, task="classification", models=["knn", "ridge"],
+                duplicate_policy="allow")
+    assert leaky.outputs["grouping"]["split"] == "row-wise"
+    assert any("may be optimistic" in w for w in leaky.warnings)
+
+    grid = {"n_neighbors": [1, 3]}
+    hs = run("machine_learning", "hyperparameter_search", X=X, y=y, task="classification", model="knn",
+             param_grid=grid).outputs
+    assert hs["grouping"]["split"] == "entity-disjoint" and hs["best_score"] < 0.70
+    hs_leak = run("machine_learning", "hyperparameter_search", X=X, y=y, task="classification", model="knn",
+                  param_grid=grid, duplicate_policy="allow").outputs
+    assert hs_leak["best_score"] > 0.85 and hs_leak["best_params"] == {"n_neighbors": 1}
+
+    few = run("machine_learning", "model_selection", X=X[:12], y=y[:12], task="classification",
+              models=["knn", "ridge"], groups=[0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3], expect_success=False)
+    assert few.status.value == "failed" and any("distinct groups" in e for e in few.errors)

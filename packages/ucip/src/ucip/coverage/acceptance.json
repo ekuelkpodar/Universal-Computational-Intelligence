@@ -325,7 +325,6 @@
       "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
       "known_failures": [],
       "gaps": [
-        "supervised has entity-disjoint split and CV (groups, or identical rows grouped by default); model_selection and hyperparameter_search still split row-wise",
         "no nested evaluation in the engine (hyperparameter_search only warns of optimistic bias)"
       ],
       "required_tests": [
@@ -333,7 +332,8 @@
         "tests/acceptance/test_accept_machine_learning.py::test_degenerate_supervised_inputs_rejected",
         "tests/acceptance/test_accept_machine_learning.py::test_duplicate_records_cannot_cross_folds",
         "tests/acceptance/test_accept_machine_learning.py::test_explicit_groups_and_allow_policy",
-        "tests/acceptance/test_accept_machine_learning.py::test_preprocessing_is_fitted_on_training_folds_only"
+        "tests/acceptance/test_accept_machine_learning.py::test_preprocessing_is_fitted_on_training_folds_only",
+        "tests/acceptance/test_accept_machine_learning.py::test_selection_and_search_keep_duplicates_in_one_fold"
       ]
     },
     {

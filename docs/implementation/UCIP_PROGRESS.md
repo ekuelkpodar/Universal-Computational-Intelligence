@@ -865,6 +865,21 @@ sin(x) over [0, oo). Each definite result now carries a `convergence` field:
 The three non-convergent cases also give a specific warning and a failed `integral_converges` check. The
 acceptance test covers 1/x and 1/x² over [-1, 1], sin(x) and exp(−x) over [0, oo).
 
+### Machine learning: entity-disjoint CV in model selection and search
+
+`model_selection` and `hyperparameter_search` split rows independently, so duplicated records could appear in
+both the training and evaluation folds. Only `supervised` guarded against this. Both now take `groups` and
+`duplicate_policy`, like `supervised`:
+* With `groups`, rows of one entity stay in the same fold.
+* Without them, identical feature rows stay together by default.
+
+Both use `StratifiedGroupKFold` for classification and `GroupKFold` otherwise, and report `grouping`.
+`duplicate_policy='allow'` keeps the old behaviour and warns that scores may be optimistic.
+
+`test_selection_and_search_keep_duplicates_in_one_fold` uses pure-noise labels with every record tripled.
+Entity-disjoint CV stays below 0.70 accuracy, the chance level being 0.5. Row-wise 1-NN search scores above 0.85,
+which is the leak this prevents. Fewer groups than folds is refused.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
