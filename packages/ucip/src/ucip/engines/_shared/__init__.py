@@ -19,8 +19,16 @@ from ucip.engines._shared.graphs import (
     seed_igraph,
     to_igraph,
 )
-from ucip.engines._shared.numeric import MAX_ELEMENTS, as_array, downsample, ode_jacobian, ode_rhs, r2_score
+from ucip.engines._shared.numeric import (
+    MAX_ELEMENTS,
+    as_array,
+    downsample,
+    ode_jacobian,
+    ode_rhs,
+    ode_structure,
+    r2_score,
+)
 
 __all__ = ["MAX_EDGES", "MAX_NODES", "build_graph", "edge_list", "graph_viz", "is_weighted", "motter_lai", "node_map",
-           "seed_igraph", "to_igraph", "MAX_ELEMENTS", "as_array", "downsample", "ode_jacobian", "ode_rhs",
+           "seed_igraph", "to_igraph", "MAX_ELEMENTS", "as_array", "downsample", "ode_jacobian", "ode_rhs", "ode_structure",
            "r2_score"]

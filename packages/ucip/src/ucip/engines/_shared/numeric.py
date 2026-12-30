@@ -47,6 +47,23 @@ def ode_rhs(equations: dict[str, str], state_vars: list[str], params: dict[str, 
     return f
 
 
+def ode_structure(equations: dict[str, str], state_vars: list[str], params: dict[str, float],
+                  time_var: str = "t") -> np.ndarray:
+    """Structural Jacobian pattern: S[i, j] = 1 when state j appears in the RHS of state i.
+
+    A superset of the non-zero entries of df/dy (a symbol that appears can still have zero derivative)."""
+    names = [time_var, *state_vars, *params.keys()]
+    idx = {v: k for k, v in enumerate(state_vars)}
+    S = np.zeros((len(state_vars), len(state_vars)), dtype=np.int8)
+    for i, v in enumerate(state_vars):
+        expr = parse_expression(equations[v], allowed_symbols=names)
+        for sym in expr.free_symbols:
+            j = idx.get(str(sym))
+            if j is not None:
+                S[i, j] = 1
+    return S
+
+
 def ode_jacobian(equations: dict[str, str], state_vars: list[str], params: dict[str, float], time_var: str = "t"):
     """Exact Jacobian df_i/dy_j of the same safe expressions, by symbolic differentiation, as J(t, y) -> (n, n).
 

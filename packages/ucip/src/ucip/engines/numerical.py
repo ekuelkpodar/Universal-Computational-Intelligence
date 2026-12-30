@@ -14,7 +14,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._shared import as_array, downsample, ode_jacobian, ode_rhs
+from ucip.engines._shared import as_array, downsample, ode_jacobian, ode_rhs, ode_structure
 
 
 class ODEInputs(Inputs):
@@ -29,6 +29,11 @@ class ODEInputs(Inputs):
     jacobian: Literal["finite_difference", "symbolic"] = Field(
         "finite_difference", description="implicit methods (Radau, BDF, LSODA): 'symbolic' passes the exact Jacobian "
                                          "of the RHS, derived by differentiating the expressions")
+    jac_sparsity: Literal["dense", "structural"] = Field(
+        "dense", description="Radau and BDF with finite-difference Jacobians: 'structural' tells the solver which "
+                             "entries can be non-zero (state j appears in the RHS of state i), so a sparse system "
+                             "needs far fewer RHS evaluations per Jacobian; the pattern is a superset of the true "
+                             "non-zeros, so no dependency is dropped")
     n_points: int = Field(500, ge=2, le=100_000)
     t_eval: list[float] | None = Field(None, min_length=2, max_length=100_000,
                                        description="report the solution at exactly these strictly increasing times "
@@ -165,7 +170,12 @@ class NumericalEngine(Engine):
     def ode_solve(self, p: ODEInputs, ctx) -> Out:
         """Solve an initial-value problem with adaptive step size."""
         state = list(p.initial_conditions)
-        f = ode_rhs(p.equations, state, p.parameters)
+        f_raw = ode_rhs(p.equations, state, p.parameters)
+        calls = [0]
+
+        def f(t, y):  # counts every RHS evaluation, including those of finite-difference Jacobians (scipy's nfev
+            calls[0] += 1  # leaves those out)
+            return f_raw(t, y)
         if isinstance(p.atol, dict):
             if set(p.atol) != set(state):
                 raise InputValidationError(f"per-state atol must give exactly the state variables {state}")
@@ -192,6 +202,18 @@ class NumericalEngine(Engine):
                 raise InputValidationError(f"jacobian='symbolic' is used only by implicit methods (Radau, BDF, LSODA); "
                                            f"{p.method} does not use a Jacobian")
             kw["jac"] = ode_jacobian(p.equations, state, p.parameters)
+        sparsity = None
+        if p.jac_sparsity == "structural":
+            if p.method not in ("Radau", "BDF"):
+                raise InputValidationError(f"jac_sparsity='structural' is used only by Radau and BDF; {p.method} "
+                                           "ignores a sparsity pattern")
+            if p.jacobian == "symbolic":
+                raise InputValidationError("jac_sparsity applies to finite-difference Jacobians; with "
+                                           "jacobian='symbolic' the exact Jacobian is used instead")
+            from scipy.sparse import csc_matrix
+
+            sparsity = csc_matrix(ode_structure(p.equations, state, p.parameters))
+            kw["jac_sparsity"] = sparsity
         if p.divergence_bound:
             bound = p.divergence_bound
 
@@ -207,14 +229,18 @@ class NumericalEngine(Engine):
             return sol, np.asarray(sol.y, dtype=float).reshape(len(state), -1)
 
         sol, Y = solve(p.rtol, atol0 if isinstance(p.atol, dict) else float(p.atol))
+        rhs_evaluations = calls[0]
         stopped = bool(p.divergence_bound and sol.status == 1)
         success = bool(sol.success) and not stopped
         message = (f"stopped: |state| exceeded divergence_bound {p.divergence_bound:g} at t={float(sol.t_events[0][0]):.6g}"
                    if stopped and sol.t_events and len(sol.t_events[0]) else sol.message)
         out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": success, "diverged": stopped,
                    "message": message, "nfev": int(sol.nfev), "njev": int(sol.njev), "nlu": int(sol.nlu),
+                   "rhs_evaluations": rhs_evaluations,
                    "method": p.method, "jacobian": p.jacobian if p.method in ("Radau", "BDF", "LSODA") else None,
-                   "tolerances": {"rtol": p.rtol, "atol": p.atol}})
+                   "tolerances": {"rtol": p.rtol, "atol": p.atol},
+                   "jac_sparsity": None if sparsity is None else
+                   {"pattern": "structural", "nonzeros": int(sparsity.nnz), "density": sparsity.nnz / len(state) ** 2}})
         out.check("solver_success", success, message)
         out.check("finite_solution", bool(np.all(np.isfinite(Y))), None)
         if p.global_error_check and success:

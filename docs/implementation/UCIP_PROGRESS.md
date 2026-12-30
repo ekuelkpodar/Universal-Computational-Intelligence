@@ -913,6 +913,26 @@ Unrelated typos still get the generic error.
 effect equals a_i·(hi − lo), so μ, μ* and σ = 0 must match to 1e-12. An a·b interaction gives σ > 0 for a and b,
 and σ = 0 for the additive c.
 
+### ODE: structural Jacobian sparsity
+
+`ode_solve` takes `jac_sparsity="structural"` for Radau and BDF. The pattern marks the states that appear in each
+right-hand side, using the new `ode_structure` helper, so it is a superset of the true non-zeros and cannot drop
+a dependency. It is refused for explicit methods, LSODA and symbolic Jacobians, and its density is reported.
+
+A new `rhs_evaluations` output counts every RHS call. SciPy's `nfev` leaves out the calls made for
+finite-difference Jacobians.
+
+Measured on a 60-state reaction–diffusion system (tridiagonal, 178 non-zeros):
+
+| Solver | Jacobian | RHS evaluations | Per Jacobian |
+|---|---|---|---|
+| BDF | dense | 543 | 60 |
+| BDF | structural | 433 | 6 |
+| Radau | dense | 1230 | 60 |
+| Radau | structural | 1010 | 5 |
+
+The solutions agree within the tolerances. Tested in `test_structural_jacobian_sparsity`.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

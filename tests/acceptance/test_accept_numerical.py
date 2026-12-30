@@ -231,3 +231,34 @@ def test_per_state_atol(run):
     for bad in ({"a": 1e-9}, {"a": 1e-9, "b": 1e-9, "c": 1e-9}, {"a": 1e-9, "b": 0.0}, {"a": 1e-9, "b": -1.0}):
         r = run("numerical", "ode_solve", expect_success=False, atol=bad, **common)
         assert r.status.value == "failed", bad
+
+
+@pytest.mark.acceptance(engine="numerical", kind="reference",
+                        reference="method-of-lines reaction-diffusion u_i' = D (u_{i-1} - 2 u_i + u_{i+1}) - k u_i^2 "
+                                  "(60 states): the Jacobian is tridiagonal (178 non-zeros), so a column-grouped "
+                                  "finite-difference Jacobian needs about 3 RHS evaluations instead of 60; the "
+                                  "solution must agree with the dense-Jacobian solve within the tolerances")
+def test_structural_jacobian_sparsity(run):
+    from ucip.engines._shared import ode_structure
+
+    n = 60
+    eq = {f"u{i}": f"D*({f'u{i - 1}' if i else '0'} - 2*u{i} + {f'u{i + 1}' if i < n - 1 else '0'}) - k*u{i}^2"
+          for i in range(n)}
+    ic = {f"u{i}": 1.0 if n // 3 <= i < 2 * n // 3 else 0.0 for i in range(n)}
+    S = ode_structure(eq, list(eq), {"D": 400.0, "k": 1.0})
+    np.testing.assert_array_equal(S, (np.abs(np.subtract.outer(np.arange(n), np.arange(n))) <= 1).astype(np.int8))
+    common = dict(equations=eq, initial_conditions=ic, parameters={"D": 400.0, "k": 1.0}, t_span=[0, 1],
+                  rtol=1e-6, atol=1e-9, n_points=5)
+    for method in ("BDF", "Radau"):
+        dense = run("numerical", "ode_solve", method=method, **common).outputs
+        sparse = run("numerical", "ode_solve", method=method, jac_sparsity="structural", **common).outputs
+        assert sparse["jac_sparsity"] == {"pattern": "structural", "nonzeros": 178, "density": 178 / n**2}
+        assert dense["jac_sparsity"] is None
+        per_jac = {k: (o["rhs_evaluations"] - o["nfev"]) / o["njev"] for k, o in (("dense", dense), ("sparse", sparse))}
+        assert per_jac["dense"] >= n and per_jac["sparse"] <= 8, per_jac
+        for v in eq:
+            np.testing.assert_allclose(sparse["y"][v], dense["y"][v], rtol=1e-4, atol=1e-7)
+    for bad, why in (({"method": "RK45"}, "only by Radau and BDF"), ({"method": "LSODA"}, "only by Radau and BDF"),
+                     ({"method": "BDF", "jacobian": "symbolic"}, "finite-difference Jacobians")):
+        r = run("numerical", "ode_solve", expect_success=False, jac_sparsity="structural", **{**common, **bad})
+        assert r.status.value == "failed" and why in r.errors[0]
