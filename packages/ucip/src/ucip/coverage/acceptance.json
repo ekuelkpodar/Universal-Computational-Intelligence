@@ -505,14 +505,15 @@
       "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
       "known_failures": [],
       "gaps": [
-        "no symbol assumptions API (e.g. positive=True) beyond the real/complex solve domain"
+        "symbol assumptions limited to sign, nonzero and integer (no rational, prime, finite or bound intervals); dimensional_analysis ignores them"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_symbolic_computing.py::test_extraneous_root_of_squared_radical_is_rejected",
         "tests/acceptance/test_accept_symbolic_computing.py::test_integrals_through_singularities_and_laurent_series",
         "tests/acceptance/test_accept_symbolic_computing.py::test_log_equation_real_domain_excludes_extraneous_root",
         "tests/acceptance/test_accept_symbolic_computing.py::test_oscillatory_singularity_limit_does_not_exist",
-        "tests/acceptance/test_accept_symbolic_computing.py::test_singular_points_are_excluded_and_flagged"
+        "tests/acceptance/test_accept_symbolic_computing.py::test_singular_points_are_excluded_and_flagged",
+        "tests/acceptance/test_accept_symbolic_computing.py::test_symbol_assumptions"
       ]
     },
     {

@@ -933,6 +933,25 @@ Measured on a 60-state reaction–diffusion system (tridiagonal, 178 non-zeros):
 
 The solutions agree within the tolerances. Tested in `test_structural_jacobian_sparsity`.
 
+### Symbolic computing: symbol assumptions
+
+Every symbolic algorithm except `dimensional_analysis` takes `assumptions`, for example
+{'x': ['positive'], 'n': ['integer']}. The allowed values are positive, nonnegative, negative, nonpositive,
+nonzero and integer. They are applied to every parsed symbol through a context variable that is reset when the
+call returns. Contradictory sets are refused, and the outputs echo the assumptions.
+
+SymPy's `solveset` ignores symbol assumptions, so `solve` intersects its domain with the assumed set, for
+example (0, oo) or the integers. It reports `solution_domain`, and warns when the default complex domain was
+narrowed.
+
+`test_symbol_assumptions` checks identities that hold only under assumptions, against the unassumed results:
+* sqrt(x²) = x, versus |x| without the assumption;
+* sin(nπ) = 0 for integer n;
+* the integral of e^(−kx) is 1/k, versus a Piecewise;
+* lim x^a = 0 for a < 0;
+* d|x|/dx = 1 for x > 0;
+* the roots of x² = 4 are {2} or {−2}, and x² + 1 = 0 has no positive root.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

@@ -116,3 +116,38 @@ def test_oscillatory_singularity_limit_does_not_exist(run):
     assert np.allclose(np.sin(np.pi / 2 + 2 * np.pi * ks), 1) and np.allclose(np.sin(3 * np.pi / 2 + 2 * np.pi * ks), -1)
     r = run(E, "limit", expression="sin(1/x)").outputs
     assert r["exists"] is False
+
+
+@pytest.mark.acceptance(engine="symbolic_computing", kind="reference",
+                        reference="textbook identities that hold only under assumptions: sqrt(x^2) = x for x > 0 "
+                                  "(|x| otherwise), sin(n pi) = 0 for integer n, int_0^oo exp(-k x) dx = 1/k for "
+                                  "k > 0, lim_{x->oo} x^a = 0 for a < 0, d|x|/dx = 1 for x > 0; x^2 = 4 has the "
+                                  "single root 2 for x > 0 and -2 for x < 0; x^2 + 1 = 0 has no positive root")
+def test_symbol_assumptions(run):
+    def out(alg, **kw):
+        return run(E, alg, **kw).outputs
+
+    pos = {"x": ["positive"]}
+    assert out("transform", expression="sqrt(x^2)", operation="simplify", assumptions=pos)["result"] == "x"
+    assert out("transform", expression="sqrt(x^2)", operation="simplify")["result"] == "Abs(x)"
+    r = out("transform", expression="sin(n*pi)", operation="simplify", assumptions={"n": ["integer"]})
+    assert r["result"] == "0" and r["assumptions"] == {"n": ["integer"]}
+    assert out("integrate", expression="exp(-k*x)", lower="0", upper="oo",
+               assumptions={"k": ["positive"]})["result"] == "1/k"
+    assert "Piecewise" in out("integrate", expression="exp(-k*x)", lower="0", upper="oo")["result"]
+    assert out("limit", expression="x^a", point="oo", assumptions={"a": ["negative"]})["result"] == "0"
+    assert out("differentiate", expression="Abs(x)", variables=["x"], assumptions=pos)["result"] == "1"
+    assert out("solve", equations=["x^2 - 4"], variables=["x"], assumptions=pos)["solutions"] == ["2"]
+    neg = run(E, "solve", equations=["x^2 - 4"], variables=["x"], assumptions={"x": ["negative"]})
+    assert neg.outputs["solutions"] == ["-2"] and neg.outputs["domain"] == "real"
+    assert any("make it real" in w for w in neg.warnings)  # default domain was complex
+    assert out("solve", equations=["x^2 + 1"], variables=["x"], assumptions=pos)["solution_set"] == "EmptySet"
+    assert out("solve", equations=["x^3 - x"], variables=["x"],
+               assumptions={"x": ["nonzero"]})["solutions"] == ["-1", "1"]
+    assert out("solve", equations=["x^2 - 4"], variables=["x"])["solution_set"] == "{-2, 2}"  # none: unchanged
+    bad = run(E, "transform", expect_success=False, expression="x", operation="simplify",
+              assumptions={"x": ["positive", "negative"]})
+    assert bad.status.value == "failed" and "inconsistent assumptions for 'x'" in bad.errors[0]
+    typo = run(E, "transform", expect_success=False, expression="x", operation="simplify",
+               assumptions={"x": ["postive"]})
+    assert typo.status.value == "failed"

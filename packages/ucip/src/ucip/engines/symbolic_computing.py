@@ -7,6 +7,8 @@ SymPy calls run in a killable child process (forkserver) with a wall-clock budge
 
 from __future__ import annotations
 
+import contextvars
+import functools
 import math
 import os
 import threading
@@ -16,11 +18,13 @@ from typing import Any, Literal
 
 import sympy as sp
 from pydantic import Field
+from sympy.core.facts import InconsistentAssumptions
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.expressions import parse_equation, parse_expression
+from ucip.core.expressions import parse_equation as _parse_equation_raw
+from ucip.core.expressions import parse_expression as _parse_expression_raw
 from ucip.core.schemas import ImplementationStatus
 
 MAX_RESULT_CHARS = 200_000
@@ -156,8 +160,79 @@ def _op_matrix(op: str, M):
     return M.trace()
 
 
+Assumption = Literal["positive", "nonnegative", "negative", "nonpositive", "nonzero", "integer"]
+# Symbol assumptions of the running algorithm call (set by _with_assumptions, reset when it returns).
+_ASSUMED_VAR: contextvars.ContextVar[dict[str, sp.Symbol] | None] = contextvars.ContextVar("ucip_symbolic_assumed",
+                                                                                          default=None)
+
+
+def _assumed() -> dict[str, sp.Symbol]:
+    return _ASSUMED_VAR.get() or {}
+
+
+def _assumed_symbols(spec: dict[str, list[str]]) -> dict[str, sp.Symbol]:
+    out = {}
+    for name, flags in spec.items():
+        try:
+            out[name] = sp.Symbol(name, real=True, **{f: True for f in flags})
+        except InconsistentAssumptions:
+            raise InputValidationError(f"inconsistent assumptions for '{name}': {', '.join(flags)}") from None
+    return out
+
+
+def _with_assumptions(fn):
+    """Run the algorithm with p.assumptions applied to every symbol it parses."""
+
+    @functools.wraps(fn)
+    def run(self, p, ctx):
+        token = _ASSUMED_VAR.set(_assumed_symbols(getattr(p, "assumptions", {}) or {}))
+        try:
+            out = fn(self, p, ctx)
+            if getattr(p, "assumptions", None):
+                out.outputs["assumptions"] = {k: list(v) for k, v in p.assumptions.items()}
+            return out
+        finally:
+            _ASSUMED_VAR.reset(token)
+
+    return run
+
+
+def _apply_assumptions(e):
+    assumed = _assumed()
+    if not assumed or not hasattr(e, "xreplace"):
+        return e
+    return e.xreplace({sp.Symbol(n, real=True): s for n, s in assumed.items()})
+
+
+def parse_expression(text, allowed_symbols=None, **kw):
+    return _apply_assumptions(_parse_expression_raw(text, allowed_symbols, **kw))
+
+
+def parse_equation(text, allowed_symbols=None):
+    return _apply_assumptions(_parse_equation_raw(text, allowed_symbols))
+
+
 def _sym(name: str) -> sp.Symbol:
-    return sp.Symbol(name, real=True)
+    return _assumed().get(name) or sp.Symbol(name, real=True)
+
+
+def _assumption_domain(name: str) -> sp.Set:
+    """Real set implied by the assumptions on a variable (solveset ignores symbol assumptions)."""
+    s = _assumed().get(name)
+    if s is None:
+        return sp.S.Reals
+    dom = sp.S.Integers if s.is_integer else sp.S.Reals
+    if s.is_positive:
+        dom = dom.intersect(sp.Interval.open(0, sp.oo))
+    elif s.is_nonnegative:
+        dom = dom.intersect(sp.Interval(0, sp.oo))
+    elif s.is_negative:
+        dom = dom.intersect(sp.Interval.open(-sp.oo, 0))
+    elif s.is_nonpositive:
+        dom = dom.intersect(sp.Interval(-sp.oo, 0))
+    if s.is_nonzero and not (s.is_positive or s.is_negative):
+        dom = dom - sp.FiniteSet(0)
+    return dom
 
 
 def _render(expr: Any) -> dict[str, Any]:
@@ -173,6 +248,10 @@ def _point(text: str) -> sp.Expr:
 
 class _Budget(Inputs):
     timeout_s: float = Field(10.0, gt=0, le=60, description="wall-clock budget for the SymPy computation")
+    assumptions: dict[str, list[Assumption]] = Field(
+        {}, max_length=50, description="symbol -> assumptions, e.g. {'x': ['positive'], 'n': ['integer']}; symbols "
+                                       "are real by default. Simplification, integration and limits use them; "
+                                       "solve restricts the solution set to them")
 
 
 class TransformInputs(_Budget):
@@ -293,6 +372,7 @@ class SymbolicComputingEngine(Engine):
 
     @algorithm("transform", inputs=TransformInputs, capabilities=["simplification", "expansion", "factorization", "rewriting"],
                backend="sympy", complexity="heuristic; can be exponential in expression size")
+    @_with_assumptions
     def transform(self, p: TransformInputs, ctx) -> Out:
         """Simplify, expand, factor or otherwise rewrite an expression."""
         e = parse_expression(p.expression)
@@ -320,6 +400,7 @@ class SymbolicComputingEngine(Engine):
         return out
 
     @algorithm("differentiate", inputs=DiffInputs, capabilities=["symbolic_differentiation", "partial_derivatives"], backend="sympy.diff")
+    @_with_assumptions
     def differentiate(self, p: DiffInputs, ctx) -> Out:
         """Exact (partial) derivatives of any order."""
         spec: list[tuple[str, int]] = []
@@ -341,6 +422,7 @@ class SymbolicComputingEngine(Engine):
 
     @algorithm("integrate", inputs=IntegrateInputs, capabilities=["symbolic_integration", "definite_integrals"],
                backend="sympy.integrate (Risch / heuristics / Meijer G)", complexity="unbounded; guarded by timeout_s")
+    @_with_assumptions
     def integrate(self, p: IntegrateInputs, ctx) -> Out:
         """Indefinite or definite integral; reports 'not found within budget' instead of hanging."""
         e = parse_expression(p.expression)
@@ -405,6 +487,7 @@ class SymbolicComputingEngine(Engine):
 
     @algorithm("solve", inputs=SolveInputs, capabilities=["equation_solving", "systems_of_equations"],
                backend="sympy.solveset (single equation) / sympy.solve (systems)")
+    @_with_assumptions
     def solve(self, p: SolveInputs, ctx) -> Out:
         """Solve an equation (solveset over R or C) or a system of equations (solve)."""
         eqs = [parse_equation(t) for t in p.equations]
@@ -413,7 +496,15 @@ class SymbolicComputingEngine(Engine):
         try:
             if len(eqs) == 1 and len(xs) == 1:
                 dom = sp.S.Reals if p.domain == "real" else sp.S.Complexes
-                if p.domain == "complex":
+                assumed_var = p.variables[0] in _assumed()
+                if assumed_var:  # every assumption implies a real variable: solve over the set it allows
+                    dom = _assumption_domain(p.variables[0])
+                    out.outputs["solution_domain"] = str(dom)
+                    out.outputs["domain"] = "real"
+                    if p.domain == "complex":
+                        out.warnings.append(f"'{p.variables[0]}' has assumptions, which make it real: solved over "
+                                            f"{dom} rather than the complex plane")
+                if p.domain == "complex" and not assumed_var:
                     x_c = sp.Symbol(p.variables[0])
                     eq = eqs[0].subs(xs[0], x_c)
                     s = _with_budget(sp.solveset, p.timeout_s, eq, x_c, dom)
@@ -422,7 +513,7 @@ class SymbolicComputingEngine(Engine):
                 out.outputs.update({"solution_set": str(s), "latex": sp.latex(s), "finite": isinstance(s, sp.FiniteSet)})
                 if isinstance(s, sp.FiniteSet):
                     sols = list(s)
-                    if p.domain == "real":
+                    if p.domain == "real" or assumed_var:
                         outside = [v for v in sols if not _real_on_domain(eqs[0], xs[0], v)]
                         if outside:
                             sols = [v for v in sols if v not in outside]
@@ -458,6 +549,7 @@ class SymbolicComputingEngine(Engine):
 
     @algorithm("polynomial", inputs=PolyInputs, capabilities=["polynomial_manipulation", "polynomial_gcd", "polynomial_roots"],
                backend="sympy.Poly")
+    @_with_assumptions
     def polynomial(self, p: PolyInputs, ctx) -> Out:
         """Degree, coefficients, factorization, roots, discriminant and gcd/lcm/division with a second polynomial."""
         gens = [_sym(v) for v in p.variables]
@@ -492,6 +584,7 @@ class SymbolicComputingEngine(Engine):
         return Out(res)
 
     @algorithm("series", inputs=SeriesInputs, capabilities=["series_expansion", "taylor_series"], backend="sympy.series")
+    @_with_assumptions
     def series(self, p: SeriesInputs, ctx) -> Out:
         """Taylor/Laurent/Puiseux series about a point up to O((x-a)^n)."""
         e = parse_expression(p.expression)
@@ -505,6 +598,7 @@ class SymbolicComputingEngine(Engine):
                     "polynomial_part": str(s.removeO())})
 
     @algorithm("limit", inputs=LimitInputs, capabilities=["limits"], backend="sympy.limit (Gruntz algorithm)")
+    @_with_assumptions
     def limit(self, p: LimitInputs, ctx) -> Out:
         """One- or two-sided limit of an expression."""
         e = parse_expression(p.expression)
@@ -534,6 +628,7 @@ class SymbolicComputingEngine(Engine):
 
     @algorithm("matrix", inputs=MatrixInputs, capabilities=["symbolic_matrices", "symbolic_linear_algebra"], backend="sympy.Matrix",
                complexity="symbolic det/inverse grow combinatorially; size capped")
+    @_with_assumptions
     def matrix(self, p: MatrixInputs, ctx) -> Out:
         """Determinant, inverse, eigenvalues, rank, characteristic polynomial, RREF of a symbolic matrix."""
         if not p.matrix or len({len(r) for r in p.matrix}) != 1:
@@ -565,6 +660,7 @@ class SymbolicComputingEngine(Engine):
         return out
 
     @algorithm("substitute", inputs=SubsInputs, capabilities=["substitution", "expression_evaluation"], backend="sympy.subs")
+    @_with_assumptions
     def substitute(self, p: SubsInputs, ctx) -> Out:
         """Substitute symbols by expressions (simultaneously), optionally simplify; numeric value if fully bound."""
         e = parse_expression(p.expression)
