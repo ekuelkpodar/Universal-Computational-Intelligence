@@ -1092,6 +1092,23 @@ Miller–Madow removes only part of that bias. KSG at n = 500 is unbiased within
 ρ = 0, 0.5, 0.8 and 0.95 its means were 0.001, 0.213, 0.739 and 1.704 bits, against true values of 0, 0.208,
 0.737 and 1.679. This change adds a test only; no code changed.
 
+### Signal: filter edge transients and padding
+
+`filter` takes `padding` (odd, even, constant or none) and `padlen` for zero-phase filtering. It reports
+`edge_transient`: the impulse-response length, where the envelope stays above 1e-3 of its peak, the samples
+affected at each end, and which ends are affected. It warns when the affected span exceeds 5% of the record.
+
+A first draft subtracted the pad length from the span. Measurements showed this was wrong: even and constant
+padding leave a 0.13 edge error however long the pad is, because the extension itself is wrong.
+
+`test_filter_edge_transients_and_padding` uses a Butterworth lowpass at 10 Hz, order 4, fs = 1 kHz, with a 296-sample
+span:
+* Outside the span, every padding choice and pad length agrees to 1.5e-3 to 5.7e-3 of the edge difference. The
+  bound is 1e-2, because the 1e-3 envelope is applied twice by forward-backward filtering.
+* Inside the span the choices differ by more than 0.01.
+* A causal step response settles to within 6e-4 after the span.
+* The span doubles when the cutoff halves, and grows with the order: 181, 296 and 624 samples.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

@@ -58,6 +58,20 @@ class STFTInputs(_Sig):
     noverlap: int | None = Field(None, ge=0)
 
 
+def _settling_samples(sos: np.ndarray, tol: float = 1e-3, max_n: int = 1_000_000) -> int:
+    """Length of an IIR impulse response: last sample whose magnitude exceeds tol times the peak."""
+    n = 1024
+    while True:
+        imp = np.zeros(n)
+        imp[0] = 1.0
+        h = np.abs(signal.sosfilt(sos, imp))
+        above = np.flatnonzero(h > tol * h.max())
+        last = int(above[-1]) + 1 if above.size else 1
+        if last < n // 2 or n >= max_n:
+            return last
+        n *= 4
+
+
 class FilterInputs(_Sig):
     design: Literal["butter", "cheby1", "ellip", "fir"] = "butter"
     btype: Literal["lowpass", "highpass", "bandpass", "bandstop"] = "lowpass"
@@ -66,6 +80,11 @@ class FilterInputs(_Sig):
     ripple_db: float = Field(1.0, gt=0, le=20, description="passband ripple (cheby1, ellip)")
     stopband_db: float = Field(40.0, gt=0, le=200, description="stopband attenuation (ellip)")
     zero_phase: bool = True
+    padding: Literal["odd", "even", "constant", "none"] = Field(
+        "odd", description="zero-phase edge extension (scipy padtype): odd reflection, even reflection, repeat the end "
+                           "value, or none")
+    padlen: int | None = Field(None, ge=0, description="samples of extension at each end (zero-phase only); default "
+                                                       "scipy's short 3 * (2 * sections + 1), or 3 * taps for FIR")
 
 
 class DWTInputs(_Sig):
@@ -268,7 +287,10 @@ class SignalProcessingEngine(Engine):
                 ntaps = max(3, (x.size // 3) | 1)
             pass_zero = {"lowpass": True, "highpass": False, "bandpass": False, "bandstop": True}[p.btype]
             b = signal.firwin(ntaps, Wn, pass_zero=pass_zero, fs=p.sampling_rate)
-            y = signal.filtfilt(b, [1.0], x) if p.zero_phase else signal.lfilter(b, [1.0], x)
+            padlen = self._padlen(p, 3 * ntaps, x.size)
+            y = (signal.filtfilt(b, [1.0], x, padtype=self._padtype(p), padlen=padlen) if p.zero_phase
+                 else signal.lfilter(b, [1.0], x))
+            settle = ntaps
             w, h = signal.freqz(b, worN=1024, fs=p.sampling_rate)
             design = {"taps": b, "n_taps": ntaps}
             stable = True
@@ -279,8 +301,10 @@ class SignalProcessingEngine(Engine):
                 sos = signal.cheby1(p.order, p.ripple_db, Wn, btype=p.btype, fs=p.sampling_rate, output="sos")
             else:
                 sos = signal.ellip(p.order, p.ripple_db, p.stopband_db, Wn, btype=p.btype, fs=p.sampling_rate, output="sos")
-            padlen = min(3 * (2 * sos.shape[0] + 1), x.size - 1)
-            y = signal.sosfiltfilt(sos, x, padlen=padlen) if p.zero_phase else signal.sosfilt(sos, x)
+            padlen = self._padlen(p, 3 * (2 * sos.shape[0] + 1), x.size)
+            y = (signal.sosfiltfilt(sos, x, padtype=self._padtype(p), padlen=padlen) if p.zero_phase
+                 else signal.sosfilt(sos, x))
+            settle = _settling_samples(sos)
             w, h = signal.sosfreqz(sos, worN=1024, fs=p.sampling_rate)
             z, pz, _ = signal.sos2zpk(sos)
             stable = bool(np.all(np.abs(pz) < 1))
@@ -289,14 +313,44 @@ class SignalProcessingEngine(Engine):
         res = {**_meta(p, x.size), "filtered": y, "design": p.design, "btype": p.btype, "cutoff_hz": cut, "order": p.order,
                "zero_phase": p.zero_phase, "coefficients": design, "frequency_response": {"frequencies_hz": w, "magnitude_db": mag_db,
                "phase_rad": np.unwrap(np.angle(h))}, "effective_order": 2 * p.order if p.zero_phase else p.order}
+        # Edge transients: the impulse response (envelope above 1e-3 of its peak) lasts `settle` samples. Within that
+        # distance of an edge the output depends on what is assumed beyond the record (zero initial state for a
+        # causal filter; the padding for a zero-phase one, which only approximates the unseen signal: a longer pad
+        # does not fix a wrong extension). Farther in, the output does not depend on the edge treatment.
+        affected = min(settle, x.size) if not p.zero_phase else min(settle, x.size // 2)
+        res["edge_transient"] = {
+            "impulse_response_samples": int(settle), "impulse_response_s": settle / p.sampling_rate,
+            "padding": p.padding if p.zero_phase else "none (causal)", "padlen": padlen if p.zero_phase else 0,
+            "ends": "both" if p.zero_phase else "start", "affected_samples_per_end": int(affected),
+            "definition": "impulse-response envelope above 1e-3 of its peak; outside this many samples from an edge "
+                          "the output does not depend on the edge treatment"}
         out = Out(res)
         out.check("filter_stable", stable, None)
         out.check("output_finite", bool(np.all(np.isfinite(y))), None)
+        if affected > 0.05 * x.size:
+            out.warnings.append(f"The filter's impulse response lasts {settle} samples ({settle / p.sampling_rate:.3g} s): "
+                                f"about {affected} samples at {'each end' if p.zero_phase else 'the start'} carry edge "
+                                "transients. Discard them, lengthen padlen, or use a longer record.")
         t = np.arange(x.size) / p.sampling_rate
         td, xd, yd = downsample(t, x, y, max_points=3000)
         out.visualizations.append(viz.line("Filtered signal", td.tolist(), {"input": xd.tolist(), "filtered": yd.tolist()}, "time (s)", p.unit or "value"))
         out.visualizations.append(viz.line("Frequency response", w.tolist(), {"|H| (dB)": mag_db.tolist()}, "frequency (Hz)", "dB"))
         return out
+
+    @staticmethod
+    def _padtype(p: FilterInputs) -> str | None:
+        return None if p.padding == "none" else p.padding
+
+    @staticmethod
+    def _padlen(p: FilterInputs, default: int, n: int) -> int | None:
+        if not p.zero_phase or p.padding == "none":
+            return 0 if p.zero_phase else None
+        want = default if p.padlen is None else p.padlen
+        if want > n - 1:
+            if p.padlen is not None:
+                raise InputValidationError(f"padlen must be below the signal length ({n})")
+            want = n - 1
+        return want
 
     @algorithm("wavelet_dwt", inputs=DWTInputs, capabilities=["wavelet_transform", "multiresolution_analysis", "wavelet_denoising"],
                backend="PyWavelets wavedec/waverec", requires=["pywt"], complexity="O(n)",

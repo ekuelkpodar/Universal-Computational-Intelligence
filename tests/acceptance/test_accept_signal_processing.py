@@ -173,3 +173,46 @@ def test_lomb_scargle_on_uneven_sampling_with_gaps(run):
         kw = {"times": t.tolist(), "values": y.tolist(), **bad}
         res = run(E, "lomb_scargle", expect_success=False, **kw)
         assert res.status.value == "failed" and why in res.errors[0], (bad, res.errors)
+
+
+@pytest.mark.acceptance(engine="signal_processing", kind="edge",
+                        reference="edge transients last as long as the impulse response: outside the reported "
+                                  "affected samples the zero-phase output must not depend on the padding (odd, even, "
+                                  "constant, none, any padlen), while inside it does; a causal filter's step response "
+                                  "settles within the same span; the span scales as 1/cutoff and grows with order")
+def test_filter_edge_transients_and_padding(run):
+    fs = 1000.0
+    t = np.arange(4000) / fs
+    x = (np.sin(2 * np.pi * 2 * t) + 1.0 + 0.3 * np.random.default_rng(0).normal(size=t.size)).tolist()
+    base = dict(signal=x, sampling_rate=fs, cutoff_hz=[10.0], order=4)
+    ref = run("signal_processing", "filter", **base)
+    a = ref.outputs["edge_transient"]["affected_samples_per_end"]
+    assert ref.outputs["edge_transient"]["ends"] == "both" and 100 < a < 1000
+    y0 = np.asarray(ref.outputs["filtered"])
+    edge_diffs = []
+    for pad, padlen in (("odd", 2000), ("even", None), ("constant", 500), ("none", None)):
+        y = np.asarray(run("signal_processing", "filter", padding=pad, padlen=padlen, **base).outputs["filtered"])
+        d = np.abs(y - y0)
+        # interior independent of the edge treatment, up to the 1e-3 envelope that defines the span (applied twice
+        # by forward-backward filtering): measured 1.5e-3 to 5.7e-3 of the edge difference
+        assert d[a:-a].max() < 1e-2 * d[:a].max() + 1e-12, (pad, d[a:-a].max(), d[:a].max())
+        edge_diffs.append(max(d[:a].max(), d[-a:].max()))
+    assert min(edge_diffs) > 0.01  # the edges do depend on the extension: there is no "correct" padding
+
+    step = run("signal_processing", "filter", signal=[1.0] * 4000, sampling_rate=fs, cutoff_hz=[10.0], order=4,
+               zero_phase=False).outputs
+    s = np.asarray(step["filtered"])
+    a_c = step["edge_transient"]["affected_samples_per_end"]
+    assert step["edge_transient"]["ends"] == "start"
+    assert np.abs(1 - s[:a_c]).max() > 0.5 and np.abs(1 - s[a_c:]).max() < 2e-3  # settled after the span
+
+    spans = {c: run("signal_processing", "filter", **{**base, "cutoff_hz": [c]}).outputs["edge_transient"]
+             ["impulse_response_samples"] for c in (5.0, 10.0, 20.0)}
+    assert spans[5.0] / spans[10.0] == pytest.approx(2, rel=0.1) and spans[10.0] / spans[20.0] == pytest.approx(2, rel=0.1)
+    orders = [run("signal_processing", "filter", **{**base, "order": o}).outputs["edge_transient"]
+              ["impulse_response_samples"] for o in (2, 4, 8)]
+    assert orders[0] < orders[1] < orders[2]
+    short = run("signal_processing", "filter", **{**base, "signal": x[:3000], "cutoff_hz": [0.5]})
+    assert any("edge transients" in w for w in short.warnings)
+    bad = run("signal_processing", "filter", expect_success=False, padlen=10_000, **base)
+    assert bad.status.value == "failed" and "padlen" in bad.errors[0]

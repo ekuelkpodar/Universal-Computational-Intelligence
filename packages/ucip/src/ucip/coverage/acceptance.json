@@ -545,11 +545,12 @@
       "known_failures": [],
       "gaps": [
         "missing observations handled only by lomb_scargle (drop + uneven-sampling periodogram); the uniform-grid algorithms still reject NaN",
-        "filter edge transients and padding modes not audited"
+        "edge-transient span uses a 1e-3 impulse-response envelope; the edge samples themselves are only flagged, not corrected"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_signal_processing.py::test_aliasing_of_undersampled_tones",
         "tests/acceptance/test_accept_signal_processing.py::test_boundary_effects_spectral_leakage_and_windows",
+        "tests/acceptance/test_accept_signal_processing.py::test_filter_edge_transients_and_padding",
         "tests/acceptance/test_accept_signal_processing.py::test_lomb_scargle_on_uneven_sampling_with_gaps",
         "tests/acceptance/test_accept_signal_processing.py::test_missing_values_boundaries_and_degenerate_signals",
         "tests/acceptance/test_accept_signal_processing.py::test_planted_frequencies_recovered_under_noise_and_gaps"
