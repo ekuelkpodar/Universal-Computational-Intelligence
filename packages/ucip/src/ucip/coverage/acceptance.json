@@ -663,13 +663,14 @@
       "known_failures": [],
       "gaps": [
         "no event-level metrics in the engine; computed in the test from alarm indices",
-        "no missing-data handling: NaN is rejected, so detection under missing data cannot be assessed",
+        "missing values supported (missing='skip') only in statistical_outliers and rolling_robust_z; multivariate, STL and other detectors still require complete data",
         "fixed-reference CUSUM reports benign level drift as sustained alarms (documented)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_anomaly_detection.py::test_benign_regime_shifts",
         "tests/acceptance/test_accept_anomaly_detection.py::test_cusum_events_delay_and_false_alarm_rate",
-        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_data_and_short_series_are_rejected"
+        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_data_and_short_series_are_rejected",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_values_are_skipped_not_scored"
       ]
     },
     {

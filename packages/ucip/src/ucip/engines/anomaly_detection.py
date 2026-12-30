@@ -98,6 +98,47 @@ def _finish(out: Out, scores: np.ndarray, thr: float, labels: list | None, expla
     return out
 
 
+Missing = Literal["reject", "skip"]
+MISSING_FIELD = Field("reject", description="NaN/null values: 'reject' refuses the input; 'skip' leaves them "
+                                            "unscored (never an alarm) and reports them in missing_indices")
+
+
+def _observed(values, name: str, policy: str) -> tuple[np.ndarray, np.ndarray]:
+    """(array with NaN for missing, observed mask). Infinity is never treated as missing."""
+    a = np.array([np.nan if v is None else v for v in values], dtype=float)
+    if a.ndim != 1:
+        raise InputValidationError(f"{name}: expected a 1-D array")
+    if np.any(np.isinf(a)):
+        raise InputValidationError(f"{name}: contains infinite values")
+    mask = np.isfinite(a)
+    if not mask.all() and policy == "reject":
+        raise InputValidationError(f"{name}: contains {int((~mask).sum())} missing (NaN/null) values; pass "
+                                   "missing='skip' to leave them unscored")
+    return a, mask
+
+
+def _finish_observed(out: Out, scores_obs: np.ndarray, thr: float, labels, explain_obs, x_full: np.ndarray,
+                     mask: np.ndarray) -> Out:
+    """_finish on the full series when only observed points were scored: missing points get NaN scores, are never
+    alarms and are excluded from label metrics."""
+    obs_idx = np.flatnonzero(mask)
+    full = np.full(mask.size, np.nan)
+    full[obs_idx] = scores_obs
+    if mask.all():
+        return _finish(out, scores_obs, thr, labels, explain_obs, x_full)
+    lab_obs = None if labels is None else [labels[i] for i in obs_idx] if len(labels) == mask.size else labels
+    _finish(out, scores_obs, thr, lab_obs, explain_obs, x_full[mask])
+    pred = np.zeros(mask.size, dtype=int)
+    pred[obs_idx] = out.outputs["labels"]
+    out.outputs.update({"scores": full, "labels": pred, "anomaly_indices": obs_idx[out.outputs["anomaly_indices"]],
+                        "missing_indices": np.flatnonzero(~mask), "n_missing": int((~mask).sum())})
+    for a in out.outputs["alerts"]:
+        a["index"] = int(obs_idx[a["index"]])
+    out.warnings.append(f"{int((~mask).sum())} missing values were not scored; scores and labels cover the "
+                        f"{int(mask.sum())} observed values.")
+    return out
+
+
 def gesd(x: np.ndarray, max_outliers: int, alpha: float) -> tuple[list[int], list[dict[str, float]]]:
     """Rosner's generalized ESD test; returns outlier indices and the test table."""
     n = len(x)
@@ -126,12 +167,13 @@ def gesd(x: np.ndarray, max_outliers: int, alpha: float) -> tuple[list[int], lis
 
 # ============================================================================ inputs
 class StatInputs(Inputs):
-    data: list[float]
+    data: list[float | None]
     method: Literal["zscore", "modified_zscore", "iqr", "grubbs", "generalized_esd"] = "modified_zscore"
     threshold: float | None = Field(None, gt=0, description="z: 3, modified z: 3.5, IQR k: 1.5 (defaults)")
     alpha: float = Field(0.05, gt=0, lt=0.5)
     max_outliers: int | None = Field(None, ge=1)
     labels: list[int] | None = None
+    missing: Missing = MISSING_FIELD
 
 
 class MultiInputs(Inputs):
@@ -155,7 +197,7 @@ class EnsembleInputs(Inputs):
 
 
 class TSInputs(Inputs):
-    series: list[float]
+    series: list[float | None]
     method: Literal["rolling_robust_z", "stl_residual", "seasonal_hybrid_esd"] = "rolling_robust_z"
     window: int = Field(50, ge=5, le=100_000)
     period: int | None = Field(None, ge=2)
@@ -164,6 +206,9 @@ class TSInputs(Inputs):
     max_anomaly_fraction: float = Field(0.05, gt=0, le=0.49)
     alpha: float = Field(0.05, gt=0, lt=0.5)
     labels: list[int] | None = None
+    missing: Missing = Field("reject", description="NaN/null values: 'reject' refuses the input; 'skip' (rolling_robust_z "
+                                                   "only) leaves them unscored and scores a point only when at least "
+                                                   "half of its trailing window is observed")
 
 
 class ContextInputs(Inputs):
@@ -269,9 +314,10 @@ class AnomalyDetectionEngine(Engine):
                references=["Iglewicz & Hoaglin 1993 (modified z)", "Grubbs 1969", "Rosner 1983 (generalized ESD)"])
     def statistical_outliers(self, p: StatInputs, ctx) -> Out:
         """Univariate outliers: z-score, modified z (median/MAD), Tukey IQR fences, iterative Grubbs or generalized ESD."""
-        x = as_array(p.data, "data", 1)
+        x_full, mask = _observed(p.data, "data", p.missing)
+        x = x_full[mask]
         if len(x) < 5:
-            raise InputValidationError("need at least 5 values")
+            raise InputValidationError("need at least 5 observed values")
         med = float(np.median(x))
         mad = MAD_SCALE * float(np.median(np.abs(x - med)))
         out = Out({"method": p.method, "median": med, "mad_scaled": mad, "mean": float(x.mean()), "std": float(x.std(ddof=1))})
@@ -322,7 +368,7 @@ class AnomalyDetectionEngine(Engine):
             rz = (x[i] - med) / mad if mad > 0 else float("nan")
             return f"value {x[i]:.4g} is {rz:+.2f} robust SDs from the median {med:.4g}"
 
-        return _finish(out, scores, thr, p.labels, explain, x)
+        return _finish_observed(out, scores, thr, p.labels, explain, x_full, mask)
 
     # ------------------------------------------------------------------ multivariate
     def _detector_scores(self, X: np.ndarray, method: str, contamination: float, n_neighbors: int, n_components, seed: int) -> np.ndarray:
@@ -443,28 +489,58 @@ class AnomalyDetectionEngine(Engine):
                references=["Cleveland et al. 1990 (STL)", "Hochenbaum, Vallis & Kejariwal 2017 (S-H-ESD)"])
     def time_series_anomalies(self, p: TSInputs, ctx) -> Out:
         """Temporal point anomalies: causal rolling robust z-scores, STL residual robust z-scores or seasonal-hybrid ESD."""
-        x = as_array(p.series, "series", 1)
+        x, observed = _observed(p.series, "series", p.missing)
         n = len(x)
         if n < 20 or n > 1_000_000:
             raise InputValidationError("series length must be 20..1e6")
+        gaps = not observed.all()
+        if gaps and p.method != "rolling_robust_z":
+            raise InputValidationError(f"{p.method} needs a gap-free series (STL cannot decompose across missing "
+                                       "values); use method='rolling_robust_z' with missing='skip', or impute first")
         out = Out({"method": p.method})
         if p.method == "rolling_robust_z":
             from numpy.lib.stride_tricks import sliding_window_view
 
             w = min(p.window, n - 1)
             W = sliding_window_view(x[:-1], w)  # trailing windows (causal): window ending at t-1 predicts t
-            med = np.median(W, 1)
-            mad = MAD_SCALE * np.median(np.abs(W - med[:, None]), 1)
-            mad = np.where(mad > 0, mad, np.maximum(W.std(1), 1e-12))
+            if gaps:
+                n_obs = np.isfinite(W).sum(1)
+                enough = n_obs >= max(3, (w + 1) // 2)
+                with np.errstate(all="ignore"), warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN windows are masked below
+                    med = np.nanmedian(W, 1)
+                    mad = MAD_SCALE * np.nanmedian(np.abs(W - med[:, None]), 1)
+                    sd = np.nanstd(W, 1)
+                mad = np.where(mad > 0, mad, np.maximum(np.nan_to_num(sd), 1e-12))
+            else:
+                med = np.median(W, 1)
+                mad = MAD_SCALE * np.median(np.abs(W - med[:, None]), 1)
+                mad = np.where(mad > 0, mad, np.maximum(W.std(1), 1e-12))
             z = np.zeros(n)
             z[w:] = (x[w:] - med) / mad
             scores = np.abs(z)
+            if gaps:
+                scored = np.zeros(n, bool)
+                scored[w:] = enough & observed[w:]
+                scored[:w] = observed[:w]  # warm-up points are observed but unscorable (score 0), as without gaps
+                z = np.where(scored, np.nan_to_num(z), 0.0)
+                scores = np.abs(z)
+                thin = int((observed[w:] & ~enough).sum())
+                out.outputs["unscored_thin_window"] = thin
+                if thin:
+                    out.warnings.append(f"{thin} observed points were not scored: fewer than half of their trailing "
+                                        "window was observed.")
             out.outputs["warmup"] = w
             out.assumptions.append("Causal (trailing) window: the first `window` points cannot be scored.")
             thr = p.threshold
 
             def explain(i):
                 return f"value {x[i]:.4g} deviates {z[i]:+.1f} robust SDs from the trailing-window median"
+
+            if gaps:
+                obs_idx = np.flatnonzero(observed)
+                return _finish_observed(out, scores[observed], thr, p.labels,
+                                        lambda k: explain(int(obs_idx[k])), x, observed)
         else:
             from statsmodels.tsa.seasonal import STL
 

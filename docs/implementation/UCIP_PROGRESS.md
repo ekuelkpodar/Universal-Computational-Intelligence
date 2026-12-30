@@ -987,6 +987,22 @@ exact EM fourth moment.
 The error against the true e^(2μ+σ²) falls from 12.1 to 3.5 over N = 16, 32, 64, more than 20 SE at each N. Its
 slope matches the closed-form 0.894.
 
+### Anomaly detection: missing values
+
+`statistical_outliers` and `time_series_anomalies` take `missing`. The default, `reject`, now refuses NaN or null
+with a message naming the option.
+
+With `missing='skip'`, missing values are never scored or alarmed and are listed in `missing_indices`. Label
+metrics cover only observed values. For rolling robust z, the trailing windows are NaN-aware, and a point is
+scored only when at least half its window is observed. The thinly covered points are counted in
+`unscored_thin_window`. STL methods refuse gaps with a message.
+
+`test_missing_values_are_skipped_not_scored` covers 300 values with 7 gaps and 2 planted spikes. It checks:
+* the observed scores equal those from running the detector on the observed values alone, exactly;
+* both spikes are found, with recall 1.0, and no gap is alarmed;
+* `skip` without gaps gives exactly the unskipped result;
+* STL refuses gaps.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

@@ -92,3 +92,51 @@ def test_missing_data_and_short_series_are_rejected(run):
         assert r.status.value == "failed" and "NaN" in r.errors[0], (alg, r.errors)
     short = run(E, "streaming_detector", expect_success=False, series=[0.0] * 40, warmup=50)
     assert short.status.value == "failed" and "warmup" in short.errors[0]
+
+
+@pytest.mark.acceptance(engine="anomaly_detection", kind="edge",
+                        reference="missing='skip': missing values are never scored or alarmed and are listed; on the "
+                                  "observed values the result equals running the detector on those values alone "
+                                  "(statistical outliers) and the planted spikes are still found (rolling robust z, "
+                                  "NaN-aware trailing windows); the default refuses NaN with a message naming the "
+                                  "option; STL methods refuse gaps")
+def test_missing_values_are_skipped_not_scored(run):
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=300)
+    x[[50, 180]] = [9.0, -8.0]
+    gappy = x.tolist()
+    holes = [5, 6, 7, 100, 101, 250]
+    for i in holes:
+        gappy[i] = None
+    gappy[120] = float("nan")
+    holes = sorted(holes + [120])
+    keep = np.array([i not in holes for i in range(300)])
+
+    refused = run(E, "statistical_outliers", expect_success=False, data=gappy)
+    assert refused.status.value == "failed" and "missing='skip'" in refused.errors[0]
+
+    r = run(E, "statistical_outliers", data=gappy, missing="skip", method="modified_zscore")
+    o = r.outputs
+    dense = run(E, "statistical_outliers", data=x[keep].tolist(), method="modified_zscore").outputs
+    obs = np.flatnonzero(keep)
+    assert list(o["missing_indices"]) == holes and o["n_missing"] == len(holes)
+    assert list(o["anomaly_indices"]) == list(obs[np.asarray(dense["anomaly_indices"], int)])
+    assert {50, 180} <= set(o["anomaly_indices"]) and not set(holes) & set(o["anomaly_indices"])
+    np.testing.assert_allclose(np.asarray(o["scores"], float)[keep], dense["scores"], rtol=0, atol=0)
+    assert all(np.isnan(np.asarray(o["scores"], float)[~keep]))
+    assert all(a["index"] in o["anomaly_indices"] for a in o["alerts"])
+    labels = np.zeros(300, int)
+    labels[[50, 180]] = 1
+    with_labels = run(E, "statistical_outliers", data=gappy, missing="skip", labels=labels.tolist()).outputs
+    assert with_labels["metrics"]["recall"] == 1.0
+
+    ts = run(E, "time_series_anomalies", series=gappy, missing="skip", window=30).outputs
+    assert {50, 180} <= set(ts["anomaly_indices"]) and not set(holes) & set(ts["anomaly_indices"])
+    assert list(ts["missing_indices"]) == holes
+    full = run(E, "time_series_anomalies", series=x.tolist(), window=30).outputs
+    no_gap = run(E, "time_series_anomalies", series=x.tolist(), window=30, missing="skip").outputs
+    assert no_gap["anomaly_indices"] == full["anomaly_indices"] and "missing_indices" not in no_gap  # unchanged
+
+    stl = run(E, "time_series_anomalies", expect_success=False, series=gappy, missing="skip",
+              method="stl_residual", period=12)
+    assert stl.status.value == "failed" and "gap-free" in stl.errors[0]
