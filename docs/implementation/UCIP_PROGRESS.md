@@ -1206,13 +1206,15 @@ The fixes:
 * An investigation that needs 14 jobs starts exactly 10 under `max_jobs = 10`.
 * Research projects with budgets of 12 and 17 stay within them, and the investigation receives the remainder.
 
-### Full suites at 8cfd669 and bc96191
+### Full suites at 8cfd669, bc96191 and 9aaf82d
 
 Both runs used PostgreSQL, on trees left unchanged during the run.
 * **8cfd669 (trace19):** every test passed (exit 0); the coverage check reported the 1 problem described
   below.
 * **bc96191 (trace20):** every test passed (exit 0); 443 of 443 algorithms executed, 0 problems, only E5
   xfailed. The registry was regenerated from this trace.
+* **9aaf82d (trace21):** every test passed (exit 0); 443 of 443 executed, 0 problems, only E5 xfailed. The
+  registry was regenerated from this trace.
 
 ### Material created by the non_negative clamp
 
@@ -1368,7 +1370,7 @@ Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5%
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a and bc96191 (443 algorithms), each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191 and 9aaf82d (443 algorithms), each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
 
 ### Algorithms no test executed (5, now 0)
 
