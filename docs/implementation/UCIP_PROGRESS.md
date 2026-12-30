@@ -1063,6 +1063,18 @@ n = 3000:
 
 The threshold is fixed: there is no data-driven Crump optimal threshold and no overlap weights.
 
+### Spatial: round trip at the exact pole
+
+The geographic round-trip check compared raw longitudes. At a pole PROJ's inverse returns longitude 0, so
+[45, −90] → EPSG:3031 → back reported a 45° error and failed the `round_trip` check, even though it is the same
+point.
+
+The error is now positional: |Δlat| and the wrapped Δlon × cos(lat), in degrees of arc. The raw value is kept as
+`round_trip_raw_max_abs_error`. `test_exact_pole_round_trip_compares_positions` covers:
+* both poles (raw error > 40°, positional error < 1e-6);
+* the antimeridian;
+* mid-latitude points, where the positional error never exceeds the raw one.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

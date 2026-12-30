@@ -373,7 +373,14 @@ class SpatialEngine(Engine):
                    "axis_order": "x/lon, y/lat (always_xy)"})
         if p.check_round_trip:
             back = np.column_stack(Transformer.from_crs(dst, src, always_xy=True).transform(xs, ys))
-            err = float(np.max(np.abs(back - P[:, :2])))
+            d = back - P[:, :2]
+            if src.is_geographic:
+                # Longitude is undefined at a pole and periodic at the antimeridian: compare positions, not raw
+                # numbers, by wrapping the longitude difference and scaling it by cos(lat) (degrees of arc).
+                d[:, 0] = ((d[:, 0] + 180.0) % 360.0 - 180.0) * np.cos(np.radians(P[:, 1]))
+                out.outputs["round_trip_raw_max_abs_error"] = float(np.max(np.abs(back - P[:, :2])))
+                out.outputs["round_trip_error_definition"] = "max over points of |dlat| and |wrapped dlon| * cos(lat), degrees"
+            err = float(np.max(np.abs(d)))
             out.outputs["round_trip_max_abs_error"] = err
             out.outputs["round_trip_error_units"] = meta(src)["axis_units"]
             tol = 1e-6 if src.is_geographic else 1e-3

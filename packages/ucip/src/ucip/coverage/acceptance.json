@@ -308,11 +308,11 @@
       "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
       "known_failures": [],
       "gaps": [
-        "exact-pole round-trip longitude error not asserted",
         "datum-grid transformations not exercised"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_spatial.py::test_auto_utm_zone_across_antimeridian",
+        "tests/acceptance/test_accept_spatial.py::test_exact_pole_round_trip_compares_positions",
         "tests/acceptance/test_accept_spatial.py::test_invalid_coordinates_and_regions",
         "tests/acceptance/test_accept_spatial.py::test_points_outside_area_of_use_are_flagged",
         "tests/acceptance/test_accept_spatial.py::test_units_and_antimeridian_geodesic_invariance",

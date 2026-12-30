@@ -114,3 +114,23 @@ def test_points_outside_area_of_use_are_flagged(run):
 def test_auto_utm_zone_across_antimeridian(run):
     r = run("spatial", "coordinate_transform", points=[[179.9, -17.0], [-179.9, -17.2]], target_crs="auto_utm")
     assert r.outputs["target_crs_input"] in ("EPSG:32760", "EPSG:32701")
+
+
+@pytest.mark.acceptance(engine="spatial", kind="edge",
+                        reference="at a pole every longitude names the same point and PROJ's inverse returns lon 0: the "
+                                  "round trip must compare positions (wrapped dlon * cos(lat)), not raw longitudes, so "
+                                  "the exact pole passes with a ~0 error; 180 and -180 are the same meridian")
+def test_exact_pole_round_trip_compares_positions(run):
+    for crs, lat in (("EPSG:3031", -90.0), ("EPSG:3413", 90.0)):
+        r = run("spatial", "coordinate_transform", points=[[45.0, lat], [-135.0, lat], [10.0, lat * 0.9999]],
+                target_crs=crs)
+        o = r.outputs
+        assert o["round_trip_raw_max_abs_error"] > 40  # the longitude really comes back different ...
+        assert o["round_trip_max_abs_error"] < 1e-6  # ... but the point is the same
+        assert {c["name"]: c["passed"] for c in r.validation.checks}["round_trip"]
+    # the antimeridian: 180 and -180 are one meridian
+    r = run("spatial", "coordinate_transform", points=[[180.0, 10.0], [-180.0, -10.0]], target_crs="EPSG:3857")
+    assert r.outputs["round_trip_max_abs_error"] < 1e-9
+    # away from the poles the positional error is the raw error, longitude scaled by cos(lat) <= 1
+    r = run("spatial", "coordinate_transform", points=[[12.0, 55.0], [-70.0, -33.0]], target_crs="EPSG:3857")
+    assert r.outputs["round_trip_max_abs_error"] <= r.outputs["round_trip_raw_max_abs_error"] + 1e-15
