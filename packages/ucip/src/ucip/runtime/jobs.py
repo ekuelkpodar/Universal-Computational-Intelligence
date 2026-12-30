@@ -224,8 +224,65 @@ def execution_identity(engine, algorithm_id: str, payload: dict[str, Any], *, ow
 _FINGERPRINTS: dict[tuple[type, str], str] = {}
 
 
+def ucip_module_closure(module_name: str) -> dict[str, str]:
+    """Module name -> source file for ``module_name`` and every ``ucip`` module it imports, transitively.
+
+    Imports are read from the source (``ast``), so imports inside functions count too. Only modules of the ucip
+    package are followed; third-party code is covered by the dependency versions in the execution identity.
+    """
+    import ast
+    import importlib.util
+
+    seen: dict[str, str] = {}
+    todo = [module_name]
+    while todo:
+        name = todo.pop()
+        if name in seen or not (name == "ucip" or name.startswith("ucip.")):
+            continue
+        try:
+            spec = importlib.util.find_spec(name)
+        except (ImportError, ValueError):
+            spec = None
+        if spec is None or not spec.origin or not spec.origin.endswith(".py"):
+            continue
+        seen[name] = spec.origin
+        is_pkg = spec.submodule_search_locations is not None
+        package = name if is_pkg else name.rpartition(".")[0]
+        with open(spec.origin, "rb") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                todo += [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    parts = package.split(".")
+                    parts = parts[: len(parts) - (node.level - 1)]
+                    base = ".".join(parts + ([base] if base else []))
+                todo.append(base)
+                todo += [f"{base}.{a.name}" for a in node.names]  # "from pkg import submodule"
+    return seen
+
+
+_CLOSURE_DIGESTS: dict[str, str] = {}
+
+
+def _module_closure_digest(module_name: str) -> str:
+    if module_name not in _CLOSURE_DIGESTS:
+        import hashlib
+
+        h = hashlib.sha256()
+        for name, path in sorted(ucip_module_closure(module_name).items()):
+            with open(path, "rb") as fh:
+                h.update(name.encode() + b"\0" + hashlib.sha256(fh.read()).digest())
+        _CLOSURE_DIGESTS[module_name] = h.hexdigest()
+    return _CLOSURE_DIGESTS[module_name]
+
+
 def implementation_fingerprint(engine_cls: type, algorithm_id: str) -> str:
-    """SHA-256 of the engine module source and the algorithm function source (cached per process)."""
+    """SHA-256 of the algorithm function source and of the engine module together with every ucip module it
+    imports, transitively (cached per process). A change to a shared helper (``engines._shared``, safe expression
+    parsing, result checks) therefore changes the fingerprint and the cache key, not only an edit to the engine."""
     key = (engine_cls, algorithm_id)
     if key not in _FINGERPRINTS:
         import hashlib
@@ -233,8 +290,7 @@ def implementation_fingerprint(engine_cls: type, algorithm_id: str) -> str:
 
         h = hashlib.sha256()
         try:
-            with open(inspect.getsourcefile(engine_cls) or "", "rb") as fh:
-                h.update(fh.read())
+            h.update(_module_closure_digest(engine_cls.__module__).encode())
             h.update(inspect.getsource(engine_cls._algorithms[algorithm_id].func).encode())
         except (OSError, TypeError):  # frozen or dynamically defined code: fall back to the qualified name
             h.update(f"{engine_cls.__module__}.{engine_cls.__qualname__}:{algorithm_id}".encode())

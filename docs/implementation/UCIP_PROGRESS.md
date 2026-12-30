@@ -1206,6 +1206,28 @@ The fixes:
 * An investigation that needs 14 jobs starts exactly 10 under `max_jobs = 10`.
 * Research projects with budgets of 12 and 17 stay within them, and the investigation receives the remainder.
 
+### Cache identity covers shared helpers
+
+The implementation fingerprint in the cache key and the execution identity hashed only the engine's own module
+and the algorithm function. A change to a helper it uses did not change the key, so the cache could keep
+serving results computed by the old code. Those helpers include `engines._shared`, `core.expressions` (safe
+expression parsing) and `core.engine` (results and checks). This session's `_shared/numeric.py` ODE change was
+such a case.
+
+The fingerprint now hashes the engine module together with every `ucip` module it imports. The imports are
+read transitively from the source with `ast`, so imports inside functions count; third-party code stays
+covered by the dependency versions. Each engine's closure is 9 to 18 modules, hashed once per process in about
+0.09 s.
+
+`tests/unit/test_implementation_fingerprint.py` checks three things:
+* the closure contains the shared helpers, including function-local imports in digital_twin and
+  anomaly_detection, and not the whole platform;
+* a changed helper file changes the digest;
+* after a simulated helper edit, an identical request misses the cache.
+
+The autonomous-research gap that described the key as "inputs and owner, not implementation" was out of date.
+It now names what is still uncovered: faults outside the hashed code.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

@@ -784,7 +784,7 @@
       "known_failures": [],
       "gaps": [
         "failure injected by monkeypatching; no built-in fault-injection hook",
-        "the result cache is keyed by inputs and owner, not implementation, so a cached result can hide a runtime fault for the same owner",
+        "the cache key's implementation fingerprint covers the engine and every ucip module it imports (statically, transitively); a fault outside that code (an in-memory patch, the OS, hardware) can still be hidden by a cached success",
         "POM with an unattainable pattern still returns an ABC posterior with validation 'passed' (warning only)"
       ],
       "required_tests": [
