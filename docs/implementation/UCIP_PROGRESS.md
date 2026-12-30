@@ -682,6 +682,13 @@ Still open (1):
   can end in `warning` where it ended `passed`. Draws and summaries are unchanged.
 * `resilience.restoration_ordering` accepts strategy `exact`, and then reports `optimality_gap` for the others.
 
+### Coverage registry
+
+Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
+3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
+least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
+before that commit's tolerance change, which touches no algorithm.
+
 ### Algorithms no test executed (5, now 0)
 
 `statistical.effect_size`, `graph.traversal`, `graph.clustering`, `network_dynamics.stuart_landau` and
