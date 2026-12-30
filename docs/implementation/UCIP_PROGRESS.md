@@ -609,6 +609,8 @@ is corrected above. Causes:
 | First run after these fixes (8ada834): tests passed on Python 3.12. The coverage gate then failed because the two required E5 tests skip without the IVP test-set files, which CI never fetched (licence: research use only, so they are not committed) | CI gap (M8) | CI fetches them with `scripts/fetch_ivp_testset.py`, which checks each file against the committed SHA-256 manifest, behind `actions/cache` |
 | Same run: the PostgreSQL job never started; the AWS public mirror refused the anonymous image pull ("Data limit exceeded"), as Docker Hub had (429) | CI infrastructure | PostgreSQL from the Ubuntu archive on the runner; superuser `ucip`, trust on loopback only |
 
+| Second run (7c2d39e): PostgreSQL job green. Python 3.11 failed twice. The legacy rerun drifted 1.7e-4 relative on the runner (9.3e-6 locally, same package versions). `test_global_error_check_flags_rober_at_loose_tolerance`, which ran for the first time, assumed that BDF at 1e-6 diverges on ROBER. It does locally (y1 off by 3.3e7) but not on the runner | platform-dependent tests | Rerun tolerance: 1e-6 on the fixture's stack (numpy 2.5 / scipy 1.18), 1e-3 elsewhere, with both drifts recorded in the test. ROBER: the check's verdict must match the true error against the published reference (flagged when above 1e3x tolerance, passed when below 10x) |
+
 Reproduced locally before fixing, in a fresh venv resolved the way CI resolves it, with a PostgreSQL superuser
 named `ucip` as on CI, and in a Python 3.11 venv.
 

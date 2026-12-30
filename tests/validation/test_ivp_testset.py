@@ -131,7 +131,16 @@ def test_global_error_check_flags_rober_at_loose_tolerance(run):
               initial_conditions=dict(zip(names, p.y0, strict=True)), t_span=[p.t0, p.tend], method="BDF", rtol=1e-6,
               atol=1e-6, n_points=2, global_error_check=True)
     checks = {c["name"]: c["passed"] for c in res.validation.checks}
-    assert checks["solver_success"] and not checks["global_error_within_tolerance"]
+    assert checks["solver_success"]
+    # Whether BDF at 1e-6 diverges on ROBER depends on the floating-point platform: locally y1 ends 3.3e7 off
+    # (the check flags it), on a GitHub runner with the same package versions it stayed accurate. What must hold
+    # on every platform is that the check's verdict matches the true error against the published reference.
+    end = [float(res.outputs["y"][v][-1]) for v in names]
+    true_ratio = I.scd(end, p.reference, 1e-6, 1e-6)["tolerance_ratio"]
+    if true_ratio > 1e3:
+        assert checks["global_error_within_tolerance"] is False, true_ratio
+    elif true_ratio < 10:
+        assert checks["global_error_within_tolerance"] is True, true_ratio
 
 
 @needs_files
