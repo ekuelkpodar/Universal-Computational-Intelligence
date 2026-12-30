@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import json
 import logging
+import math
 import os
 import queue
 import re
@@ -318,18 +319,32 @@ class JobManager:
         # Heartbeat, so replicas sharing a database can tell a live supervisor from a dead one (see recover_orphans).
         self.store.heartbeat(supervisor_tag())
         self._hb_stop = threading.Event()
-        threading.Thread(target=self._heartbeat_loop, name="ucip-heartbeat", daemon=True).start()
+        self._background = [threading.Thread(target=self._heartbeat_loop, name="ucip-heartbeat", daemon=True)]
         if self.shared_queue:
-            threading.Thread(target=self._cancel_watch_loop, name="ucip-cancel-watch", daemon=True).start()
+            self._background.append(threading.Thread(target=self._cancel_watch_loop, name="ucip-cancel-watch",
+                                                     daemon=True))
+        for t in self._background:
+            t.start()
         # numeric threads per isolated worker: share the CPUs between concurrent jobs instead of oversubscribing
         env_threads = os.environ.get("UCIP_WORKER_THREADS")
         self.worker_threads = worker_threads or (int(env_threads) if env_threads else max(1, (os.cpu_count() or 1) // n))
 
-    def close(self) -> None:
-        """Stop taking new jobs from the shared queue and stop the heartbeat (jobs already running finish)."""
+    def close(self, wait_s: float = 0.0) -> bool:
+        """Stop taking new jobs and stop the heartbeat; jobs already running (and local jobs already queued) finish.
+
+        With ``wait_s`` > 0, wait up to that long for every thread of this manager to exit, so its store can be
+        closed safely afterwards. Returns whether all of them have exited."""
         self._stop.set()
         self._hb_stop.set()
         self._wake.set()
+        if not self.shared_queue:
+            for _ in self._threads:  # one end marker per worker, after any job already queued
+                self._q.put((math.inf, next(self._seq), None, None, False, None))
+        deadline = time.monotonic() + max(0.0, wait_s)
+        for t in [*self._threads, *self._background]:
+            if wait_s > 0:
+                t.join(max(0.0, deadline - time.monotonic()))
+        return not any(t.is_alive() for t in [*self._threads, *self._background])
 
     def _heartbeat_loop(self) -> None:
         while not self._hb_stop.wait(min(HEARTBEAT_INTERVAL_S, self.lease_s / 3)):
@@ -602,6 +617,8 @@ class JobManager:
             return item
         _, _, job_id, req_json, cacheable, memory_mb = self._q.get()
         self._q.task_done()
+        if job_id is None:  # end marker from close()
+            return None
         job = self._claim_local(job_id)
         return (job_id, job, req_json, cacheable, memory_mb) if job else None
 

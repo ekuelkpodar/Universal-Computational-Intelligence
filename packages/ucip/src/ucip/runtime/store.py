@@ -124,7 +124,10 @@ class SQLiteBackend(_SQLBackend):
         return f"json_extract(payload, '$.{key}')=?"
 
     def close(self) -> None:
-        self._conn.close()
+        # Under the lock: closing the shared connection while another thread is inside a transaction on it can
+        # crash the sqlite3 module (seen as a segmentation fault in CI). Later use raises ProgrammingError.
+        with self.lock:
+            self._conn.close()
 
 
 class PostgresBackend(_SQLBackend):

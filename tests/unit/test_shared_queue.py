@@ -34,9 +34,20 @@ def pg_db():
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
-def db(request, tmp_path):
-    """A factory of Store objects on one database: each call is a separate connection, like a separate replica."""
+def db(request, tmp_path, monkeypatch):
+    """A factory of Store objects on one database: each call is a separate connection, like a separate replica.
+
+    Every JobManager made during the test is closed, and its threads joined, before the stores are closed: a
+    worker still publishing a job on a closed store crashed the interpreter in CI."""
     url = "" if request.param == "sqlite" else request.getfixturevalue("pg_db")
+    managers: list[JobManager] = []
+    init = JobManager.__init__
+
+    def tracked_init(self, *a, **kw):
+        init(self, *a, **kw)
+        managers.append(self)
+
+    monkeypatch.setattr(JobManager, "__init__", tracked_init)
     first = Store(tmp_path, database_url=url)
     with first.db.connection() as c:
         c.execute("DELETE FROM jobs")
@@ -48,8 +59,10 @@ def db(request, tmp_path):
         return s
 
     yield make
+    stopped = [jm.close(wait_s=30) for jm in managers]
     for s in made:
         s.close()
+    assert all(stopped), "a job manager's threads were still running 30 s after close"
 
 
 def quad(i, priority_note=None):
@@ -186,3 +199,12 @@ def test_shared_workers_leave_local_queue_jobs_alone(db):
     assert [d["status"] for d in done] == ["succeeded"] * 4
     assert shared.stats()["succeeded"] == 0 and local.stats()["succeeded"] == 4
     shared.close()
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_close_with_wait_stops_every_thread(db, shared):
+    jm = JobManager(db(), isolation="thread", max_workers=2, shared_queue=shared)
+    ids = [jm.submit(quad(i))["id"] for i in range(3)]
+    assert [d["status"] for d in wait_all(jm, ids)] == ["succeeded"] * 3
+    assert jm.close(wait_s=10) is True  # workers, heartbeat (and the cancel watcher) have all exited
+    assert not any(t.is_alive() for t in [*jm._threads, *jm._background])

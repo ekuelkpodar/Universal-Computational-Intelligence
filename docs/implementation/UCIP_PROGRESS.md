@@ -611,6 +611,8 @@ is corrected above. Causes:
 
 | Second run (7c2d39e): PostgreSQL job green. Python 3.11 failed twice. The legacy rerun drifted 1.7e-4 relative on the runner (9.3e-6 locally, same package versions). `test_global_error_check_flags_rober_at_loose_tolerance`, which ran for the first time, assumed that BDF at 1e-6 diverges on ROBER. It does locally (y1 off by 3.3e7) but not on the runner | platform-dependent tests | Rerun tolerance: 1e-6 on the fixture's stack (numpy 2.5 / scipy 1.18), 1e-3 elsewhere, with both drifts recorded in the test. ROBER: the check's verdict must match the true error against the published reference (flagged when above 1e3x tolerance, passed when below 10x) |
 
+| Third run (68fcf36): Python 3.11 and 3.12 green, coverage gate included. The PostgreSQL full suite died with a segmentation fault in `tests/unit/test_shared_queue.py`: a job worker was publishing a result through `Store.modify` while the test's stores were being closed. `JobManager.close()` returned without waiting for its threads, `SQLiteBackend.close()` closed the shared connection without taking its lock, and one test never closed its manager | real defect (runtime) | `SQLiteBackend.close()` takes the lock, so it waits for an open transaction, and later use raises `ProgrammingError`. `JobManager.close(wait_s=...)` stops local workers with end markers and joins every thread. The shared-queue tests close and join all their managers before closing stores; `test_close_with_wait_stops_every_thread` covers both queue modes |
+
 Reproduced locally before fixing, in a fresh venv resolved the way CI resolves it, with a PostgreSQL superuser
 named `ucip` as on CI, and in a Python 3.11 venv.
 
