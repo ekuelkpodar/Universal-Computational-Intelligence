@@ -180,3 +180,39 @@ def test_event_level_metrics(run):
     runs = list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1) - 1, strict=True))
     false = sum(not any(r0 <= a + 14 and a <= r1 for a in (300, 600, 900)) for r0, r1 in runs)
     assert ev["n_alarm_runs"] == len(runs) and ev["false_alarm_runs"] == false
+
+
+@pytest.mark.acceptance(engine="anomaly_detection", kind="reference",
+                        reference="counted by hand: event (1,2) with a single alarm at index 4 is missed and the alarm "
+                                  "is false at tolerance 0 and 1, and detected with delay 3 and no false alarm at "
+                                  "tolerance 2; the tolerance never moves an event's start, so an alarm before the "
+                                  "event stays false; engines pass event_tolerance through")
+def test_event_detection_tolerance_window(run):
+    from ucip.engines.anomaly_detection import event_metrics
+
+    y = np.array([0, 1, 1, 0, 0, 0, 0, 0])
+    pred = np.array([0, 0, 0, 0, 1, 0, 0, 0])
+    for tol, detected, false in ((0, 0, 1), (1, 0, 1), (2, 1, 0), (5, 1, 0)):
+        m = event_metrics(pred, y, tol)
+        assert (m["events_detected"], m["false_alarm_runs"], m["tolerance"]) == (detected, false, tol)
+    assert event_metrics(pred, y, 2)["events"][0]["delay"] == 3
+    early = np.array([1, 0, 0, 0, 0, 0, 0, 0])
+    assert event_metrics(early, y, 5)["false_alarm_runs"] == 1  # an alarm before the event is not credited
+
+    rng = np.random.default_rng(4)
+    x = rng.normal(size=800)
+    labels = np.zeros(800, int)
+    x[400:] += 1.5  # a sustained shift, labelled only on its first 3 samples: a slow detector alarms after them
+    labels[400:403] = 1
+    for alg, kw in (("streaming_detector", {"method": "cusum", "warmup": 100}),
+                    ("time_series_anomalies", {"window": 50})):
+        outs = {t: run(E, alg, series=x.tolist(), labels=labels.tolist(), event_tolerance=t, **kw).outputs
+                for t in (0, 40)}
+        for t, o in outs.items():
+            pred = np.zeros(800, int)
+            pred[np.asarray(o["anomaly_indices"], int)] = 1
+            assert o["metrics"]["event_level"] == event_metrics(pred, labels, t)  # passed through unchanged
+        if alg == "streaming_detector":  # CUSUM first alarms 4 samples after onset, after the 3 labelled samples
+            assert outs[0]["metrics"]["event_level"]["events_detected"] == 0
+            assert outs[40]["metrics"]["event_level"]["events_detected"] == 1
+            assert outs[40]["metrics"]["event_level"]["events"][0]["delay"] == 4

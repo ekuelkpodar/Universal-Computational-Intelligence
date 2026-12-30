@@ -43,31 +43,34 @@ def _runs(b: np.ndarray) -> list[tuple[int, int]]:
     return list(zip(np.flatnonzero(d == 1).tolist(), (np.flatnonzero(d == -1) - 1).tolist(), strict=True))
 
 
-def event_metrics(pred: np.ndarray, y: np.ndarray) -> dict[str, Any]:
+def event_metrics(pred: np.ndarray, y: np.ndarray, tolerance: int = 0) -> dict[str, Any]:
     """Event-level scores, in index order: an event is a maximal run of positive labels and is detected when at
-    least one alarm falls inside it (delay = first alarm - event start); an alarm run is false when it overlaps
-    no event."""
+    least one alarm falls inside it or within ``tolerance`` samples after its end (delay = first alarm - event
+    start); an alarm run is false when it overlaps no such tolerance-extended event window."""
     events, alarm_runs = _runs(y == 1), _runs(pred == 1)
+    windows = [(a, min(b + tolerance, len(pred) - 1)) for a, b in events]
     per_event, delays = [], []
-    for a, b in events:
-        hits = np.flatnonzero(pred[a:b + 1])
+    for (a, b), (_, bw) in zip(events, windows, strict=True):
+        hits = np.flatnonzero(pred[a:bw + 1])
         delay = int(hits[0]) if hits.size else None
         per_event.append({"start": a, "end": b, "detected": delay is not None, "delay": delay})
         if delay is not None:
             delays.append(delay)
-    false_runs = [r for r in alarm_runs if not any(r[0] <= b and a <= r[1] for a, b in events)]
+    false_runs = [r for r in alarm_runs if not any(r[0] <= b and a <= r[1] for a, b in windows)]
     return {"n_events": len(events), "events_detected": len(delays),
             "event_recall": len(delays) / len(events) if events else None,
             "n_alarm_runs": len(alarm_runs), "false_alarm_runs": len(false_runs),
             "event_precision": (len(alarm_runs) - len(false_runs)) / len(alarm_runs) if alarm_runs else None,
             "mean_delay": float(np.mean(delays)) if delays else None,
             "max_delay": int(max(delays)) if delays else None, "events": per_event[:200],
-            "definition": "event = maximal run of consecutive positive labels; detected if an alarm falls inside it; "
-                          "delay counted in samples from the event start; false alarm run = alarm run overlapping "
-                          "no event"}
+            "tolerance": tolerance,
+            "definition": "event = maximal run of consecutive positive labels; detected if an alarm falls inside it "
+                          "or within `tolerance` samples after its end; delay counted in samples from the event start; "
+                          "false alarm run = alarm run overlapping no tolerance-extended event"}
 
 
-def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | None) -> dict[str, Any] | None:
+def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | None,
+            tolerance: int = 0) -> dict[str, Any] | None:
     if y is None:
         return None
     from sklearn.metrics import (
@@ -87,7 +90,7 @@ def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | No
                            "n_true_anomalies": int(yt.sum()), "n_flagged": int(pred.sum()),
                            "confusion": {"tp": int(((yt == 1) & (pred == 1)).sum()), "fp": int(((yt == 0) & (pred == 1)).sum()),
                                          "fn": int(((yt == 1) & (pred == 0)).sum()), "tn": int(((yt == 0) & (pred == 0)).sum())}}
-    res["event_level"] = event_metrics(np.asarray(pred).astype(int), yt)
+    res["event_level"] = event_metrics(np.asarray(pred).astype(int), yt, tolerance)
     s = np.nan_to_num(scores, nan=-np.inf)
     if 0 < yt.sum() < len(yt) and np.all(np.isfinite(s)):
         res["roc_auc"] = float(roc_auc_score(yt, s))
@@ -108,12 +111,13 @@ def _alerts(idx: np.ndarray, scores: np.ndarray, explain, limit: int = 100) -> l
     return [{"index": int(i), "score": float(scores[i]), "explanation": explain(int(i))} for i in order]
 
 
-def _finish(out: Out, scores: np.ndarray, thr: float, labels: list | None, explain, x_plot: np.ndarray | None = None) -> Out:
+def _finish(out: Out, scores: np.ndarray, thr: float, labels: list | None, explain, x_plot: np.ndarray | None = None,
+            tolerance: int = 0) -> Out:
     pred = (scores > thr).astype(int)
     idx = np.flatnonzero(pred)
     out.outputs.update({"scores": scores, "threshold": thr, "labels": pred, "n_anomalies": int(pred.sum()),
                         "anomaly_indices": idx, "alerts": _alerts(idx, scores, explain)})
-    m = metrics(scores, pred, labels)
+    m = metrics(scores, pred, labels, tolerance=tolerance)
     if m is not None:
         out.outputs["metrics"] = m
     out.check("scores_finite", bool(np.all(np.isfinite(scores))), severity="warning")
@@ -149,16 +153,16 @@ def _observed(values, name: str, policy: str) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _finish_observed(out: Out, scores_obs: np.ndarray, thr: float, labels, explain_obs, x_full: np.ndarray,
-                     mask: np.ndarray) -> Out:
+                     mask: np.ndarray, tolerance: int = 0) -> Out:
     """_finish on the full series when only observed points were scored: missing points get NaN scores, are never
     alarms and are excluded from label metrics."""
     obs_idx = np.flatnonzero(mask)
     full = np.full(mask.size, np.nan)
     full[obs_idx] = scores_obs
     if mask.all():
-        return _finish(out, scores_obs, thr, labels, explain_obs, x_full)
+        return _finish(out, scores_obs, thr, labels, explain_obs, x_full, tolerance=tolerance)
     lab_obs = None if labels is None else [labels[i] for i in obs_idx] if len(labels) == mask.size else labels
-    _finish(out, scores_obs, thr, lab_obs, explain_obs, x_full[mask])
+    _finish(out, scores_obs, thr, lab_obs, explain_obs, x_full[mask], tolerance=tolerance)
     pred = np.zeros(mask.size, dtype=int)
     pred[obs_idx] = out.outputs["labels"]
     out.outputs.update({"scores": full, "labels": pred, "anomaly_indices": obs_idx[out.outputs["anomaly_indices"]],
@@ -237,6 +241,8 @@ class TSInputs(Inputs):
     max_anomaly_fraction: float = Field(0.05, gt=0, le=0.49)
     alpha: float = Field(0.05, gt=0, lt=0.5)
     labels: list[int] | None = None
+    event_tolerance: int = Field(0, ge=0, le=100_000, description="event metrics: an alarm up to this many samples "
+                                                                    "after a labelled event still detects it")
     missing: Missing = Field("reject", description="NaN/null values: 'reject' refuses the input; 'skip' (rolling_robust_z "
                                                    "only) leaves them unscored and scores a point only when at least "
                                                    "half of its trailing window is observed")
@@ -274,6 +280,8 @@ class StreamInputs(Inputs):
     warmup: int = Field(50, ge=2)
     true_change_point: int | None = None
     labels: list[int] | None = None
+    event_tolerance: int = Field(0, ge=0, le=100_000, description="event metrics: an alarm up to this many samples "
+                                                                    "after a labelled event still detects it")
 
 
 class CPInputs(Inputs):
@@ -571,7 +579,8 @@ class AnomalyDetectionEngine(Engine):
             if gaps:
                 obs_idx = np.flatnonzero(observed)
                 return _finish_observed(out, scores[observed], thr, p.labels,
-                                        lambda k: explain(int(obs_idx[k])), x, observed)
+                                        lambda k: explain(int(obs_idx[k])), x, observed,
+                                        tolerance=p.event_tolerance)
         else:
             from statsmodels.tsa.seasonal import STL
 
@@ -614,7 +623,7 @@ class AnomalyDetectionEngine(Engine):
 
             def explain(i):
                 return f"STL residual {resid[i]:.4g} ({z[i]:+.1f} robust SD) after removing trend {stl.trend[i]:.4g} and seasonal {stl.seasonal[i]:.4g}"
-        return _finish(out, scores, thr, p.labels, explain, x)
+        return _finish(out, scores, thr, p.labels, explain, x, tolerance=p.event_tolerance)
 
     # ------------------------------------------------------------------ contextual
     @algorithm("contextual_anomalies", inputs=ContextInputs, capabilities=["contextual_anomalies", "group_robust_z"],
@@ -969,7 +978,7 @@ class AnomalyDetectionEngine(Engine):
             out.outputs["detection_delay"] = (after[0] - p.true_change_point) if after else None
             out.outputs["false_alarms_before_change"] = len([a for a in alarms if a < p.true_change_point])
         out.assumptions.append("Reference statistics estimated from the warm-up segment, assumed anomaly-free.")
-        return _finish(out, scores, thr, p.labels, explain, x)
+        return _finish(out, scores, thr, p.labels, explain, x, tolerance=p.event_tolerance)
 
     # ------------------------------------------------------------------ change points
     @algorithm("change_points", inputs=CPInputs, capabilities=["change_point_detection", "pelt", "binary_segmentation", "regime_shift"],

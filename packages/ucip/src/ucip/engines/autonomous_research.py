@@ -95,13 +95,21 @@ class AutonomousResearchEngine(Engine):
         pom_samples = res.pop("pom_samples")
         res["n_pom_samples_returned"] = len(pom_samples)
         out = Out(res, assumptions=["Posterior is approximate; its accuracy depends on the tolerance and summary statistics"])
-        for nme, s in res["abc_posterior"].items():
+        reproduced = res["n_joint_accepted"] > 0
+        if not reproduced:
+            # rejection ABC keeps the nearest quantile whatever its distance: with no sample inside the tolerances
+            # those draws are the closest misses, not a posterior, and must not be reported as credible intervals
+            res["abc_posterior_note"] = ("not a posterior: no sample reproduced all patterns within tolerance; these are "
+                                         "the nearest-quantile draws, shown only to locate the closest misses")
+        for nme, s in (res["abc_posterior"].items() if reproduced else ()):
             out.uncertainty.append(UncertaintyEstimate(quantity=nme, kind="credible_interval", lower=s["q025"], upper=s["q975"],
                                                        level=0.95, source="parameter", method="rejection ABC",
                                                        interpretation="approximate posterior given priors, patterns and tolerances"))
         out.check("simulations_succeeded", res["n_failed_simulations"] < 0.5 * p.n_samples,
                   {"failed": res["n_failed_simulations"]}, severity="warning")
         out.check("some_samples_accepted", res["abc_n_accepted"] > 1, res["abc_n_accepted"])
+        out.check("patterns_reproduced", reproduced, {"n_joint_accepted": res["n_joint_accepted"],
+                                                      "best_distance": (res.get("best_fit") or {}).get("distance")})
         if res["n_joint_accepted"] == 0:
             out.warnings.append("No parameter set reproduced all patterns within tolerance: the model structure may be "
                                 "inadequate, or the tolerances or priors too narrow.")

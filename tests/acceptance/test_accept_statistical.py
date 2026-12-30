@@ -210,3 +210,49 @@ def test_cluster_robust_standard_errors_match_the_sandwich(run):
                 {"robust_se": "cluster", "clusters": [0, 1]}, {"clusters": list(range(N))}):
         assert run("statistical", "regression", expect_success=False, X={"x": x.tolist()}, y=y.tolist(),
                    **bad).status.value == "failed", bad
+
+
+@pytest.mark.acceptance(engine="statistical", kind="reference",
+                        reference="sandwich (X'X)^-1 X' Omega X (X'X)^-1 written out in numpy: HC0 Omega = diag(e^2), "
+                                  "HC1 = HC0 * n/(n-k), HC2 diag(e^2/(1-h)), HC3 diag(e^2/(1-h)^2); Newey-West meat "
+                                  "S0 + sum_l (1 - l/(L+1)) (S_l + S_l'), S_l = sum_t e_t e_{t-l} x_t x_{t-l}'")
+def test_heteroskedasticity_and_hac_sandwiches_match_closed_forms(run):
+    rng = np.random.default_rng(12)
+    n = 80
+    x1, x2 = rng.normal(size=n), rng.uniform(-2, 2, n)
+    u = np.zeros(n)
+    for t in range(1, n):  # AR(1) errors with heteroskedastic innovations
+        u[t] = 0.6 * u[t - 1] + rng.normal() * (0.5 + abs(x2[t]))
+    y = 1 + 2 * x1 - x2 + u
+    X = np.column_stack([np.ones(n), x1, x2])
+    k = X.shape[1]
+    bread = np.linalg.inv(X.T @ X)
+    e = y - X @ (bread @ X.T @ y)
+    h = np.einsum("ij,jk,ik->i", X, bread, X)
+
+    def sandwich(meat):
+        return np.sqrt(np.diag(bread @ meat @ bread))
+
+    def hc(w):
+        return sandwich((X * (w * e ** 2)[:, None]).T @ X)
+
+    lags = 3
+    meat = (X * (e ** 2)[:, None]).T @ X
+    for lag in range(1, lags + 1):
+        s_l = (X[lag:] * (e[lag:] * e[:-lag])[:, None]).T @ X[:-lag]
+        meat += (1 - lag / (lags + 1)) * (s_l + s_l.T)
+    ref = {"HC0": hc(np.ones(n)), "HC1": hc(np.full(n, n / (n - k))), "HC2": hc(1 / (1 - h)),
+           "HC3": hc(1 / (1 - h) ** 2), "HAC": sandwich(meat)}
+    names = ["const", "x1", "x2"]
+    for cov, se_ref in ref.items():
+        extra = {"hac_maxlags": lags} if cov == "HAC" else {}
+        o = run("statistical", "regression", X={"x1": x1.tolist(), "x2": x2.tolist()}, y=y.tolist(), robust_se=cov,
+                **extra).outputs
+        se = np.array([o["coefficients"][nm]["std_error"] for nm in names])
+        np.testing.assert_allclose(se, se_ref, rtol=1e-10, err_msg=cov)
+        assert o["covariance_type"] == cov
+    assert ref["HC0"][1] < ref["HC1"][1] and ref["HC2"][1] < ref["HC3"][1]  # the corrections are ordered
+    default = run("statistical", "regression", X={"x1": x1.tolist()}, y=y.tolist(), robust_se="HAC").outputs
+    assert default["hac_maxlags"] == int(np.floor(4 * (n / 100) ** (2 / 9)))  # Newey-West (1994) rule: 3 at n = 80
+    bad = run("statistical", "regression", expect_success=False, X={"x1": x1.tolist()}, y=y.tolist(), hac_maxlags=2)
+    assert "only used with robust_se='HAC'" in bad.errors[0]

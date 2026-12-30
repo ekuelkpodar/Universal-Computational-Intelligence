@@ -161,3 +161,71 @@ def test_3dvar_without_observations_returns_the_background(run):
     assert r.outputs["analysis"] == pytest.approx([1.0, 2.0])
     assert any("the background" in w for w in r.warnings)
     assert {c["name"]: c["passed"] for c in r.validation.checks}["has_observations"] is False
+
+
+def _cv_problem(T=120, seed=3, deterministic=False):
+    rng = np.random.default_rng(seed)
+    F = np.array([[1.0, 1.0], [0.0, 1.0]])
+    x = np.array([0.0, 0.3])
+    xs, ys = [], []
+    for k in range(T):
+        if k and not deterministic:
+            x = F @ x + rng.normal(0, [0.05, 0.05])
+        elif k:
+            x = F @ x
+        xs.append(x.copy())
+        ys.append([x[0] + rng.normal(0, 0.5)])
+    return F, np.array(xs), np.array(ys)
+
+
+_CV_MODELS = {"kalman_filter": {"transition_matrix": [[1, 1], [0, 1]], "observation_matrix": [[1, 0]]},
+              **{a: {"transition": {"p": "p+v", "v": "v"}, "observation": {"y": "p"}}
+                 for a in ("extended_kalman_filter", "unscented_kalman_filter", "ensemble_kalman_filter",
+                           "particle_filter")}}
+
+
+@pytest.mark.acceptance(engine="data_assimilation", kind="reference",
+                        reference="open loop = F^k x0 and filter forecast = H F x^a_{k-1}, computed in numpy; for the "
+                                  "linear KF the forecast residuals are its innovations, so their RMS must equal the "
+                                  "reported filter_forecast_observation_rmse; with 40% dropout every filter beats the "
+                                  "open loop on a drifting constant-velocity target")
+@pytest.mark.parametrize("alg", list(_CV_MODELS))
+def test_open_loop_baseline_under_dropout(run, alg):
+    F, xs, ys = _cv_problem()
+    obs = [[None] if k % 5 in (1, 3) else list(y) for k, y in enumerate(ys)]  # 40% of steps missing
+    r = run(E, alg, state_vars=["p", "v"], Q=[0.0025, 0.0025], R=0.25, x0=[0, 0], P0=[1, 1], observations=obs,
+            x_true=xs.tolist(), **_CV_MODELS[alg])
+    o = r.outputs
+    ol = o["open_loop"]
+    ref_ol = np.array([np.linalg.matrix_power(F, k) @ np.zeros(2) for k in range(len(ys))])
+    np.testing.assert_allclose(ol["open_loop_mean"], ref_ol, atol=1e-12)
+    Y = np.array([[np.nan if v[0] is None else v[0]] for v in obs])
+    est = np.asarray(o["filtered_mean"])
+    fc = np.array([(F @ est[k - 1])[0] for k in range(1, len(ys))])
+    m = np.isfinite(Y[1:, 0])
+    assert ol["n_compared_values"] == int(m.sum())
+    assert ol["filter_forecast_observation_rmse"] == pytest.approx(np.sqrt(np.mean((fc[m] - Y[1:, 0][m]) ** 2)),
+                                                                   rel=1e-10)
+    assert ol["open_loop_observation_rmse"] == pytest.approx(np.sqrt(np.mean(Y[1:, 0][m] ** 2)), rel=1e-10)
+    if alg == "kalman_filter":
+        innov = np.asarray(o["innovations"], float)[1:, 0]
+        assert ol["filter_forecast_observation_rmse"] == pytest.approx(np.sqrt(np.nanmean(innov ** 2)), rel=1e-10)
+    assert ol["state_skill_vs_open_loop"] > 0.9 and ol["observation_skill_vs_open_loop"] > 0.9
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["forecast_beats_open_loop"] is True
+
+
+@pytest.mark.acceptance(engine="data_assimilation", kind="failure",
+                        reference="deterministic truth started at a known x0, so the open loop is exact; a filter told "
+                                  "R = 1e-6 when the noise SD is 0.5 chases the noise, and its forecasts fit the data "
+                                  "worse than the open loop: the check fails and a warning names the cause")
+def test_open_loop_flags_an_assimilation_that_degrades_the_state(run):
+    F, xs, ys = _cv_problem(deterministic=True)
+    r = run(E, "kalman_filter", state_vars=["p", "v"], transition_matrix=F.tolist(), observation_matrix=[[1, 0]],
+            Q=[1e-8, 1e-8], R=1e-6, x0=[0, 0.3], P0=[1e-6, 1e-6], observations=ys.tolist(), x_true=xs.tolist())
+    ol = r.outputs["open_loop"]
+    assert ol["filter_forecast_observation_rmse"] > ol["open_loop_observation_rmse"]
+    assert ol["observation_skill_vs_open_loop"] < 0
+    # the open loop is exact here, so a state skill relative to it is undefined, not a number
+    assert ol["open_loop_error"]["total_rmse"] < 1e-12 and ol["state_skill_vs_open_loop"] is None
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["forecast_beats_open_loop"] is False
+    assert any("worse than the model run with no assimilation" in w for w in r.warnings)

@@ -155,7 +155,8 @@ def test_rank_candidates_against_brute_force(run):
 
 @pytest.mark.acceptance(engine="autonomous_research", kind="edge",
                         reference="a failed winning candidate (NaN or inf held-out error) is rejected, not ranked first; "
-                                  "POM with an unattainable pattern reports zero joint acceptance and warns")
+                                  "POM with an unattainable pattern reports zero joint acceptance, warns, fails validation "
+                                  "and reports no credible intervals")
 def test_failed_candidates_and_unattainable_patterns(run):
     for bad in (float("nan"), float("inf")):
         r = run(E, "rank_candidates", expect_success=False,
@@ -171,6 +172,10 @@ def test_failed_candidates_and_unattainable_patterns(run):
     assert any("No parameter set reproduced all patterns" in w for w in p.warnings)
     assert o["best_fit"]["parameters"]["K"] <= 150  # the nearest sample stays inside the prior, far from the pattern
     assert o["best_fit"]["distance"] > 800
+    # the nearest-quantile ABC draws are not a posterior: no credible intervals, a failed check, failed validation
+    assert "not a posterior" in o["abc_posterior_note"] and p.uncertainty == []
+    assert {c["name"]: c["passed"] for c in p.validation.checks}["patterns_reproduced"] is False
+    assert p.validation.state.value == "failed"
 
 
 @pytest.mark.acceptance(engine="autonomous_research", kind="edge",

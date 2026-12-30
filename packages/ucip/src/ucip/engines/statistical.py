@@ -119,7 +119,11 @@ class RegressionInputs(Inputs):
     model: Literal["ols", "logistic", "glm"] = "ols"
     family: Literal["gaussian", "binomial", "poisson", "gamma"] = "gaussian"
     add_intercept: bool = True
-    robust_se: Literal["none", "HC3", "cluster"] = "none"
+    robust_se: Literal["none", "HC0", "HC1", "HC2", "HC3", "HAC", "cluster"] = Field(
+        "none", description="HC0 (White), HC1 (HC0 * n/(n-k)), HC2 (1/(1-h_ii)), HC3 (1/(1-h_ii)^2), HAC (Newey-West, "
+                            "Bartlett kernel, rows in time order), cluster (CR1)")
+    hac_maxlags: int | None = Field(None, ge=0, description="HAC lag truncation; default floor(4 (n/100)^(2/9)) "
+                                                            "(Newey and West 1994)")
     clusters: list[str | int] | None = Field(None, description="cluster label per observation (robust_se='cluster'): "
                                                               "CR1 sandwich, t inference with G - 1 df")
     confidence_level: float = Field(0.95, gt=0.5, lt=1)
@@ -507,7 +511,16 @@ class StatisticalEngine(Engine):
         if y.size <= X.shape[1]:
             raise InputValidationError("need more observations than parameters")
         alpha = 1 - p.confidence_level
-        kw: dict = {"cov_type": "HC3"} if p.robust_se == "HC3" else {}
+        kw: dict = {"cov_type": p.robust_se} if p.robust_se in ("HC0", "HC1", "HC2", "HC3") else {}
+        hac_lags = None
+        if p.robust_se == "HAC":
+            hac_lags = p.hac_maxlags if p.hac_maxlags is not None else int(np.floor(4 * (y.size / 100) ** (2 / 9)))
+            if hac_lags >= y.size:
+                raise InputValidationError(f"hac_maxlags must be below the number of observations ({y.size})")
+            # plain Newey-West: Bartlett weights 1 - l/(L+1), no n/(n-k) small-sample factor
+            kw = {"cov_type": "HAC", "cov_kwds": {"maxlags": hac_lags, "kernel": "bartlett", "use_correction": False}}
+        elif p.hac_maxlags is not None:
+            raise InputValidationError("hac_maxlags is only used with robust_se='HAC'")
         n_clusters = None
         if p.robust_se == "cluster":
             if p.clusters is None or len(p.clusters) != y.size:
@@ -569,6 +582,10 @@ class StatisticalEngine(Engine):
                                 f"{[n for i, n in enumerate(names) if unidentified[i]]} are not identifiable. Their "
                                 "estimates are one (minimum-norm) solution among infinitely many and carry no "
                                 "standard error, p-value or interval; drop or combine the collinear predictors")
+        if hac_lags is not None:
+            res["hac_maxlags"] = hac_lags
+            out.assumptions.append("HAC: observations are in time order and serial correlation dies out within "
+                                   f"{hac_lags} lags")
         if n_clusters is not None:
             res["n_clusters"] = n_clusters
             res["inference_df"] = n_clusters - 1
@@ -576,16 +593,17 @@ class StatisticalEngine(Engine):
                 out.warnings.append(f"only {n_clusters} clusters: CR1 cluster-robust standard errors are biased "
                                     "downward with few clusters, so intervals may be too narrow (consider a wild "
                                     "cluster bootstrap)")
-        if p.robust_se == "HC3" and p.model == "ols":
-            # HC3 weights each squared residual by 1 / (1 - h_ii)^2. A point with h_ii = 1 is fitted exactly (residual
-            # 0), so its contribution is 0 / 0: the robust covariance, and every SE, CI and p-value, is not estimable.
+        if p.robust_se in ("HC2", "HC3") and p.model == "ols":
+            # HC2/HC3 weight each squared residual by 1 / (1 - h_ii) or 1 / (1 - h_ii)^2. A point with h_ii = 1 is fitted
+            # exactly (residual 0), so its contribution is 0 / 0: the robust covariance, and every SE, CI and p-value,
+            # is not estimable.
             q = np.linalg.qr(X)[0]
             h = np.sum(q * q, axis=1)
             res["max_leverage"] = float(h.max())
             bad = np.flatnonzero(h > 1 - 1e-8)
-            out.check("hc3_leverage_below_one", bad.size == 0, res["max_leverage"])
+            out.check(f"{p.robust_se.lower()}_leverage_below_one", bad.size == 0, res["max_leverage"])
             if bad.size:
-                out.warnings.append(f"HC3 is not estimable: observations {bad.tolist()} have leverage 1 (each is fitted "
+                out.warnings.append(f"{p.robust_se} is not estimable: observations {bad.tolist()} have leverage 1 (each is fitted "
                                     "exactly), so the reported robust standard errors, intervals and p-values are "
                                     "meaningless; remove or model these points, or use robust_se='none'")
         for n, c in coefs.items():

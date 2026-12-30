@@ -1206,6 +1206,70 @@ The fixes:
 * An investigation that needs 14 jobs starts exactly 10 under `max_jobs = 10`.
 * Research projects with budgets of 12 and 17 stay within them, and the investigation receives the remainder.
 
+### CI coverage failure on 9a545aa, e0244b5 and 8cfd669
+
+The tests passed on all three, but `check_coverage.py` failed CI. The data-assimilation row listed
+`test_missing_observation_coverage_is_reported` by its bare name. The test is parametrized, so the trace
+records only `[kalman_filter-extra0]` and the other IDs, and the bare name reads as "not run". The full suite at
+8cfd669 (trace19) gave the same single problem. The row now lists the six parametrized IDs, and the new
+parametrized open-loop test is listed the same way. Every required ID in the matrix is checked as collectable
+by pytest.
+
+### POM without a reproduced pattern fails validation
+
+When no parameter set reproduced all patterns, `pattern_oriented_modeling` still returned the nearest-quantile
+rejection-ABC draws as credible intervals, and validation passed with only a warning. Those draws are the
+closest misses, not a posterior. Now, in that case:
+* no uncertainty estimates are reported;
+* `abc_posterior_note` says what the draws are;
+* a `patterns_reproduced` check fails, so validation fails.
+
+A reachable pattern still passes: 18 of 200 samples were jointly accepted and 2 intervals reported. The
+acceptance test with an unattainable pattern asserts the failure.
+
+### Anomaly event tolerance window
+
+`event_metrics` takes `tolerance`. An alarm up to that many samples after a labelled event still detects it,
+and is not counted as a false alarm run. `time_series_anomalies` and `streaming_detector` expose it as
+`event_tolerance`, defaulting to 0, which keeps the previous definition.
+
+The worked case is counted by hand. In the engine case, a 1.5 SD shift is labelled on only its first 3
+samples: CUSUM alarms at onset + 4, so the event is missed at tolerance 0 and detected with delay 4 at
+tolerance 40.
+
+### Nested CV inner seeds
+
+In `hyperparameter_search` with `nested_folds`, every outer fold's inner splitter and random search reused the
+outer seed. Each outer fold now gets its own seed, derived from `SeedSequence([seed, 2, i])`. The seeds are
+reported as `nested_cv.inner_seeds`.
+
+### HC0 to HC2 and Newey-West HAC
+
+`regression` gains `robust_se` values HC0, HC1, HC2 and HAC, plus `hac_maxlags`. HAC uses the Bartlett kernel
+and no small-sample factor; its default lag is floor(4 (n/100)^(2/9)). The leverage-one check now covers HC2
+as well as HC3.
+
+`test_heteroskedasticity_and_hac_sandwiches_match_closed_forms` writes each sandwich out in numpy, on AR(1)
+heteroskedastic errors with n = 80, and matches all five estimators to 1e-10.
+
+### Data-assimilation open-loop baseline
+
+The KF, EKF, UKF, EnKF and particle filter now report `open_loop`: the model run from x0 with no updates. It
+contains:
+* `open_loop_observation_rmse`, the open loop against y_k;
+* `filter_forecast_observation_rmse`, from the one-step forecast h(f(x^a_{k-1})) against y_k, for k >= 1 at
+  observed entries;
+* an observation skill score and, given `x_true`, a state skill score; the state skill is None when the open
+  loop is exact;
+* a check, `forecast_beats_open_loop`, with a warning when the assimilation degrades the state.
+
+Tests:
+* `test_open_loop_baseline_under_dropout` covers all five filters with 40% dropout. It checks the open loop
+  against F^k x0 and the forecast RMSE against a numpy recomputation; for the KF it also checks the RMS of the
+  innovations. Every filter scores above 0.9 on both skills.
+* `test_open_loop_flags_an_assimilation_that_degrades_the_state` uses a filter told R = 1e-6 when the noise SD
+  is 0.5. It chases the noise, its forecasts fit worse than the exact open loop, and the check fails.
+
 ### Cache identity covers shared helpers
 
 The implementation fingerprint in the cache key and the execution identity hashed only the engine's own module

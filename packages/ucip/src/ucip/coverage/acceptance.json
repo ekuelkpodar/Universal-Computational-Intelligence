@@ -55,7 +55,7 @@
       "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
       "known_failures": [],
       "gaps": [
-        "HC3 and cluster-robust (CR1) only; no HC0-HC2, HAC or wild cluster bootstrap",
+        "no wild cluster bootstrap; HAC uses the Bartlett kernel only, with no automatic (data-driven) bandwidth",
         "an exactly collinear design returns one minimum-norm solution; the non-identifiable coefficients are flagged, with no SE, p-value or interval"
       ],
       "required_tests": [
@@ -64,7 +64,8 @@
         "tests/acceptance/test_accept_statistical.py::test_coverage_under_heteroscedasticity",
         "tests/acceptance/test_accept_statistical.py::test_degenerate_designs",
         "tests/acceptance/test_accept_statistical.py::test_effect_sizes_match_their_definitions",
-        "tests/acceptance/test_accept_statistical.py::test_hc3_leverage_one_point_is_flagged"
+        "tests/acceptance/test_accept_statistical.py::test_hc3_leverage_one_point_is_flagged",
+        "tests/acceptance/test_accept_statistical.py::test_heteroskedasticity_and_hac_sandwiches_match_closed_forms"
       ]
     },
     {
@@ -329,7 +330,7 @@
       "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
       "known_failures": [],
       "gaps": [
-        "nested CV only in hyperparameter_search (not model_selection); the inner search reuses the outer seed"
+        "nested CV only in hyperparameter_search (not model_selection)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_machine_learning.py::test_affine_feature_rescaling_invariance",
@@ -670,7 +671,7 @@
       "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
       "known_failures": [],
       "gaps": [
-        "event metrics have no detection-tolerance window (an alarm just after an event counts as false); with missing='skip' events are runs over observed indices",
+        "the event tolerance window (event_tolerance) is available on time_series_anomalies and streaming_detector only; with missing='skip' events are runs over observed indices",
         "missing values supported (missing='skip') only in statistical_outliers and rolling_robust_z; multivariate, STL and other detectors still require complete data",
         "fixed-reference CUSUM reports benign level drift as sustained alarms (documented)"
       ],
@@ -679,7 +680,8 @@
         "tests/acceptance/test_accept_anomaly_detection.py::test_cusum_events_delay_and_false_alarm_rate",
         "tests/acceptance/test_accept_anomaly_detection.py::test_event_level_metrics",
         "tests/acceptance/test_accept_anomaly_detection.py::test_missing_data_and_short_series_are_rejected",
-        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_values_are_skipped_not_scored"
+        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_values_are_skipped_not_scored",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_event_detection_tolerance_window"
       ]
     },
     {
@@ -726,15 +728,25 @@
       "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
       "known_failures": [],
       "gaps": [
-        "EnKF/UKF/PF not compared with open loop under dropout",
-        "no built-in open-loop baseline"
+        "the open-loop baseline is built into the five sequential filters only (not 3D-Var, 4D-Var or ode_sequential_assimilation)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_data_assimilation.py::test_3dvar_without_observations_returns_the_background",
         "tests/acceptance/test_accept_data_assimilation.py::test_degenerate_observations",
         "tests/acceptance/test_accept_data_assimilation.py::test_forecast_errors_vs_open_loop_baseline",
         "tests/acceptance/test_accept_data_assimilation.py::test_innovation_statistics_with_dropout",
-        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported"
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[kalman_filter-extra0]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[extended_kalman_filter-extra1]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[unscented_kalman_filter-extra2]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[ensemble_kalman_filter-extra3]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[particle_filter-extra4]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[variational_4dvar-extra5]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[extended_kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[unscented_kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[ensemble_kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[particle_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_flags_an_assimilation_that_degrades_the_state"
       ]
     },
     {
@@ -784,8 +796,7 @@
       "known_failures": [],
       "gaps": [
         "failure injected by monkeypatching; no built-in fault-injection hook",
-        "the cache key's implementation fingerprint covers the engine and every ucip module it imports (statically, transitively); a fault outside that code (an in-memory patch, the OS, hardware) can still be hidden by a cached success",
-        "POM with an unattainable pattern still returns an ABC posterior with validation 'passed' (warning only)"
+        "the cache key's implementation fingerprint covers the engine and every ucip module it imports (statically, transitively); a fault outside that code (an in-memory patch, the OS, hardware) can still be hidden by a cached success"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_autonomous_research.py::test_failed_candidates_and_unattainable_patterns",

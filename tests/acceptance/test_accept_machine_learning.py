@@ -193,6 +193,7 @@ def test_nested_cv_removes_selection_optimism(run):
     o = r.outputs
     n = o["nested_cv"]
     assert len(n["folds"]) == 5 and len(n["selected_params"]) == 5
+    assert len(set(n["inner_seeds"])) == 5  # each outer fold's inner search has its own recorded seed
     assert n["mean"] == pytest.approx(np.mean(n["folds"])) and n["optimism"] == pytest.approx(o["best_score"] - n["mean"])
     assert o["best_score"] > n["mean"]  # selection on the same folds is optimistic
     assert abs(n["mean"] - 0.5) < 0.15  # nested estimate is near chance (sd of a 120-row accuracy ~0.046)
