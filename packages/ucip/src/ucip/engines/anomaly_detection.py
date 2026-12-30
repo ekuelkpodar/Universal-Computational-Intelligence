@@ -37,6 +37,36 @@ def robust_z(x: np.ndarray, center: float | None = None, scale: float | None = N
     return (x - med) / mad
 
 
+def _runs(b: np.ndarray) -> list[tuple[int, int]]:
+    """Maximal runs of True as (start, end) with end inclusive."""
+    d = np.diff(np.concatenate([[0], b.astype(np.int8), [0]]))
+    return list(zip(np.flatnonzero(d == 1).tolist(), (np.flatnonzero(d == -1) - 1).tolist(), strict=True))
+
+
+def event_metrics(pred: np.ndarray, y: np.ndarray) -> dict[str, Any]:
+    """Event-level scores, in index order: an event is a maximal run of positive labels and is detected when at
+    least one alarm falls inside it (delay = first alarm - event start); an alarm run is false when it overlaps
+    no event."""
+    events, alarm_runs = _runs(y == 1), _runs(pred == 1)
+    per_event, delays = [], []
+    for a, b in events:
+        hits = np.flatnonzero(pred[a:b + 1])
+        delay = int(hits[0]) if hits.size else None
+        per_event.append({"start": a, "end": b, "detected": delay is not None, "delay": delay})
+        if delay is not None:
+            delays.append(delay)
+    false_runs = [r for r in alarm_runs if not any(r[0] <= b and a <= r[1] for a, b in events)]
+    return {"n_events": len(events), "events_detected": len(delays),
+            "event_recall": len(delays) / len(events) if events else None,
+            "n_alarm_runs": len(alarm_runs), "false_alarm_runs": len(false_runs),
+            "event_precision": (len(alarm_runs) - len(false_runs)) / len(alarm_runs) if alarm_runs else None,
+            "mean_delay": float(np.mean(delays)) if delays else None,
+            "max_delay": int(max(delays)) if delays else None, "events": per_event[:200],
+            "definition": "event = maximal run of consecutive positive labels; detected if an alarm falls inside it; "
+                          "delay counted in samples from the event start; false alarm run = alarm run overlapping "
+                          "no event"}
+
+
 def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | None) -> dict[str, Any] | None:
     if y is None:
         return None
@@ -57,6 +87,7 @@ def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | No
                            "n_true_anomalies": int(yt.sum()), "n_flagged": int(pred.sum()),
                            "confusion": {"tp": int(((yt == 1) & (pred == 1)).sum()), "fp": int(((yt == 0) & (pred == 1)).sum()),
                                          "fn": int(((yt == 1) & (pred == 0)).sum()), "tn": int(((yt == 0) & (pred == 0)).sum())}}
+    res["event_level"] = event_metrics(np.asarray(pred).astype(int), yt)
     s = np.nan_to_num(scores, nan=-np.inf)
     if 0 < yt.sum() < len(yt) and np.all(np.isfinite(s)):
         res["roc_auc"] = float(roc_auc_score(yt, s))

@@ -1003,6 +1003,18 @@ scored only when at least half its window is observed. The thinly covered points
 * `skip` without gaps gives exactly the unskipped result;
 * STL refuses gaps.
 
+### Anomaly detection: event-level metrics
+
+Every labelled result now has `metrics.event_level`. Events are maximal runs of positive labels. For each event it
+reports whether an alarm falls inside it, and the delay from the event start. It also gives event recall, the
+number of alarm runs, false alarm runs (those overlapping no event), event precision, and mean and maximum delay.
+
+`test_event_level_metrics` checks a hand-counted case: 3 events, 2 detected with delays 2 and 0, and 4 alarm runs
+of which 2 are false. It then checks the engine's values for three planted 6-SD episodes against an independent
+count from the alarm indices.
+
+There is no tolerance window yet: an alarm just after an event counts as false.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

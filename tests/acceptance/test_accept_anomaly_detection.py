@@ -1,8 +1,8 @@
 """Acceptance tests for anomaly_detection: event-level detection, delay and false alarms of the online detectors under
 benign regime shifts, and the documented behaviour with missing data.
 
-The engine reports point-level metrics only; event-level quantities (first alarm per event, delay, alarms outside the
-event) are computed in the test from the returned alarm indices.
+With labels the engine reports point-level and event-level metrics; the streaming test also derives event quantities
+(first alarm per event, delay, alarms outside the event) from the returned alarm indices.
 """
 
 import math
@@ -140,3 +140,43 @@ def test_missing_values_are_skipped_not_scored(run):
     stl = run(E, "time_series_anomalies", expect_success=False, series=gappy, missing="skip",
               method="stl_residual", period=12)
     assert stl.status.value == "failed" and "gap-free" in stl.errors[0]
+
+
+@pytest.mark.acceptance(engine="anomaly_detection", kind="reference",
+                        reference="event-level metrics on hand-counted cases (events = maximal positive-label runs; "
+                                  "detected when an alarm falls inside; delay from the event start; alarm runs "
+                                  "overlapping no event are false); then the engine's event metrics for rolling "
+                                  "robust z on three planted level-shift episodes equal an independent count from "
+                                  "its alarm indices")
+def test_event_level_metrics(run):
+    from ucip.engines.anomaly_detection import event_metrics
+
+    y = np.array([0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0])
+    pred = np.array([1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1])
+    m = event_metrics(pred, y)
+    # events (1,3) hit at 3 (delay 2), (6,7) missed, (11,11) hit at 11 (delay 0); alarm runs (0,0) (3,4) (9,11) (13,13):
+    # (3,4) and (9,11) overlap events, (0,0) and (13,13) are false
+    assert (m["n_events"], m["events_detected"], m["n_alarm_runs"], m["false_alarm_runs"]) == (3, 2, 4, 2)
+    assert m["event_recall"] == pytest.approx(2 / 3) and m["event_precision"] == pytest.approx(0.5)
+    assert [e["delay"] for e in m["events"]] == [2, None, 0] and m["mean_delay"] == 1.0 and m["max_delay"] == 2
+    none = event_metrics(np.zeros(5, int), np.zeros(5, int))
+    assert none["event_recall"] is None and none["event_precision"] is None and none["n_events"] == 0
+
+    rng = np.random.default_rng(9)
+    x = rng.normal(size=1200)
+    labels = np.zeros(1200, int)
+    for a in (300, 600, 900):
+        x[a:a + 15] += 6.0
+        labels[a:a + 15] = 1
+    o = run(E, "time_series_anomalies", series=x.tolist(), window=50, labels=labels.tolist()).outputs
+    ev = o["metrics"]["event_level"]
+    alarms = set(np.asarray(o["anomaly_indices"], int).tolist())
+    ref_delays = [next((i - a for i in range(a, a + 15) if i in alarms), None) for a in (300, 600, 900)]
+    assert [e["delay"] for e in ev["events"]] == ref_delays
+    assert ev["events_detected"] == 3 and ev["max_delay"] == 0  # a 6 SD shift is flagged on its first sample
+    pred = np.zeros(1200, int)
+    pred[list(alarms)] = 1
+    d = np.diff(np.concatenate([[0], pred, [0]]))
+    runs = list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1) - 1, strict=True))
+    false = sum(not any(r0 <= a + 14 and a <= r1 for a in (300, 600, 900)) for r0, r1 in runs)
+    assert ev["n_alarm_runs"] == len(runs) and ev["false_alarm_runs"] == false
