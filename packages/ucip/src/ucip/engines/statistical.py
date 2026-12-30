@@ -506,8 +506,15 @@ class StatisticalEngine(Engine):
             raise InputValidationError("need more observations than parameters")
         alpha = 1 - p.confidence_level
         kw = {"cov_type": "HC3"} if p.robust_se == "HC3" else {}
+        # Coefficients with a component in the null space of X are not identifiable. Whether statsmodels' QR fit
+        # raises or returns NaN for them depends on the LAPACK build (numpy 2.4 raises, 2.5 returns NaN), so the
+        # rank-deficient case is decided here, the same way on every stack.
+        sv, Vt = np.linalg.svd(X, full_matrices=False)[1:]
+        x_rank = int(np.sum(sv > sv[0] * max(X.shape) * np.finfo(float).eps)) if sv.size and sv[0] > 0 else 0
+        unidentified = (np.any(np.abs(Vt[x_rank:]) > 1e-8, axis=0) if x_rank < X.shape[1]
+                        else np.zeros(X.shape[1], bool))
         if p.model == "ols":
-            fit = sm.OLS(y, X).fit(method="qr", **kw)
+            fit = sm.OLS(y, X).fit(method="qr" if x_rank == X.shape[1] else "pinv", **kw)
         elif p.model == "logistic":
             if not np.all(np.isin(y, [0, 1])):
                 raise InputValidationError("logistic regression needs y in {0, 1}")
@@ -519,6 +526,9 @@ class StatisticalEngine(Engine):
         ci = np.asarray(fit.conf_int(alpha))
         coefs = {n: {"estimate": float(fit.params[i]), "std_error": float(fit.bse[i]), "statistic": float(fit.tvalues[i]),
                      "p_value": float(fit.pvalues[i]), "ci": [float(ci[i, 0]), float(ci[i, 1])]} for i, n in enumerate(names)}
+        for i, n in enumerate(names):
+            if unidentified[i]:
+                coefs[n].update(std_error=None, statistic=None, p_value=None, ci=[None, None])
         qr = _ols_qr(X, y) if p.model == "ols" else None
         if qr is not None and p.robust_se == "none":
             # Householder QR with standard errors from R^-1, never from (X'X)^-1: this keeps ill-conditioned designs
@@ -534,6 +544,18 @@ class StatisticalEngine(Engine):
                      "aic": float(fit.aic), "bic": float(fit.bic), "log_likelihood": float(fit.llf),
                      "covariance_type": p.robust_se}
         out = Out(res)
+        if p.robust_se == "HC3" and p.model == "ols":
+            # HC3 weights each squared residual by 1 / (1 - h_ii)^2. A point with h_ii = 1 is fitted exactly (residual
+            # 0), so its contribution is 0 / 0: the robust covariance, and every SE, CI and p-value, is not estimable.
+            q = np.linalg.qr(X)[0]
+            h = np.sum(q * q, axis=1)
+            res["max_leverage"] = float(h.max())
+            bad = np.flatnonzero(h > 1 - 1e-8)
+            out.check("hc3_leverage_below_one", bad.size == 0, res["max_leverage"])
+            if bad.size:
+                out.warnings.append(f"HC3 is not estimable: observations {bad.tolist()} have leverage 1 (each is fitted "
+                                    "exactly), so the reported robust standard errors, intervals and p-values are "
+                                    "meaningless; remove or model these points, or use robust_se='none'")
         for n, c in coefs.items():
             out.uncertainty.append(UncertaintyEstimate(quantity=f"coef[{n}]", estimate=c["estimate"], lower=c["ci"][0],
                                                        upper=c["ci"][1], std=c["std_error"], level=p.confidence_level,

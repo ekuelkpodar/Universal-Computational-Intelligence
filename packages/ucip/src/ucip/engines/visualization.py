@@ -832,8 +832,22 @@ class VisualizationEngine(Engine):
         out = Out({"spec": spec, "n_points": len(t), "downsampled": len(t) > p.max_points,
                    "missing_values": {k: int(np.sum(~np.isfinite(a))) for k, a in series.items()}})
         if len(t) > p.max_points:
-            out.warnings.append(f"{len(t)} samples downsampled to {p.max_points} by uniform stride (peaks may be missed)")
+            out.warnings.append(f"{len(t)} samples downsampled to {p.max_points} by uniform stride (peaks may be missed "
+                                "in the chart; the table alternative keeps each bucket's minimum and maximum)")
         out.visualizations.append(spec)
+        # Accessible tabular alternative: one row per contiguous bucket of samples (at most max_points rows, capped by
+        # the table builder), with every series' min, max and mean so no stored extreme is lost.
+        buckets = [b for b in np.array_split(np.arange(len(t)), min(len(t), p.max_points)) if b.size]
+        cols = ["t", "t_end"] + [f"{k} {stat}" for k in series for stat in ("min", "max", "mean")]
+
+        def _stat(f, a):
+            a = a[np.isfinite(a)]
+            return float(f(a)) if a.size else None
+
+        rows = [[float(t[b[0]]), float(t[b[-1]])] + [_stat(f, series[k][b]) for k in series for f in (np.min, np.max, np.mean)]
+                for b in buckets]
+        out.visualizations.append(viz.table("Time series (table alternative: per-bucket min, max, mean)", cols, rows))
+        out.outputs["table_alternative_rows"] = len(rows)
         return out
 
     # ------------------------------------------------------------------ networks

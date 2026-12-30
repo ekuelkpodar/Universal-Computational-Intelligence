@@ -99,9 +99,6 @@ def test_missing_reading_equals_dropped_row(run):
 @pytest.mark.acceptance(engine="digital_twin", kind="edge",
                         reference="telemetry stops (null readings) after t=6 s and the twin is queried at t=11 s, 5 s after "
                                   "the last actual reading: a stale-state warning is required")
-@pytest.mark.xfail(strict=True, reason="known failure: no stale-state warning exists; the warnings list is empty and "
-                                       "the belief reports as_of_sample_time=10.0 although the last actual reading was "
-                                       "at t=6.0 (null rows count as samples), i.e. a 5 s-old state is not flagged")
 def test_stale_state_warning_after_outage(run):
     s = _stream(run, t_final=10)
     t = np.array(s["t"])
@@ -115,9 +112,6 @@ def test_stale_state_warning_after_outage(run):
 @pytest.mark.acceptance(engine="digital_twin", kind="edge",
                         reference="a delayed reading recorded out of timestamp order: assimilate rejects a decreasing "
                                   "time axis; replay of the same log must reject it, warn, or reorder it")
-@pytest.mark.xfail(strict=True, reason="known failure: replay accepts out-of-order timestamps silently (propagate() "
-                                       "returns the state unchanged for t1 <= t0), so the delayed reading is fused at the "
-                                       "wrong time with no error or warning; assimilate does reject it")
 def test_delayed_out_of_order_reading(run):
     s = _stream(run, t_final=4)
     t = list(s["t"])
@@ -187,9 +181,6 @@ def test_validated_recalibration_with_missing_readings(run):
 @pytest.mark.acceptance(engine="digital_twin", kind="edge",
                         reference="recalibration that also fits the unknown post-fault initial state (unbounded, as "
                                   "documented: bounds apply to parameters only) must run")
-@pytest.mark.xfail(strict=True, reason="known failure: calibrate clips theta0 to lo + 1e-12*|lo|, which is NaN for "
-                                       "lo = -inf (every fit_initial_state entry and any parameter without bounds), so "
-                                       "scipy raises 'Initial guess is outside of provided bounds'")
 def test_recalibration_fitting_initial_state(run):
     plant = {**DRIFT_TWIN, "parameters": {"k": 6.0, "c": C_LOW}}
     s = _stream(run, twin=plant, t_final=10, process_noise=False, seed=8)

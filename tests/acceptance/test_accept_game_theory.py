@@ -72,9 +72,6 @@ def test_mixed_equilibria_match_brute_force_with_zero_regret(run, seed):
         assert all(any(np.allclose(a, c, atol=1e-8) and np.allclose(b, d, atol=1e-8) for c, d in ref) for a, b in sub)
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: support_enumeration misses equilibria of "
-                                       "generic Gaussian games: seed 1 finds 2 of 3, seed 4 finds 0 of 1, seed 6 finds 1 of 3 "
-                                       "(seed 6 without any degenerate-game warning) while labelling the result exact")
 @pytest.mark.acceptance(engine=E, kind="reference",
                         reference="independent brute-force support enumeration (agrees with vertex enumeration)")
 @pytest.mark.parametrize("seed", [1, 4, 6])
@@ -159,9 +156,6 @@ def test_degenerate_payoffs_are_flagged(run):
     assert "min(rows, cols) <= 12" in bad.errors[0]
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: vertex_enumeration on the all-zero 2x2 game crashes with "
-                                       "\"TypeError: 'NoneType' object is not subscriptable\" instead of returning "
-                                       "equilibria with the degenerate-game warning")
 @pytest.mark.acceptance(engine=E, kind="edge",
                         reference="all-zero game: every profile is an equilibrium; documented behaviour for degenerate games "
                                   "is a degenerate_game_warning, not a crash")

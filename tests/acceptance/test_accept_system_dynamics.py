@@ -111,14 +111,16 @@ def test_non_negative_clamp_is_flagged_and_empty_horizon_rejected(run):
     assert r.status.value == "failed" and any("time.stop must exceed time.start" in e for e in r.errors)
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: when dt does not divide (stop - start) the run silently ends "
-                                       "before time.stop (stop=1, dt=0.3 ends at t=0.9) with no warning")
 @pytest.mark.acceptance(engine="system_dynamics", kind="edge",
-                        reference="TimeSpec contract: the trajectory reaches time.stop or the mismatch is warned about")
-def test_dt_not_dividing_horizon_reaches_stop_or_warns(run):
+                        reference="TimeSpec contract: a fixed-step trajectory never ends silently before time.stop; a dt "
+                                  "that does not divide the horizon is refused with a corrective message")
+def test_dt_not_dividing_horizon_is_refused(run):
     model = _delay1(0.3)
     model["time"]["stop"] = 1.0
-    r = run("system_dynamics", "simulate", model=model, method="euler")
-    reaches = r.outputs["t"][-1] == pytest.approx(1.0)
-    warned = any("stop" in w or "divide" in w for w in r.warnings)
-    assert reaches or warned
+    r = run("system_dynamics", "simulate", expect_success=False, model=model, method="euler")
+    assert r.status.value == "failed" and any("does not divide" in e for e in r.errors), r.errors
+    model["time"]["dt"] = 0.25  # divides 1.0: reaches stop exactly
+    ok = run("system_dynamics", "simulate", model=model, method="euler")
+    assert ok.outputs["t"][-1] == pytest.approx(1.0)
+    model["time"].update(stop=0.9, dt=0.3)  # 0.9 / 0.3 = 2.9999999999999996 in floats: accepted as 3 steps
+    assert run("system_dynamics", "simulate", model=model, method="euler").outputs["t"][-1] == pytest.approx(0.9)

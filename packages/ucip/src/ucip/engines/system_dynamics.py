@@ -77,6 +77,17 @@ class TimeSpec(BaseModel):
     dt: float = Field(0.25, gt=0)
     save_every: int = Field(1, ge=1)
 
+    @model_validator(mode="after")
+    def _dt_tiles_horizon(self):
+        span = self.stop - self.start
+        steps = span / self.dt
+        if span > 0 and abs(steps - round(steps)) > 1e-9 * max(1.0, steps):
+            # A fixed-step run would end before (or after) time.stop; never truncate silently.
+            n = max(1, int(steps))
+            raise ValueError(f"time.dt = {self.dt} does not divide stop - start = {span} ({steps:.4g} steps); "
+                             f"use dt = {span / n:.6g} or {span / (n + 1):.6g}, or stop = {self.start + n * self.dt:.6g}")
+        return self
+
 
 class StockFlowModel(BaseModel):
     name: str = "model"

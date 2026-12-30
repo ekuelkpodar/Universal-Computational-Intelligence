@@ -52,9 +52,7 @@
       "review_algorithm_count": 12,
       "proposed_test": "Check interval coverage under heteroscedasticity and clustered observations. Report empirical coverage and Monte Carlo error.",
       "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
-      "known_failures": [
-        "HC3 with a leverage-one observation returns a finite SE (0.235, p=4e-56) with no warning"
-      ],
+      "known_failures": [],
       "gaps": [
         "no cluster-robust covariance: observation-level HC3 covers ~60% under clustering (ICC 0.5)",
         "only HC3 offered (no HC0-HC2 or HAC)",
@@ -114,19 +112,18 @@
       "review_algorithm_count": 11,
       "proposed_test": "Replay an event stream at multiple window sizes. Confirm future edges never enter past feature snapshots.",
       "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
-      "known_failures": [
-        "window bounds computed as start + b*window in floating point: with window 0.1 an event at t=0.3 lands in the [0.2,0.3) snapshot, so a future event enters a past snapshot"
-      ],
+      "known_failures": [],
       "gaps": [
         "temporal_snapshots returns statistics, not edge lists; leakage checked through statistics",
-        "events before an explicit t0 are dropped without a warning",
         "dynamic_communities and temporal_centrality not replayed for leakage"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_network_dynamics.py::test_decimal_window_boundaries_do_not_leak_future_events",
+        "tests/acceptance/test_accept_network_dynamics.py::test_events_before_t0_are_reported",
         "tests/acceptance/test_accept_network_dynamics.py::test_future_events_never_enter_past_snapshots",
         "tests/acceptance/test_accept_network_dynamics.py::test_invalid_streams_and_pre_t0_events",
-        "tests/acceptance/test_accept_network_dynamics.py::test_snapshots_match_brute_force_at_multiple_windows"
+        "tests/acceptance/test_accept_network_dynamics.py::test_snapshots_match_brute_force_at_multiple_windows",
+        "tests/acceptance/test_accept_network_dynamics.py::test_window_index_on_decimal_boundaries"
       ]
     },
     {
@@ -190,16 +187,14 @@
       "review_algorithm_count": 7,
       "proposed_test": "Verify mass balance and delay semantics under timestep refinement using a published reference model.",
       "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
-      "known_failures": [
-        "when dt does not divide (stop-start) the run ends before time.stop without a warning (stop=1, dt=0.3 ends at 0.9)"
-      ],
+      "known_failures": [],
       "gaps": [
         "published reference model not reproduced offline; analytic stock-flow models used instead",
         "hidden delay stocks not exposed in outputs",
         "non_negative clamp creates material; only flagged with a warning"
       ],
       "required_tests": [
-        "tests/acceptance/test_accept_system_dynamics.py::test_dt_not_dividing_horizon_reaches_stop_or_warns",
+        "tests/acceptance/test_accept_system_dynamics.py::test_dt_not_dividing_horizon_is_refused",
         "tests/acceptance/test_accept_system_dynamics.py::test_first_order_delay_exact_solution_and_refinement",
         "tests/acceptance/test_accept_system_dynamics.py::test_non_negative_clamp_is_flagged_and_empty_horizon_rejected",
         "tests/acceptance/test_accept_system_dynamics.py::test_third_order_delay_mass_balance_and_steady_state_semantics"
@@ -282,10 +277,7 @@
       "review_algorithm_count": 13,
       "proposed_test": "Test duplicates, time zones, daylight-saving transitions and late observations with point-in-time joins.",
       "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
-      "known_failures": [
-        "as-of join with duplicate right timestamps picks an arbitrary duplicate (26 of 30 values change under permutation) without a warning",
-        "interval durations 1000x too small under pandas 3 (microsecond resolution): 30-min series reports median_interval_s 1.8"
-      ],
+      "known_failures": [],
       "gaps": [
         "no bitemporal (event vs knowledge time) join",
         "named IANA time zones not accepted as input"
@@ -295,7 +287,8 @@
         "tests/acceptance/test_accept_temporal.py::test_join_with_duplicate_right_times_is_order_invariant_or_flagged",
         "tests/acceptance/test_accept_temporal.py::test_naive_local_times_and_duplicates_are_flagged",
         "tests/acceptance/test_accept_temporal.py::test_offsets_are_representation_invariant_across_dst",
-        "tests/acceptance/test_accept_temporal.py::test_point_in_time_join_matches_brute_force_across_dst"
+        "tests/acceptance/test_accept_temporal.py::test_point_in_time_join_matches_brute_force_across_dst",
+        "tests/acceptance/test_accept_temporal.py::test_seconds_between_is_independent_of_the_index_unit"
       ]
     },
     {
@@ -304,10 +297,7 @@
       "review_algorithm_count": 13,
       "proposed_test": "Round-trip coordinate transforms near projection limits and the antimeridian. Report units and invalid regions.",
       "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
-      "known_failures": [
-        "points outside the CRS area of use are not reported (lat 89 in EPSG:3857 transforms silently)",
-        "auto_utm averages longitudes arithmetically: a cluster at 179.9E/179.9W gets UTM zone 31"
-      ],
+      "known_failures": [],
       "gaps": [
         "exact-pole round-trip longitude error not asserted",
         "datum-grid transformations not exercised"
@@ -326,18 +316,16 @@
       "review_algorithm_count": 6,
       "proposed_test": "Add entity-disjoint nested evaluation and training-only preprocessing. Confirm duplicate records cannot cross folds.",
       "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
-      "known_failures": [
-        "duplicate records leak across random CV folds: with 3x duplicated random-label records, 1-NN scores CV accuracy 0.933 vs ~0.5 entity-disjoint"
-      ],
+      "known_failures": [],
       "gaps": [
-        "no entity-disjoint (grouped) CV: no groups argument in supervised, model_selection or hyperparameter_search",
-        "no nested evaluation in the engine (hyperparameter_search only warns of optimistic bias)",
-        "no deduplication or duplicate warning"
+        "supervised has entity-disjoint split and CV (groups, or identical rows grouped by default); model_selection and hyperparameter_search still split row-wise",
+        "no nested evaluation in the engine (hyperparameter_search only warns of optimistic bias)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_machine_learning.py::test_affine_feature_rescaling_invariance",
         "tests/acceptance/test_accept_machine_learning.py::test_degenerate_supervised_inputs_rejected",
         "tests/acceptance/test_accept_machine_learning.py::test_duplicate_records_cannot_cross_folds",
+        "tests/acceptance/test_accept_machine_learning.py::test_explicit_groups_and_allow_policy",
         "tests/acceptance/test_accept_machine_learning.py::test_preprocessing_is_fitted_on_training_folds_only"
       ]
     },
@@ -446,14 +434,10 @@
       "review_algorithm_count": 11,
       "proposed_test": "Replay recorded synthetic telemetry with delayed and missing readings. Require a stale-state warning and validated recalibration.",
       "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
-      "known_failures": [
-        "no stale-state warning: a query 5 s after telemetry stops gives no warning",
-        "replay silently accepts out-of-order timestamps and fuses them at the wrong time (assimilate rejects them)",
-        "calibrate fails ('Initial guess is outside of provided bounds') whenever a lower bound is -inf, which breaks fit_initial_state"
-      ],
+      "known_failures": [],
       "gaps": [
         "beliefs at query times are not propagated to the query time",
-        "no delayed or out-of-sequence measurement handling"
+        "replay rejects out-of-order readings; it does not reorder them or model measurement delay"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_digital_twin.py::test_assimilate_refuses_out_of_order_readings",
@@ -471,9 +455,7 @@
       "review_algorithm_count": 19,
       "proposed_test": "Verify displayed points, axes and units against stored results after downsampling. Include accessible tabular alternatives.",
       "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
-      "known_failures": [
-        "time_series provides no accessible tabular alternative for a downsampled chart"
-      ],
+      "known_failures": [],
       "gaps": [
         "units are free-text axis labels, not structured metadata",
         "downsampling is uniform-stride only (no min/max or LTTB); peaks may be missed (warned)",
@@ -512,10 +494,7 @@
       "review_algorithm_count": 10,
       "proposed_test": "Test domain restrictions, singularities and extraneous roots with symbolic and numeric cross-checks.",
       "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
-      "known_failures": [
-        "solve('log(x)+log(x-1)=log(2)', real) returns {-1, 2}; x=-1 is outside log's domain and is flagged only by a warning-severity check",
-        "limit('sin(1/x)', 0) returns AccumBounds(-1,1) with exists=True"
-      ],
+      "known_failures": [],
       "gaps": [
         "integral of 1/x over [-1,1] returns nan with found=True and no warning",
         "no symbol assumptions API (e.g. positive=True) beyond the real/complex solve domain"
@@ -589,10 +568,7 @@
       "review_algorithm_count": 11,
       "proposed_test": "Verify regret bounds on mixed strategies, multiple equilibria and degenerate payoffs.",
       "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
-      "known_failures": [
-        "support_enumeration misses equilibria of generic games while labelling the result exact (seed 1: 2 of 3; seed 4: 0 of 1; seed 6: 1 of 3)",
-        "vertex_enumeration on the all-zero 2x2 game raises TypeError instead of warning"
-      ],
+      "known_failures": [],
       "gaps": [
         "no regret-bound check for no-regret learning (engine has only fictitious play and best response)",
         "continua of equilibria in degenerate games cannot be represented"

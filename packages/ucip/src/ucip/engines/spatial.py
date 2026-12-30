@@ -239,6 +239,21 @@ class SpaceTimeInputs(Inputs):
 # --------------------------------------------------------------------------- engine
 
 
+def _outside_area_of_use(crs, lonlat: np.ndarray) -> int | None:
+    """Points (lon, lat in the CRS's own datum) outside ``crs.area_of_use``, or None when no area is declared.
+
+    An area whose west bound exceeds its east bound crosses the antimeridian."""
+    a = crs.area_of_use
+    if a is None:
+        return None
+    lon = (lonlat[:, 0] + 180.0) % 360.0 - 180.0
+    lat = lonlat[:, 1]
+    in_lon = (lon >= a.west) & (lon <= a.east) if a.west <= a.east else (lon >= a.west) | (lon <= a.east)
+    tol = 1e-9
+    inside = in_lon & (lat >= a.south - tol) & (lat <= a.north + tol)
+    return int(np.sum(~inside))
+
+
 class SpatialEngine(Engine):
     id = "spatial"
     number = 16
@@ -335,8 +350,11 @@ class SpatialEngine(Engine):
             src = CRS.from_user_input(p.source_crs)
             if not src.is_geographic:
                 raise InputValidationError("auto_utm needs geographic source coordinates")
-            lon, lat = float(np.mean(P[:, 0])), float(np.mean(P[:, 1]))
-            zone = int((lon + 180) // 6) + 1
+            # circular mean: the arithmetic mean of 179.9E and 179.9W is 0 (zone 31), 177 degrees from both points
+            rad = np.radians(P[:, 0])
+            lon = float(np.degrees(np.arctan2(np.mean(np.sin(rad)), np.mean(np.cos(rad)))))
+            lat = float(np.mean(P[:, 1]))
+            zone = int((lon + 180) // 6) % 60 + 1  # lon = 180 belongs to zone 60, not 61
             tgt = f"EPSG:{32600 + zone if lat >= 0 else 32700 + zone}"
         try:
             src, dst = CRS.from_user_input(p.source_crs), CRS.from_user_input(tgt)
@@ -379,6 +397,19 @@ class SpatialEngine(Engine):
                 out.warnings.append(f"Points lie up to {off:.1f} degrees from the transverse Mercator central meridian; "
                                     f"beyond {TM_ACCURATE_DEG:g} degrees PROJ's results can be wrong by centimetres to "
                                     "metres even though the round trip agrees.")
+        lonlat = (P[:, :2] if src.is_geographic else np.column_stack(
+            Transformer.from_crs(src, src.geodetic_crs, always_xy=True).transform(P[:, 0], P[:, 1])))
+        for role, crs in (("source", src), ("target", dst)):
+            n_out = _outside_area_of_use(crs, lonlat)
+            if n_out is None:
+                continue
+            out.outputs[f"points_outside_{role}_area_of_use"] = n_out
+            out.check(f"within_{role}_area_of_use", n_out == 0, n_out, severity="warning")
+            if n_out:
+                a = crs.area_of_use
+                out.warnings.append(f"{n_out} of {len(P)} points lie outside the {role} CRS area of use ({a.name}: lon "
+                                    f"{a.west}..{a.east}, lat {a.south}..{a.north}); results there are not supported "
+                                    "by the CRS definition")
         return out
 
     # ------------------------------------------------------------------ geodesics

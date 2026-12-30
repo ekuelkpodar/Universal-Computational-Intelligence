@@ -7,6 +7,7 @@ SymPy calls run in a killable child process (forkserver) with a wall-clock budge
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 from collections.abc import Callable
@@ -255,6 +256,18 @@ def _dmul(a: Dim, b: Dim, s: Fraction = Fraction(1)) -> Dim:
     return out
 
 
+def _real_on_domain(expr, x, value, tol: float = 1e-12) -> bool:
+    """True when every function application and fractional power in ``expr`` is real and finite at x = value.
+
+    Checking only the final value is not enough: sqrt(x)**2 is real at x = -1 although sqrt(-1) is not."""
+    for node in sp.preorder_traversal(expr):
+        if isinstance(node, sp.Function) or (isinstance(node, sp.Pow) and not node.exp.is_integer):
+            v = complex(sp.N(node.subs(x, value), 30))
+            if not math.isfinite(v.real) or abs(v.imag) > tol * max(1.0, abs(v.real)):
+                return False
+    return True
+
+
 class SymbolicComputingEngine(Engine):
     id = "symbolic_computing"
     number = 26
@@ -381,6 +394,15 @@ class SymbolicComputingEngine(Engine):
                 out.outputs.update({"solution_set": str(s), "latex": sp.latex(s), "finite": isinstance(s, sp.FiniteSet)})
                 if isinstance(s, sp.FiniteSet):
                     sols = list(s)
+                    if p.domain == "real":
+                        outside = [v for v in sols if not _real_on_domain(eqs[0], xs[0], v)]
+                        if outside:
+                            sols = [v for v in sols if v not in outside]
+                            out.outputs["excluded_outside_real_domain"] = [str(v) for v in outside]
+                            out.outputs["solution_set"] = str(sp.FiniteSet(*sols))
+                            out.warnings.append(f"excluded {', '.join(map(str, outside))}: a subexpression is not real "
+                                                "there (for example the log of a negative number), so it is not a real "
+                                                "solution")
                     out.outputs["solutions"] = [str(v) for v in sols]
                     out.outputs["numeric"] = [str(sp.N(v, 15)) for v in sols]
                     resid = [sp.simplify(eqs[0].subs(xs[0], v)) for v in sols]
@@ -467,9 +489,18 @@ class SymbolicComputingEngine(Engine):
             return Out({"found": False, "message": str(exc)}).check("within_budget", False, str(exc), severity="warning")
         except ValueError as exc:  # two-sided limit does not exist
             return Out({"input": str(e), "point": str(a), "exists": False, "message": str(exc)})
-        out = Out({"input": str(e), "point": str(a), "direction": d, "exists": bool(r.is_finite) or r in (sp.oo, -sp.oo),
+        # sympy returns AccumBounds(lo, hi) when the expression oscillates without settling (sin(1/x) at 0): that is
+        # the range of accumulation points, not a limit. NaN is likewise no limit.
+        oscillates = isinstance(r, sp.AccumBounds) or bool(getattr(r, "has", lambda *_: False)(sp.AccumBounds))
+        undefined = r is sp.nan or bool(getattr(r, "has", lambda *_: False)(sp.nan))
+        exists = not oscillates and not undefined and (bool(r.is_finite) or r in (sp.oo, -sp.oo))
+        out = Out({"input": str(e), "point": str(a), "direction": d, "exists": exists,
                    "infinite": r in (sp.oo, -sp.oo, sp.zoo),
+                   **({"accumulation_range": [str(r.min), str(r.max)]} if isinstance(r, sp.AccumBounds) else {}),
                    **_render(r)})
+        if oscillates:
+            out.warnings.append(f"no limit: the expression oscillates near {a}; {sp.sstr(r)} is the range of its "
+                                "accumulation points")
         out.visualizations.append(viz.latex("Limit", [rf"\lim_{{{sp.latex(x)} \to {sp.latex(a)}}} {sp.latex(e)} = {sp.latex(r)}"]))
         return out
 

@@ -35,6 +35,14 @@ def to_utc_index(ts: Timestamps, name: str = "timestamps"):
     return pd.DatetimeIndex(idx)
 
 
+def seconds_between(idx) -> np.ndarray:
+    """Successive differences of a DatetimeIndex in seconds, independent of its storage unit.
+
+    ``asi8`` is in the index's own unit (nanoseconds in pandas 2, often microseconds in pandas 3), so dividing it
+    by 1e9 is wrong whenever the unit is not ns."""
+    return np.diff(np.asarray(idx.values)) / np.timedelta64(1, "s")
+
+
 def _series(ts, values, name="values"):
     import pandas as pd
 
@@ -278,7 +286,7 @@ class TemporalEngine(Engine):
         """Parse timestamps to UTC, sort, detect duplicates, gaps and sampling irregularity."""
         s = _series(p.timestamps, p.values)
         raw = to_utc_index(p.timestamps)
-        dt = np.diff(s.index.asi8) / 1e9
+        dt = seconds_between(s.index)
         med = float(np.median(dt)) if len(dt) else 0.0
         gaps = np.where(dt > p.gap_factor * med)[0] if med > 0 else np.array([], int)
         import pandas as pd
@@ -381,7 +389,10 @@ class TemporalEngine(Engine):
                 raise InputValidationError(f"right column {k} length mismatch")
             R[f"right_{k}" if k in L.columns else k] = v
         R["_right_time"] = R["t"]
-        L, R = L.sort_values("t"), R.sort_values("t")
+        # stable sorts: among right rows with the same timestamp the last one supplied is the one matched, whatever
+        # the platform's sort; an unstable sort made the choice arbitrary
+        L, R = L.sort_values("t", kind="stable"), R.sort_values("t", kind="stable")
+        n_dup_right = int(R["t"].duplicated().sum())
         tol = pd.Timedelta(p.tolerance) if p.tolerance else None
         M = pd.merge_asof(L, R, on="t", direction=p.direction, tolerance=tol)
         matched = M["_right_time"].notna()
@@ -391,6 +402,10 @@ class TemporalEngine(Engine):
                    "matched_right_time_utc": [t.isoformat() if pd.notna(t) else None for t in M["_right_time"]],
                    "time_offset_s": lag.to_numpy(), "n_matched": int(matched.sum()), "n_unmatched": int((~matched).sum()),
                    "direction": p.direction, "tolerance": p.tolerance})
+        out.outputs["n_duplicate_right_timestamps"] = n_dup_right
+        if n_dup_right:
+            out.warnings.append(f"{n_dup_right} duplicate right timestamps: for equal timestamps the "
+                                "last row supplied is matched, so the result depends on the order of those rows")
         if p.direction == "backward":
             out.check("no_future_leakage", bool((lag[matched] >= 0).all()), None)
         return out
@@ -445,7 +460,7 @@ class TemporalEngine(Engine):
     def event_intervals(self, p: EventInputs, ctx) -> Out:
         """Inter-event times, burstiness B = (s - m)/(s + m), memory coefficient, Poisson (exponential) comparison."""
         idx = to_utc_index(p.timestamps).sort_values()
-        tau = np.diff(idx.asi8) / 1e9
+        tau = seconds_between(idx)
         mu, sd = float(tau.mean()), float(tau.std())
         B = (sd - mu) / (sd + mu) if sd + mu > 0 else 0.0
         M = float(np.corrcoef(tau[:-1], tau[1:])[0, 1]) if len(tau) > 3 and np.std(tau[:-1]) > 0 and np.std(tau[1:]) > 0 else None

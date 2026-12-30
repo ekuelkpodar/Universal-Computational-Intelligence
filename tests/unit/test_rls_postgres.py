@@ -4,6 +4,7 @@ databases and roles; skipped (not passed) otherwise."""
 
 import os
 import uuid
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from ucip.core.access import Principal, can_read
@@ -48,7 +49,13 @@ def db(tmp_path_factory):
         owner.datasets.put(dict(d))
     owner.close()
     rls.install(admin_url, role)
-    app_url = admin_url.replace("://ucip_admin@", f"://{role}@")
+    parts = urlsplit(admin_url)
+    host = parts.netloc.rsplit("@", 1)[-1]
+    app_url = urlunsplit(parts._replace(netloc=f"{role}@{host}"))
+    with psycopg.connect(app_url) as c:  # a superuser or BYPASSRLS role would make every assertion below vacuous
+        who, sup, bypass = c.execute("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles "
+                                     "WHERE rolname = current_user").fetchone()
+    assert (who, sup, bypass) == (role, False, False), (who, sup, bypass)
     yield admin_url, app_url, role
     with psycopg.connect(PG_URL, autocommit=True) as c:
         c.execute(f'DROP DATABASE "{name}" WITH (FORCE)')

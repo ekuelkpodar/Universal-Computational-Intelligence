@@ -1,9 +1,44 @@
+import contextlib
 import os
 import tempfile
+import uuid
 
 import pytest
 
 os.environ.setdefault("UCIP_HOME", tempfile.mkdtemp(prefix="ucip-test-"))
+
+
+@contextlib.contextmanager
+def isolated_store_url():
+    """A database URL for a store of its own. Under UCIP_DATABASE_URL (the CI PostgreSQL job, where the suite shares
+    one database, and with it the result cache) this is a fresh database dropped afterwards; otherwise "" selects
+    a private SQLite file. Needed by tests that read the whole store or depend on a cold cache."""
+    base = os.environ.get("UCIP_DATABASE_URL", "")
+    if not base.startswith("postgresql"):
+        yield ""
+        return
+    import psycopg
+
+    name = f"ucip_iso_{uuid.uuid4().hex[:10]}"
+    with psycopg.connect(base, autocommit=True) as c:
+        c.execute(f'CREATE DATABASE "{name}"')
+    try:
+        yield base.rsplit("/", 1)[0] + "/" + name
+    finally:
+        with psycopg.connect(base, autocommit=True) as c:
+            c.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+
+@pytest.fixture
+def isolated_database_url():
+    with isolated_store_url() as url:
+        yield url
+
+
+@pytest.fixture(scope="module")
+def isolated_database_url_module():
+    with isolated_store_url() as url:
+        yield url
 
 
 @pytest.fixture(scope="session")

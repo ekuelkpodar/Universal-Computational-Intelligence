@@ -101,9 +101,6 @@ def test_naive_local_times_and_duplicates_are_flagged(run):
     assert bad.status.value == "failed" and any("cannot parse" in e for e in bad.errors)
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: with duplicate right timestamps the as-of join picks an arbitrary "
-                                       "duplicate (unstable sort): permuting the right rows changes 26 of 30 joined "
-                                       "values, and no warning about duplicates is emitted")
 @pytest.mark.acceptance(engine="temporal", kind="edge",
                         reference="as-of join with duplicate right keys must be invariant to row order or flag the duplicates")
 def test_join_with_duplicate_right_times_is_order_invariant_or_flagged(run):
@@ -122,9 +119,6 @@ def test_join_with_duplicate_right_times_is_order_invariant_or_flagged(run):
     assert flagged or a.outputs["columns"]["q"] == b.outputs["columns"]["q"]
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: interval durations are reported 1000x too small "
-                                       "(np.diff(index.asi8) / 1e9 assumes nanosecond resolution; pandas 3 parses to "
-                                       "microseconds): a 30-min series reports median_interval_s = 1.8 instead of 1800")
 @pytest.mark.acceptance(engine="temporal", kind="edge",
                         reference="units: a regular 30-minute series has a median interval of 1800 s; mean inter-event "
                                   "time of 0, 30, 60, 300 min is 6000 s")
@@ -135,3 +129,14 @@ def test_interval_seconds_have_correct_units(run):
     assert rep["median_interval_s"] == pytest.approx(1800.0)
     assert rep["gaps"][0]["seconds"] == pytest.approx(14400.0)
     assert ev["mean_interval_s"] == pytest.approx(6000.0)
+
+
+@pytest.mark.acceptance(engine="temporal", kind="edge",
+                        reference="seconds_between gives the same seconds for ns, us, ms and s storage units")
+def test_seconds_between_is_independent_of_the_index_unit():
+    import pandas as pd
+    from ucip.engines.temporal import seconds_between
+
+    base = pd.date_range("2024-01-01", periods=4, freq="30min", tz="UTC")
+    for unit in ("ns", "us", "ms", "s"):
+        assert seconds_between(base.as_unit(unit)).tolist() == [1800.0, 1800.0, 1800.0], unit

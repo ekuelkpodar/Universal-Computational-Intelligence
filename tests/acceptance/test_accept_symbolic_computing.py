@@ -30,8 +30,6 @@ def test_extraneous_root_of_squared_radical_is_rejected(run):
         assert {c["name"]: c["passed"] for c in r.validation.checks}["solutions_satisfy_equation"] is True
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: solve('log(x) + log(x-1) = log(2)', domain='real') returns {-1, 2}; "
-                                       "x = -1 is outside the domain of log (log(-1) is not real) and is an extraneous root")
 @pytest.mark.acceptance(engine=E, kind="reference",
                         reference="x(x-1)=2 gives candidates -1, 2 (numpy.roots); only x=2 lies in the real domain of "
                                   "log(x) + log(x-1) and satisfies it numerically with math.log")
@@ -47,7 +45,7 @@ def test_log_equation_real_domain_excludes_extraneous_root(run):
 
 @pytest.mark.acceptance(engine=E, kind="edge",
                         reference="poles and removable singularities excluded from solution sets; substitution at 0/0 "
-                                  "gives nan while the limit is finite; extraneous log root flagged by a failed check")
+                                  "gives nan while the limit is finite; extraneous log root excluded and reported")
 def test_singular_points_are_excluded_and_flagged(run):
     # x = 1 is the only root of the cleared equation x = 1, but it is a pole of both sides -> no solution
     pole = run(E, "solve", equations=["x/(x - 1) = 1/(x - 1)"], variables=["x"], domain="real").outputs
@@ -66,10 +64,10 @@ def test_singular_points_are_excluded_and_flagged(run):
     both = run(E, "limit", expression="1/x").outputs
     assert (plus["result"], minus["result"]) == ("oo", "-oo") and 1 / 1e-12 > 0 > 1 / -1e-12
     assert both["exists"] is False and both["infinite"] is True
-    # the extraneous root of the log equation is at least reported through a failed (warning) check
+    # the extraneous root of the log equation is excluded and reported; the remaining root satisfies the equation
     r = run(E, "solve", equations=["log(x) + log(x - 1) = log(2)"], variables=["x"], domain="real")
-    assert {c["name"]: c["passed"] for c in r.validation.checks}["solutions_satisfy_equation"] is False
-    assert r.validation.state.value == "warning"
+    assert r.outputs["excluded_outside_real_domain"] == ["-1"] and any("excluded -1" in w for w in r.warnings)
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["solutions_satisfy_equation"] is True
 
 
 @pytest.mark.acceptance(engine=E, kind="reference",
@@ -98,8 +96,6 @@ def test_integrals_through_singularities_and_laurent_series(run):
         assert abs(float(lau.subs(x, t)) - 1 / math.sin(t)) < 0.01 * t**5  # next term 31 x^5 / 15120
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: limit of sin(1/x) at 0 returns AccumBounds(-1, 1) with exists=True; "
-                                       "the limit does not exist (oscillatory essential singularity)")
 @pytest.mark.acceptance(engine=E, kind="edge",
                         reference="sin(1/x) takes the values +1 and -1 at x = 1/(pi/2 + 2 k pi) and 1/(3 pi/2 + 2 k pi) -> 0")
 def test_oscillatory_singularity_limit_does_not_exist(run):

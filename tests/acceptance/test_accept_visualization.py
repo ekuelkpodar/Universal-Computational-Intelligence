@@ -139,10 +139,12 @@ def test_downsampling_boundaries_and_warnings(run):
 @pytest.mark.acceptance(engine="visualization", kind="edge",
                         reference="a downsampled time-series chart must ship an accessible tabular alternative "
                                   "(kind 'table') holding the stored values, as statistical_chart does")
-@pytest.mark.xfail(strict=True, reason="known failure: time_series emits only the plotly spec; no table alternative "
-                                       "of the stored (or displayed) values is provided in visualizations or outputs")
 def test_time_series_has_tabular_alternative(run):
     t = np.arange(3000, dtype=float)
     r = run(E, "time_series", t=t.tolist(), series={"y": np.sin(t / 100).tolist()}, max_points=200)
     tables = [s for s in r.visualizations if s.get("kind") == "table"]
     assert tables and tables[0]["columns"][0] in ("t", "x", "time")
+    rows = np.array(tables[0]["rows"], float)
+    y = np.sin(t / 100)
+    assert rows.shape[0] == 200 and rows[:, 3].max() == pytest.approx(y.max()) and rows[:, 2].min() == pytest.approx(y.min())
+    assert rows[0, 0] == 0 and rows[-1, 1] == 2999  # buckets cover every sample

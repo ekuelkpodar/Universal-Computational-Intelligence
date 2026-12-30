@@ -90,9 +90,6 @@ def test_future_events_never_enter_past_snapshots(run):
 @pytest.mark.acceptance(engine="network_dynamics", kind="edge",
                         reference="windows that are not binary fractions: an event at t = 0.3 must not enter the "
                                   "snapshot [0.2, 0.3) and an event at t = 0.7 must not enter [0.6, 0.7)")
-@pytest.mark.xfail(strict=True, reason="known failure: window bounds are accumulated as start + b * window in floats; "
-                                       "with window 0.1, 0.1 * 3 = 0.30000000000000004 > 0.3, so the event at t = 0.3 "
-                                       "lands in the snapshot labelled t = 0.2 (and t = 0.7 in t = 0.6)")
 def test_decimal_window_boundaries_do_not_leak_future_events(run):
     ev = [["a", "b", 0.0], ["c", "d", 0.3], ["x", "y", 0.7]]
     rows = run("network_dynamics", "temporal_snapshots", temporal={"events": ev}, window=0.1).outputs["snapshots"]
@@ -120,3 +117,25 @@ def test_invalid_streams_and_pre_t0_events(run):
             window=1.0, t0=1.0).outputs
     assert [row["t"] for row in r["snapshots"]] == [1.0, 2.0, 3.0]
     assert sum(row["edges"] for row in r["snapshots"]) == 1  # the t = 0 event is outside every window
+
+
+@pytest.mark.acceptance(engine="network_dynamics", kind="edge",
+                        reference="decimal boundaries: t = b * w lies in window b for w in {0.1, 0.2, 0.3, 0.7}, "
+                                  "b < 1000; points strictly inside stay in their window; t < start gives b < 0")
+def test_window_index_on_decimal_boundaries():
+    from ucip.core.systems import window_index
+
+    for w in (0.1, 0.2, 0.3, 0.7):
+        for b in range(1000):
+            t = float(f"{b * w:.10f}")  # the decimal value a user would write
+            assert window_index(t, 0.0, w) == b, (w, b)
+            assert window_index(t + w / 2, 0.0, w) == b, (w, b)
+    assert window_index(-0.05, 0.0, 0.1) == -1
+
+
+@pytest.mark.acceptance(engine="network_dynamics", kind="edge",
+                        reference="events before t0 are counted in events_before_t0 and warned about, never dropped silently")
+def test_events_before_t0_are_reported(run):
+    tn = {"events": [["a", "b", 0.0], ["b", "c", 1.0], ["c", "d", 2.5]], "directed": False}
+    o = run("network_dynamics", "temporal_snapshots", temporal=tn, window=1.0, t0=1.0)
+    assert o.outputs["events_before_t0"] == 1 and any("before t0" in w for w in o.warnings)

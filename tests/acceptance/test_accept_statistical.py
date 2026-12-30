@@ -92,6 +92,8 @@ def test_degenerate_designs(run):
     assert any("multicollinearity" in w for w in r.warnings)
     for k in ("a", "b"):  # the individual coefficients are not identifiable: no standard error or interval
         assert o["coefficients"][k]["std_error"] is None and o["coefficients"][k]["ci"] == [None, None]
+    # the null space of [1, x, 2x] is (0, 2, -1): the intercept stays identifiable, on every numpy/LAPACK build
+    assert o["coefficients"]["const"]["std_error"] is not None and o["coefficients"]["const"]["std_error"] > 0
     mismatch = run("statistical", "regression", expect_success=False, X={"a": x}, y=x[:-1])
     assert mismatch.status.value == "failed" and "equal length" in mismatch.errors[0]
 
@@ -99,8 +101,6 @@ def test_degenerate_designs(run):
 @pytest.mark.acceptance(engine="statistical", kind="edge",
                         reference="HC3 divides each squared residual by (1 - h_ii)^2; with a leverage-one point "
                                   "(h_ii = 1, residual 0) the slope variance is not estimable")
-@pytest.mark.xfail(strict=True, reason="known failure: with a leverage-one observation HC3 returns a finite slope "
-                                       "SE (0.235, p = 4e-56) and neither a warning nor a failed check")
 def test_hc3_leverage_one_point_is_flagged(run):
     r = run("statistical", "regression", X={"a": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]}, y=[1.0, 2.0, 1.5, 1.2, 0.8, 5.0],
             robust_se="HC3")

@@ -33,7 +33,13 @@ def test_web_mercator_limits_and_antimeridian_round_trip(run):
     # meridian must wrap (179.9E -> 2.9 deg, 179.9W -> 3.1 deg), not be 356.9 deg.
     z = run("spatial", "coordinate_transform", points=[[179.9, -17.0], [-179.9, -17.2]], target_crs="EPSG:32760")
     assert z.outputs["max_degrees_from_central_meridian"] == pytest.approx(3.1, abs=1e-9)
-    assert z.outputs["round_trip_max_abs_error"] < 1e-9 and all(c["passed"] for c in z.validation.checks)
+    assert z.outputs["round_trip_max_abs_error"] < 1e-9
+    # 179.9W is outside zone 60's declared area of use (174E..180E): exactly that point is reported, nothing else fails
+    from pyproj import CRS
+
+    a = CRS.from_epsg(32760).area_of_use
+    assert (a.west, a.east) == (174.0, 180.0) and z.outputs["points_outside_target_area_of_use"] == 1
+    assert {c["name"] for c in z.validation.checks if not c["passed"]} == {"within_target_area_of_use"}
 
 
 @pytest.mark.acceptance(engine="spatial", kind="metamorphic",
@@ -91,8 +97,6 @@ def test_invalid_coordinates_and_regions(run):
     assert pol.outputs["round_trip_max_abs_error"] < 1e-6
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: points outside the CRS area of use are not reported: lat 89 in "
-                                       "EPSG:3857 (area of use |lat| <= 85.06) transforms with no warning or failed check")
 @pytest.mark.acceptance(engine="spatial", kind="edge",
                         reference="pyproj area of use of EPSG:3857 (south/north bound 85.06 deg) vs input latitude")
 def test_points_outside_area_of_use_are_flagged(run):
@@ -105,9 +109,6 @@ def test_points_outside_area_of_use_are_flagged(run):
     assert flagged
 
 
-@pytest.mark.xfail(strict=True, reason="known failure: auto_utm averages longitudes arithmetically, so a cluster at "
-                                       "179.9E/179.9W gets UTM zone 31 (central meridian 3E, 177 deg away) instead of "
-                                       "zone 60 or 1")
 @pytest.mark.acceptance(engine="spatial", kind="edge",
                         reference="UTM zone of a point cluster straddling the antimeridian is 60 or 1")
 def test_auto_utm_zone_across_antimeridian(run):

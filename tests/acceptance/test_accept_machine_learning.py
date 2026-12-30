@@ -76,8 +76,6 @@ def test_affine_feature_rescaling_invariance(run):
 @pytest.mark.acceptance(engine="machine_learning", kind="reference",
                         reference="entity-disjoint GroupKFold on pure-noise labels gives chance accuracy (~0.5); "
                                   "duplicated records must not lift the engine's CV/test accuracy above chance")
-@pytest.mark.xfail(strict=True, reason="known failure: no group/entity-disjoint CV; each record duplicated 3x leaks "
-                                       "across random folds, 1-NN on random labels scores ~0.9-1.0 instead of ~0.5")
 def test_duplicate_records_cannot_cross_folds(run):
     rng = np.random.default_rng(7)
     n_entities = 100
@@ -118,3 +116,22 @@ def test_degenerate_supervised_inputs_rejected(run):
     wrong_model = run("machine_learning", "supervised", expect_success=False, X=X.tolist(), y=[0, 1] * 10,
                       task="classification", model="linear")
     assert wrong_model.status.value == "failed" and any("logistic" in e for e in wrong_model.errors)
+
+
+@pytest.mark.acceptance(engine="machine_learning", kind="edge",
+                        reference="explicit entity ids: no entity appears in both the training and the test split; "
+                                  "'allow' restores row-wise splitting and warns")
+def test_explicit_groups_and_allow_policy(run):
+    rng = np.random.default_rng(3)
+    Xe = rng.normal(size=(60, 3))
+    X = np.repeat(Xe, 2, axis=0) + rng.normal(scale=1e-3, size=(120, 3))  # near-duplicates: not identical rows
+    y = (X[:, 0] > 0).astype(int)
+    groups = np.repeat(np.arange(60), 2)
+    o = run("machine_learning", "supervised", X=X.tolist(), y=y.tolist(), task="classification", model="knn",
+            params={"n_neighbors": 1}, cv_folds=5, groups=groups.tolist()).outputs
+    assert o["grouping"] == {"source": "groups", "n_groups": 60, "n_duplicate_rows": 0, "split": "entity-disjoint"}
+    assert o["n_train"] % 2 == 0 and o["n_test"] % 2 == 0  # whole entities only
+    exact = np.repeat(Xe, 2, axis=0)
+    r = run("machine_learning", "supervised", X=exact.tolist(), y=(exact[:, 0] > 0).astype(int).tolist(),
+            task="classification", model="knn", params={"n_neighbors": 1}, cv_folds=5, duplicate_policy="allow")
+    assert r.outputs["grouping"]["split"] == "row-wise" and any("optimistic" in w for w in r.warnings)

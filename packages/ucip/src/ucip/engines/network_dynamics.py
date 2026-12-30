@@ -295,13 +295,19 @@ class NetworkDynamicsEngine(Engine):
             else:
                 agg.add_edge(u, v, weight=1)
         times = [r["t"] for r in rows]
+        start = p.t0 if p.t0 is not None else min(float(e[2]) for e in p.temporal.events)
+        n_before = sum(float(e[2]) < start for e in p.temporal.events)
         out = Out({"window": p.window, "n_snapshots": len(snaps), "snapshots": rows,
+                   "events_before_t0": n_before,
                    "aggregate": {"n_nodes": agg.number_of_nodes(), "n_edges": agg.number_of_edges(),
                                  "edges": [[u, v, d["weight"]] for u, v, d in agg.edges(data=True)][:100_000],
                                  "weight_meaning": "number of contacts"},
                    "n_events": len(p.temporal.events)})
         out.check("events_conserved", sum(d["weight"] for *_, d in agg.edges(data=True)) == len(p.temporal.events),
                   severity="warning")
+        if n_before:
+            out.warnings.append(f"{n_before} events occur before t0 = {start} and appear in no snapshot "
+                                "(they are still counted in the aggregate graph)")
         out.visualizations.append(viz.line("Snapshot activity", times, {"edges": [r["edges"] for r in rows],
                                            "active nodes": [r["active_nodes"] for r in rows]}, "t", "count"))
         return out

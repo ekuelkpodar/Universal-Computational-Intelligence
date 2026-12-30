@@ -311,6 +311,8 @@ class ReplayInputs(AssimilationInputs):
     t_start: float | None = None
     t_end: float | None = None
     query_times: list[float] = Field([], max_length=1000, description="return the twin's belief (filtered estimate) at these times")
+    stale_after_s: float | None = Field(None, gt=0, description="a belief is stale when its last actual reading is older "
+                                        "than this; default 10 x the median interval between actual readings")
 
 
 class StepInputs(TwinInputs):
@@ -619,6 +621,10 @@ class DigitalTwinEngine(Engine):
     def replay(self, p: ReplayInputs, ctx) -> Out:
         """Deterministically re-run estimation over a recorded sensor log (optionally a time window); returns a replay hash."""
         t = as_array(p.t, "t", 1)
+        if np.any(np.diff(t) < 0):
+            k = int(np.flatnonzero(np.diff(t) < 0)[0])
+            raise InputValidationError(f"t must be non-decreasing (t[{k + 1}] = {t[k + 1]} follows t[{k}] = {t[k]}); "
+                                       "a delayed reading must be placed at its own timestamp before replay")
         Z = _measurement_matrix(p.twin, t, p.measurements)
         sel = np.ones(t.size, bool)
         if p.t_start is not None:
@@ -634,14 +640,28 @@ class DigitalTwinEngine(Engine):
         out.outputs["definition_content_hash"] = stable_hash({k: v for k, v in to_jsonable(p.twin.model_dump()).items()
                                                               if k not in ("version", "metadata")})
         beliefs = []
+        observed = np.any(np.isfinite(np.asarray(Z, float)), axis=1)
+        t_obs = t[observed]
+        gaps = np.diff(t_obs)
+        stale_after = p.stale_after_s or (10.0 * float(np.median(gaps[gaps > 0])) if np.any(gaps > 0) else None)
+        n_stale = 0
         for q in p.query_times:
             k = int(np.searchsorted(t, q, side="right") - 1)
             if k < 0:
                 beliefs.append({"time": q, "state": None, "note": "before first sample"})
             else:
-                beliefs.append({"time": q, "as_of_sample_time": float(t[k]),
+                j = int(np.searchsorted(t_obs, q, side="right") - 1)
+                last = float(t_obs[j]) if j >= 0 else None
+                age = (q - last) if last is not None else None
+                stale = age is None or (stale_after is not None and age > stale_after)
+                n_stale += stale
+                beliefs.append({"time": q, "as_of_sample_time": float(t[k]), "last_reading_time": last,
+                                "seconds_since_last_reading": age, "stale_threshold_s": stale_after, "stale": stale,
                                 "state": dict(zip(tw.states, r["X"][k].tolist(), strict=True)),
                                 "std": dict(zip(tw.states, np.sqrt(np.maximum(r["P_diag"][k], 0)).tolist(), strict=True))})
+        if n_stale:
+            out.warnings.append(f"{n_stale} of {len(p.query_times)} beliefs are stale: their last actual reading is older "
+                                f"than {stale_after} s (or there is none); the state is a prediction, not an estimate")
         out.outputs["beliefs"] = beliefs
         return out
 
@@ -734,7 +754,8 @@ class DigitalTwinEngine(Engine):
         theta0 = np.array([d.parameters[k] for k in p.fit_parameters] + [d.initial_state[s] for s in p.fit_initial_state])
         lo = np.array([p.bounds.get(k, (-np.inf, np.inf))[0] for k in p.fit_parameters] + [-np.inf] * len(p.fit_initial_state))
         hi = np.array([p.bounds.get(k, (-np.inf, np.inf))[1] for k in p.fit_parameters] + [np.inf] * len(p.fit_initial_state))
-        theta0 = np.clip(theta0, lo + 1e-12 * np.abs(lo), hi)
+        # nudge a start on a finite lower bound inside it; an infinite bound needs no nudge (-inf + 1e-12 * inf is nan)
+        theta0 = np.clip(theta0, np.where(np.isfinite(lo), lo + 1e-12 * np.abs(lo), lo), hi)
         sig = np.array([s.noise_std for s in d.sensors])
         mask = np.isfinite(Z)
         calls = [0]

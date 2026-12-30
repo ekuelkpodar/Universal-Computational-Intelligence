@@ -7,6 +7,7 @@ rationality and of the game, correct payoffs); every result states them."""
 
 from __future__ import annotations
 
+import itertools
 import math
 import warnings
 from typing import Any, Literal
@@ -47,6 +48,55 @@ def _dedupe(eqs, tol=1e-8):
         if not any(np.allclose(x, a, atol=tol) and np.allclose(y, b, atol=tol) for a, b in out):
             out.append((x, y))
     return out
+
+
+def _indifferent_mix(M: np.ndarray):
+    """Probabilities p (summing to 1) making every row of M p equal, with that common value, or None if singular."""
+    k = M.shape[1]
+    lhs = np.zeros((M.shape[0] + 1, k + 1))
+    lhs[:-1, :k], lhs[:-1, k], lhs[-1, :k] = M, -1.0, 1.0
+    rhs = np.zeros(M.shape[0] + 1)
+    rhs[-1] = 1.0
+    if lhs.shape[0] != lhs.shape[1] or np.linalg.matrix_rank(lhs) < lhs.shape[0]:
+        return None
+    sol = np.linalg.solve(lhs, rhs)
+    return sol[:k], float(sol[k])
+
+
+def support_enumeration(A: np.ndarray, B: np.ndarray, tol: float = 1e-9):
+    """All Nash equilibria of a non-degenerate bimatrix game by enumeration of equal-size supports.
+
+    For supports I (rows) and J (columns) of size k, y on J makes the row player indifferent over I and x on I makes
+    the column player indifferent over J; the pair is kept only if both are probability vectors and no pure strategy
+    earns more than the support (verified best responses). Returns (equilibria, degenerate): ``degenerate`` is set
+    when an indifference system is singular, a support probability is ~0, or a strategy outside a support ties with
+    it; equilibria of a degenerate game may then be missing (for example continua)."""
+    m, n = A.shape
+    eqs, degenerate = [], False
+    for k in range(1, min(m, n) + 1):
+        for rows in itertools.combinations(range(m), k):
+            for cols in itertools.combinations(range(n), k):
+                ry = _indifferent_mix(A[np.ix_(rows, cols)])
+                rx = _indifferent_mix(B[np.ix_(rows, cols)].T)
+                if ry is None or rx is None:
+                    degenerate = True
+                    continue
+                (yJ, v), (xI, u) = ry, rx
+                if yJ.min() < -tol or xI.min() < -tol:
+                    continue
+                x, y = np.zeros(m), np.zeros(n)
+                x[list(rows)], y[list(cols)] = np.clip(xI, 0, None), np.clip(yJ, 0, None)
+                x, y = x / x.sum(), y / y.sum()
+                Ay, xB = A @ y, x @ B
+                if Ay.max() > v + tol or xB.max() > u + tol:
+                    continue
+                outside_r = np.setdiff1d(np.arange(m), rows)
+                outside_c = np.setdiff1d(np.arange(n), cols)
+                if (min(xI.min(), yJ.min()) <= tol or (outside_r.size and Ay[outside_r].max() >= v - tol)
+                        or (outside_c.size and xB[outside_c].max() >= u - tol)):
+                    degenerate = True
+                eqs.append((x, y))
+    return _dedupe(eqs), degenerate
 
 
 def solve_zero_sum(A: np.ndarray):
@@ -216,7 +266,7 @@ class GameTheoryEngine(Engine):
 
     # ------------------------------------------------------------------ Nash
     @algorithm("nash_equilibria", inputs=BimatrixInputs, capabilities=["nash_equilibrium", "mixed_strategies"],
-               backend="nashpy (support enumeration, vertex enumeration, Lemke-Howson)", requires=["nashpy"],
+               backend="numpy support enumeration; nashpy vertex enumeration and Lemke-Howson", requires=["nashpy"],
                complexity="exponential in game size (enumeration); Lemke-Howson worst-case exponential",
                assumptions=RATIONALITY + ["Non-degenerate game for the enumeration to be complete"])
     def nash_equilibria(self, p: BimatrixInputs, ctx) -> Out:
@@ -228,17 +278,24 @@ class GameTheoryEngine(Engine):
         if p.method in ("support_enumeration", "vertex_enumeration") and min(m, n) > 12:
             raise InputValidationError("enumeration limited to games with min(rows, cols) <= 12; use lemke_howson")
         g = nash.Game(A, B)
+        own_degenerate, notes = False, []
         with warnings.catch_warnings(record=True) as wl:
             warnings.simplefilter("always")
             if p.method == "support_enumeration":
-                eqs = list(g.support_enumeration())
+                eqs, own_degenerate = support_enumeration(A, B)
             elif p.method == "vertex_enumeration":
-                eqs = list(g.vertex_enumeration())
+                try:
+                    eqs = list(g.vertex_enumeration())
+                except (TypeError, ValueError, IndexError) as exc:  # nashpy fails on some degenerate games
+                    eqs, own_degenerate = support_enumeration(A, B)
+                    own_degenerate = True
+                    notes.append(f"vertex enumeration failed ({type(exc).__name__}: {exc}); the equilibria listed come "
+                                 "from support enumeration of the same game")
             elif p.method == "lemke_howson":
                 eqs = [g.lemke_howson(initial_dropped_label=0)]
             else:
                 eqs = list(g.lemke_howson_enumeration())
-        degenerate = any("degenerate" in str(w.message).lower() for w in wl)
+        degenerate = own_degenerate or any("degenerate" in str(w.message).lower() for w in wl)
         eqs = _dedupe([(np.asarray(x, float), np.asarray(y, float)) for x, y in eqs
                        if np.all(np.isfinite(x)) and np.all(np.isfinite(y)) and abs(np.sum(x) - 1) < 1e-6])
         rl, cl = self._labels(p.row_labels, m, "r"), self._labels(p.col_labels, n, "c")
@@ -258,6 +315,7 @@ class GameTheoryEngine(Engine):
             out.check("odd_number_of_equilibria", len(res) % 2 == 1, len(res), severity="warning")
         if degenerate:
             out.warnings.append("Degenerate game: enumeration may miss equilibria (continua of equilibria possible).")
+        out.warnings.extend(notes)
         out.visualizations.append(viz.heatmap("Row player payoffs", A.tolist(), x=cl, y=rl))
         return out
 
@@ -423,8 +481,6 @@ class GameTheoryEngine(Engine):
                assumptions=["Infinite well-mixed population", "Payoff = reproductive fitness", "Random pairwise matching"])
     def replicator_dynamics(self, p: ReplicatorInputs, ctx) -> Out:
         """Integrate replicator dynamics and classify symmetric equilibria as ESS or not."""
-        import nashpy as nash
-
         A = as_array(p.A, "A", 2)
         k = A.shape[0]
         if A.shape != (k, k) or k > 10:
@@ -442,7 +498,7 @@ class GameTheoryEngine(Engine):
         sol = integrate.solve_ivp(f, (0, p.t_final), x0, t_eval=ts, rtol=1e-9, atol=1e-12)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            eqs = _dedupe([(np.asarray(a, float), np.asarray(b, float)) for a, b in nash.Game(A, A.T).support_enumeration()])
+            eqs = support_enumeration(A, A.T)[0]
         sym = [x for x, y in eqs if np.allclose(x, y, atol=1e-8)]
         rng = ctx.rng()
         results = []

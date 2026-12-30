@@ -140,6 +140,19 @@ def _feature_names(names: list[str] | None, d: int) -> list[str]:
     return names
 
 
+def _row_groups(X: np.ndarray, groups, policy: str):
+    """(group ids or None, source, number of rows that duplicate an earlier row)."""
+    _, first, inv = np.unique(X, axis=0, return_index=True, return_inverse=True)
+    n_dup = int(X.shape[0] - first.size)
+    if groups is not None:
+        if len(groups) != X.shape[0]:
+            raise InputValidationError(f"groups has {len(groups)} entries for {X.shape[0]} rows")
+        return np.unique(np.asarray([str(g) for g in groups]), return_inverse=True)[1], "groups", n_dup
+    if policy == "group" and n_dup:
+        return inv.ravel(), "identical_feature_rows", n_dup
+    return None, None, n_dup
+
+
 def _cv(task: str, k: int, seed: int):
     from sklearn.model_selection import KFold, StratifiedKFold
 
@@ -160,6 +173,11 @@ class SupervisedInputs(_Base):
     cv_folds: int = Field(5, ge=2, le=20)
     X_predict: list[list[float]] | None = Field(None, description="optional new rows to predict")
     intended_use: str = Field("", max_length=2000, description="free text recorded in the model card")
+    groups: list[str | int] | None = Field(None, description="entity id per row; rows of one entity are kept in the same "
+                                           "split and CV fold (entity-disjoint evaluation)")
+    duplicate_policy: Literal["group", "allow"] = Field(
+        "group", description="without `groups`: 'group' keeps identical feature rows together so duplicates cannot "
+                             "leak between training and evaluation; 'allow' splits rows independently")
 
     @field_validator("params")
     @classmethod
@@ -251,13 +269,27 @@ class MachineLearningEngine(Engine):
         names = _feature_names(p.feature_names, X.shape[1])
         seed = int(ctx.rng().integers(2**31 - 1))
         est = _make(p.model, p.task, p.params, seed)
-        strat = y if p.task == "classification" and np.min(np.bincount(y)) >= 2 else None
-        Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=p.test_size, random_state=seed, stratify=strat)
-        if len(ytr) < p.cv_folds:
-            raise InputValidationError("not enough training rows for the requested cv_folds")
-        ctx.progress(0.1, "cross-validation")
+        g, g_source, n_dup = _row_groups(X, p.groups, p.duplicate_policy)
         scoring = ["accuracy", "f1_macro"] if p.task == "classification" else ["r2", "neg_root_mean_squared_error"]
-        cv = cross_validate(clone(est), Xtr, ytr, cv=_cv(p.task, p.cv_folds, seed), scoring=scoring)
+        if g is None:
+            strat = y if p.task == "classification" and np.min(np.bincount(y)) >= 2 else None
+            Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=p.test_size, random_state=seed, stratify=strat)
+            if len(ytr) < p.cv_folds:
+                raise InputValidationError("not enough training rows for the requested cv_folds")
+            ctx.progress(0.1, "cross-validation")
+            cv = cross_validate(clone(est), Xtr, ytr, cv=_cv(p.task, p.cv_folds, seed), scoring=scoring)
+        else:
+            from sklearn.model_selection import GroupKFold, GroupShuffleSplit, StratifiedGroupKFold
+
+            tr, te = next(GroupShuffleSplit(1, test_size=p.test_size, random_state=seed).split(X, y, g))
+            Xtr, Xte, ytr, yte, gtr = X[tr], X[te], y[tr], y[te], g[tr]
+            if np.unique(gtr).size < p.cv_folds:
+                raise InputValidationError(f"only {np.unique(gtr).size} distinct groups in the training split for "
+                                           f"{p.cv_folds} folds")
+            ctx.progress(0.1, "cross-validation (entity-disjoint)")
+            splitter = (StratifiedGroupKFold(p.cv_folds, shuffle=True, random_state=seed) if p.task == "classification"
+                        else GroupKFold(p.cv_folds, shuffle=True, random_state=seed))
+            cv = cross_validate(clone(est), Xtr, ytr, cv=splitter, groups=gtr, scoring=scoring)
         ctx.progress(0.7, "fitting")
         est.fit(Xtr, ytr)
         proba = est.predict_proba(Xte) if hasattr(est, "predict_proba") and p.task == "classification" else None
@@ -266,7 +298,10 @@ class MachineLearningEngine(Engine):
         cv_summary = {k.replace("test_", ""): {"mean": float(np.mean(v)), "std": float(np.std(v, ddof=1)), "folds": v}
                       for k, v in cv.items() if k.startswith("test_")}
         res: dict = {"task": p.task, "model": p.model, "n_train": len(ytr), "n_test": len(yte), "n_features": X.shape[1],
-                     "train_metrics": train_m, "test_metrics": test_m, "cv_metrics": cv_summary, "seed": seed}
+                     "train_metrics": train_m, "test_metrics": test_m, "cv_metrics": cv_summary, "seed": seed,
+                     "grouping": {"source": g_source, "n_groups": int(np.unique(g).size) if g is not None else None,
+                                  "n_duplicate_rows": n_dup,
+                                  "split": "entity-disjoint" if g is not None else "row-wise"}}
         final = est.steps[-1][1] if hasattr(est, "steps") else est
         if hasattr(final, "feature_importances_"):
             res["feature_importances"] = dict(zip(names, map(float, final.feature_importances_), strict=True))
@@ -298,9 +333,16 @@ class MachineLearningEngine(Engine):
             "limitations": ["Performance estimates assume future data follow the training distribution.",
                             "Associations learned are not causal effects.",
                             "No fairness or subgroup evaluation was performed."],
-            "reproducibility": {"seed": seed, "split": "random train/test split, stratified for classification"},
+            "reproducibility": {"seed": seed, "split": ("random train/test split, stratified for classification"
+                                                        if g is None else f"entity-disjoint split and CV ({g_source})")},
         }
         out = Out(res)
+        if g_source == "identical_feature_rows":
+            out.warnings.append(f"{n_dup} rows duplicate an earlier row; identical rows were kept in the same split and "
+                                "fold (duplicate_policy='group') so they cannot leak between training and evaluation")
+        elif n_dup and g is None:
+            out.warnings.append(f"{n_dup} rows duplicate an earlier row and were split independently "
+                                "(duplicate_policy='allow'): CV and test scores may be optimistic")
         cvk = cv_summary[key]
         out.uncertainty.append(UncertaintyEstimate(quantity=f"cv_{key}", estimate=cvk["mean"], std=cvk["std"],
                                                    kind="ensemble_spread", source="epistemic", method=f"{p.cv_folds}-fold CV",

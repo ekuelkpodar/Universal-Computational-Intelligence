@@ -71,11 +71,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.12 && uv pip install -e ".[all]" pip-audit cyclonedx-bom bandit detect-secrets
-      - name: Dependency vulnerability scan (fails on any known vulnerability)
-        # Audit the pinned third-party set; the editable ucip checkout itself is not on PyPI.
+      - name: Dependency vulnerability scan (fails on any known vulnerability not in security/audit_exceptions.json)
+        # Audit the pinned third-party set; the editable ucip checkout itself is not on PyPI. An exception lapses
+        # when a fix is published, its review date passes, or UCIP code references the affected API.
         run: |
           uv pip freeze --exclude-editable > audit-requirements.txt
-          uv run pip-audit --strict --no-deps -r audit-requirements.txt
+          uv run python scripts/audit_python.py --requirements audit-requirements.txt
       - name: Static analysis (bandit; fails on medium or high findings)
         run: uv run bandit -q -r packages/ucip/src -ll
       - name: Secret scan (detect-secrets; fails on any finding)

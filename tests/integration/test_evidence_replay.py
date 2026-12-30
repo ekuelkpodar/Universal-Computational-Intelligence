@@ -22,10 +22,13 @@ from ucip.runtime.platform import Platform
 
 
 @pytest.fixture(scope="module")
-def plat(tmp_path_factory):
+def plat(tmp_path_factory, isolated_database_url_module):
     from ucip.runtime.store import Store
 
-    return Platform(store=Store(tmp_path_factory.mktemp("store")), isolation="thread", max_workers=2)
+    # A cold cache of its own: an identical investigation elsewhere in a shared database would serve these jobs from
+    # cache, and a cached original can never be independently replicated.
+    store = Store(tmp_path_factory.mktemp("store"), database_url=isolated_database_url_module)
+    return Platform(store=store, isolation="thread", max_workers=2)
 
 
 @pytest.fixture(scope="module")
