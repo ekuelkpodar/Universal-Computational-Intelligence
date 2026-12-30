@@ -606,6 +606,9 @@ is corrected above. Causes:
 
 | `test_degenerate_designs` on Python 3.11: statsmodels' QR fit raises `LinAlgError` on an exactly collinear design with numpy 2.4.6 and returns NaN with 2.5.5 (found locally; CI stopped before reaching it) | engine fragility (cross-stack) | `statistical.regression` finds the rank of X by SVD before fitting, fits rank-deficient OLS by pseudo-inverse and nulls SE, statistic, p and CI exactly for the coefficients that touch the null space. The intercept of `[1, x, 2x]` keeps its SE on both stacks |
 
+| First run after these fixes (8ada834): tests passed on Python 3.12. The coverage gate then failed because the two required E5 tests skip without the IVP test-set files, which CI never fetched (licence: research use only, so they are not committed) | CI gap (M8) | CI fetches them with `scripts/fetch_ivp_testset.py`, which checks each file against the committed SHA-256 manifest, behind `actions/cache` |
+| Same run: the PostgreSQL job never started; the AWS public mirror refused the anonymous image pull ("Data limit exceeded"), as Docker Hub had (429) | CI infrastructure | PostgreSQL from the Ubuntu archive on the runner; superuser `ucip`, trust on loopback only |
+
 Reproduced locally before fixing, in a fresh venv resolved the way CI resolves it, with a PostgreSQL superuser
 named `ucip` as on CI, and in a Python 3.11 venv.
 
