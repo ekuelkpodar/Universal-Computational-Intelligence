@@ -686,13 +686,17 @@ class JobManager:
             result = self._externalize_large(result, job.get("owner"))
         if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
             self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash, result)
+        # The cache entry is written before the status becomes visible: a caller that waits for this job and then
+        # submits the same request must find it. (Written after _finish, there was a window in which the identical
+        # request missed the cache.) Lookups serve an entry only if its job has succeeded, so an entry written
+        # here for a job that then loses its lease, or whose status write fails, is never served.
+        if status == ExecutionStatus.SUCCEEDED and cacheable:
+            self.store.cache_put(job["cache_key"], job_id)
         authoritative = self._finish(job_id, status, result, err, failure_kind=kind)
         if not authoritative:  # another attempt owns the job now: its result stands, this one is discarded
             metrics.LEASES_LOST.inc()
             log.warning("job %s: result discarded, lease lost to a newer attempt", job_id)
             return status, "lease_lost"
-        if status == ExecutionStatus.SUCCEEDED and cacheable:
-            self.store.cache_put(job["cache_key"], job_id)
         leases.publish_once(self.store, job_id, {"status": status.value, "by": supervisor_tag()})
         return status, kind
 

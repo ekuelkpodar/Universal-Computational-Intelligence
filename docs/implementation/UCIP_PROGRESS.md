@@ -841,6 +841,17 @@ reported as `time_or_node_limit`, never as optimal. The reported gap equals |bou
 (measured: 0.011), and the dual bound lies above the incumbent. Both the gap and the optimality checks fail. If a
 faster machine closes the problem, the test instead requires the gap to meet the tolerance.
 
+### Job cache: entry visible with the status (race fix)
+
+CI on 399ea13 (Python 3.12) failed `test_cache_identity_seed_policy_and_scope`: a request repeated right after
+`run_sync` returned missed the cache. The cause was the order of writes. The worker set the job's status to
+succeeded first and wrote the cache entry afterwards, so a caller that saw the status and resubmitted
+immediately could miss.
+
+The entry is now written before the status. Lookups serve an entry only for a succeeded job, so an entry whose job
+then loses its lease is never served. `test_cache_entry_is_visible_when_the_job_is` delays the cache write: it
+fails every time on the old order and passes on the new.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

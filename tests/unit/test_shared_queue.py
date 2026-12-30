@@ -219,3 +219,25 @@ def test_platform_close_stops_jobs_then_closes_store(tmp_path):
     assert plat.close(wait_s=10) is True
     with pytest.raises(Exception, match="closed"):
         plat.store.jobs.get(job["id"])
+
+
+def test_cache_entry_is_visible_when_the_job_is(tmp_path, monkeypatch):
+    """Regression: the cache entry was written after the job's status became 'succeeded', so a caller that saw the
+    status and resubmitted at once could miss the cache. Delaying cache_put makes the old order fail every time."""
+    import time as _time
+
+    store = Store(tmp_path)
+    jm = JobManager(store, isolation="thread", max_workers=1)
+    real_put = store.cache_put
+
+    def slow_put(*a, **k):
+        _time.sleep(0.3)
+        return real_put(*a, **k)
+
+    monkeypatch.setattr(store, "cache_put", slow_put)
+    req = quad(3).model_copy(update={"use_cache": True})
+    first = jm.run_sync(req)
+    assert first["status"] == "succeeded"
+    again = jm.run_sync(req)
+    assert again.get("cached_from") == first["id"]
+    assert jm.close(wait_s=10)
