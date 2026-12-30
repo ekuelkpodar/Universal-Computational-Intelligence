@@ -978,12 +978,21 @@ The analytic approximation is anti-conservative, so it is not reported. The perm
 The engine and algorithm catalogs were regenerated. They had also been missing the earlier exact restoration
 scheduler entry.
 
+### SDE: weak convergence of the second moment
+
+`test_weak_convergence_of_the_second_moment` covers Euler–Maruyama on GBM with μ 2, σ 0.2 and 20,000 paths. The
+sample E[X_N²] matches the exact value ((1 + μdt)² + σ²dt)^N within 4 standard errors. The SE comes from the
+exact EM fourth moment.
+
+The error against the true e^(2μ+σ²) falls from 12.1 to 3.5 over N = 16, 32, 64, more than 20 SE at each N. Its
+slope matches the closed-form 0.894.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1 and 315d39f, each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f and b1d87ed (443 algorithms), each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
 
 ### Algorithms no test executed (5, now 0)
 

@@ -644,13 +644,14 @@
       "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
       "known_failures": [],
       "gaps": [
-        "weak error checked through the mean only",
+        "weak error checked through the first two moments only (no general test functions)",
         "only scalar Ito SDEs (no Stratonovich or multidimensional)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_stochastic_processes.py::test_divergence_flagged_and_invalid_inputs_rejected",
         "tests/acceptance/test_accept_stochastic_processes.py::test_strong_convergence_with_paired_paths",
-        "tests/acceptance/test_accept_stochastic_processes.py::test_weak_convergence_matches_analytical_em_moments"
+        "tests/acceptance/test_accept_stochastic_processes.py::test_weak_convergence_matches_analytical_em_moments",
+        "tests/acceptance/test_accept_stochastic_processes.py::test_weak_convergence_of_the_second_moment"
       ]
     },
     {

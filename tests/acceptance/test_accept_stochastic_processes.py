@@ -46,6 +46,34 @@ def test_weak_convergence_matches_analytical_em_moments(run):
     assert 0.8 < order < 1.15, order
 
 
+
+@pytest.mark.acceptance(engine="stochastic_processes", kind="reference",
+                        reference="weak error of a second moment: for EM on GBM, E[X_N^2] = ((1 + mu dt)^2 + sig^2 dt)^N "
+                                  "exactly, against the true E[X_T^2] = e^{(2 mu + sig^2) T}; the sample second moment "
+                                  "must match the EM value within 4 standard errors (SE from the exact EM fourth "
+                                  "moment ((1 + mu dt)^4 + 6 (1 + mu dt)^2 sig^2 dt + 3 sig^4 dt^2)^N), and the "
+                                  "weak-error slope must match the closed-form 0.894")
+def test_weak_convergence_of_the_second_moment(run):
+    mu, sig, n_paths = 2.0, 0.2, 20_000
+    true_m2 = math.exp(2 * mu + sig**2)
+    errs, dts = [], []
+    for N in (16, 32, 64):
+        dt = 1.0 / N
+        a = 1 + mu * dt
+        m2 = (a**2 + sig**2 * dt) ** N
+        m4 = (a**4 + 6 * a**2 * sig**2 * dt + 3 * sig**4 * dt**2) ** N
+        se = math.sqrt((m4 - m2**2) / n_paths)
+        o = _sde(run, N, "euler_maruyama", mu, sig, n_paths)
+        # the engine's std uses ddof=1: rebuild the sample second moment from it
+        sample_m2 = o["terminal_mean"] ** 2 + o["terminal_std"] ** 2 * (n_paths - 1) / n_paths
+        assert sample_m2 == pytest.approx(m2, abs=4 * se), (N, sample_m2, m2, se)
+        assert true_m2 - m2 > 20 * se  # the O(dt) bias dominates the noise, so the slope is measurable
+        errs.append(true_m2 - sample_m2)
+        dts.append(dt)
+    order = np.polyfit(np.log(dts), np.log(errs), 1)[0]
+    assert order == pytest.approx(0.894, abs=0.05), order  # closed-form slope over these dt; noise < 5% of errors
+
+
 @pytest.mark.acceptance(engine="stochastic_processes", kind="metamorphic",
                         reference="paired Brownian increments: EM strong order 1/2, Milstein strong order 1 for GBM; "
                                   "Jensen: strong error E|X-Xe| >= weak error |E(X-Xe)| on the same paths")
