@@ -12,6 +12,8 @@ with the cache off, and compares every rerun with the original using the shared 
   counts as ``incomplete``, never as passed.
 * A chain passes its audit only when every required job reran, every comparison is ``exact`` or
   ``numerically_equivalent``, and each rerun was independent (no cache hit).
+* A required job that was itself a cache hit is compared through its ``cached_from`` link: the rerun is compared
+  with the job that computed the result, and the cache hit must be an exact copy of that job.
 """
 
 from __future__ import annotations
@@ -37,13 +39,39 @@ def replay_job(platform, job_id: str, *, owner: str | None, can_read=None, pol: 
     if approvals:
         return {"job_id": job_id, "status": "skipped",
                 "cause": f"needs fresh authorization ({', '.join(approvals)}); replay never inherits approvals"}
+    # A cache hit carries the result of the job that computed it. Comparing a rerun with the cache hit can never
+    # count as independent, so the rerun is compared with that producing job, and the cache hit is checked to be an
+    # exact copy of it (a cache hit that differs from its producer is itself a failure).
+    producer, cache_link = orig, None
+    hops = 0
+    while producer.get("cached_from"):
+        nxt = platform.store.jobs.get(producer["cached_from"])
+        hops += 1
+        if nxt is None or hops > 20:
+            return {"job_id": job_id, "status": "skipped",
+                    "cause": f"cache source {producer['cached_from']} missing" if nxt is None else "cache chain too long"}
+        if can_read is not None and not can_read(nxt):
+            return {"job_id": job_id, "status": "skipped", "cause": "access denied to the cache source"}
+        producer = nxt
+    if producer is not orig:
+        if producer.get("status") != "succeeded":
+            return {"job_id": job_id, "status": "skipped", "cause": f"cache source job {producer.get('status')}"}
+        link = C.compare_runs(producer, {**orig, "cached_from": None, "result": {**(orig.get("result") or {}),
+                                                                                   "cached": False}},
+                              pol, loader=platform.store.get_artifact_bytes)
+        cache_link = {"producer_job_id": producer["id"], "hops": hops, "verdict": C.verdict(link)}
     try:
         new = platform.jobs.reproduce(job_id, owner=owner)
         new = platform.jobs.wait(new["id"], timeout=timeout)
     except (PermissionError, ValueError, TimeoutError) as exc:
         return {"job_id": job_id, "status": "skipped", "cause": f"rerun refused: {exc}"}
-    cmp = C.compare_runs(orig, new, pol, loader=platform.store.get_artifact_bytes)
-    return {"job_id": job_id, "rerun_job_id": new["id"], "status": "compared", "verdict": C.verdict(cmp),
+    cmp = C.compare_runs(producer, new, pol, loader=platform.store.get_artifact_bytes)
+    if cache_link is not None and cache_link["verdict"] != "exact":
+        cmp = {**cmp, "independent_replication": False,
+               "independence_reason": f"cache hit {job_id} differs from its producer {producer['id']} "
+                                      f"({cache_link['verdict']})"}
+    return {"job_id": job_id, "rerun_job_id": new["id"], "compared_against": producer["id"], "cache_link": cache_link,
+            "status": "compared", "verdict": C.verdict(cmp),
             "comparison": {k: cmp.get(k) for k in ("comparable", "reason", "environment_match", "exact_content_match",
                                                    "numerical_agreement", "statistical_agreement",
                                                    "independent_replication", "independence_reason",

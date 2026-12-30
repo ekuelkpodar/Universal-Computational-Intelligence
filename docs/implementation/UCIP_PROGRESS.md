@@ -578,7 +578,7 @@ required evidence is present.
 | Use | Recommendation | Basis |
 |---|---|---|
 | Local research use | **Acceptable with stated limits** | All gates pass locally. Known failures and weak discovery results are recorded and visible. |
-| Shared pilot | **Not yet** | CI was red on this branch (see "CI remediation"). OIDC is tested only against a local issuer. There has been no independent review of security or operations. The known failures must be fixed or documented to users first. |
+| Shared pilot | **Not yet** | CI is green as of 6bff74d (see "CI remediation"). OIDC is tested only against a local issuer. There has been no independent review of security or operations, and no independent replication of the flagship study. One known failure (E5) stays open and is documented. |
 | Production | **No** | No deployment, security, performance or operational requirement has been independently satisfied. |
 
 Next open gate: run the CI workflow on GitHub and get a green run. Then fix the known failures in priority
@@ -587,6 +587,12 @@ the digital-twin out-of-order fusion, duplicate leakage in CV), then an independ
 flagship study.
 
 ## CI remediation and known-failure fixes (2026-12-30)
+
+### Status
+
+First fully green CI run on this branch: run 52704273029 on 6bff74d (all jobs: python 3.11 and 3.12, with the
+coverage gate and examples; postgres, including the shared-queue step; security; web; web-security). The runs on
+5f8e0da (52704758445) and 8ef9926 (52706203778) are also green.
 
 ### What CI showed
 
@@ -682,6 +688,12 @@ dw > 2 sqrt(2K - 1) at lambda = 1, only clearly decided cases asserted), and exa
 
 ### Gap found
 
-With a shared result cache, replaying an investigation whose jobs were served from cache always fails audit: the
-comparator correctly refuses to count a cached original as independent. Comparing the fresh rerun with the run
-that originally produced the result would make such investigations auditable. Not done.
+With a shared result cache, replaying an investigation whose jobs were served from cache always failed audit: the
+comparator correctly refuses to count a cached original as independent.
+
+Fixed: `replay_job` follows a cache hit's `cached_from` link (up to 20 hops) to the job that computed the result.
+It compares the fresh rerun with that producer, and checks that the cache hit is an exact copy of it. A copy that
+differs marks the comparison not independent and fails the audit, naming the producer. Missing or unreadable
+sources leave the chain `incomplete`, never passed. Each job entry reports `compared_against` and `cache_link`.
+Covered by `test_cache_served_investigation_is_audited_against_the_producing_jobs`, which also tampers with a
+cached result. Passes on SQLite and PostgreSQL.

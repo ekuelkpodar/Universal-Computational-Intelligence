@@ -198,3 +198,36 @@ def test_bundle_without_licence_keeps_data_out(plat, inv, tmp_path):
         plat.store.datasets.put(ds)
     with pytest.raises(PermissionError):
         export_bundle(plat, inv["id"], tmp_path / "c", can_read=lambda r: can_read(Principal("bob", "researcher"), r))
+
+
+def test_cache_served_investigation_is_audited_against_the_producing_jobs(plat, inv):
+    """An identical investigation is served from cache. Replay compares each rerun with the job that computed the
+    cached result (independent), and requires the cache hit to be an exact copy of it."""
+    again = plat.discovery.run(plat.discovery.create(InvestigationRequest(question="What governs the populations?",
+                                                                          dataset_id=inv["dataset_id"]),
+                                                     owner="alice")["id"])
+    assert again["status"] == "succeeded"
+    hits = [j for j in again["jobs"] if (plat.store.jobs.get(j) or {}).get("cached_from")]
+    assert hits, "the identical investigation should reuse cached results"
+    rep = replay_investigation(plat, again, budget=3, owner="alice", can_read=_alice)
+    first = rep["audits"][0]
+    assert first["audit"] == "passed", first
+    linked = [j for j in first["jobs"] if j["cache_link"]]
+    assert linked, first["jobs"]
+    for j in linked:
+        assert j["compared_against"] != j["job_id"] and j["cache_link"]["verdict"] == "exact"
+        assert j["compared_against"] == j["cache_link"]["producer_job_id"]
+        assert plat.store.jobs.get(j["job_id"])["cached_from"] == j["compared_against"]
+    assert all(j["comparison"]["independent_replication"] for j in first["jobs"])
+
+    # a cache hit whose stored result no longer matches its producer fails the audit
+    victim = linked[0]["job_id"]
+    doc = plat.store.jobs.get(victim)
+    outs = doc["result"]["outputs"]
+    key = next(k for k, v in outs.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v != 0)
+    plat.store.jobs.modify(victim, lambda d: {"result": {**d["result"], "outputs": {**outs, key: outs[key] * 1.5}}})
+    bad = replay_investigation(plat, again, budget=3, owner="alice", can_read=_alice)
+    entry = next(j for a in bad["audits"] for j in a["jobs"] if j["job_id"] == victim)
+    assert entry["cache_link"]["verdict"] != "exact" and entry["comparison"]["independent_replication"] is False
+    assert "differs from its producer" in entry["comparison"]["independence_reason"]
+    assert any(a["audit"] == "failed" for a in bad["audits"] if victim in [j["job_id"] for j in a["jobs"]])
