@@ -653,7 +653,8 @@ class VisualizationEngine(Engine):
     optional_packages = ["plotly", "kaleido", "cartopy", "pyvista", "bokeh", "datashader"]
     data_modalities = ["tables", "time_series", "networks", "fields", "geospatial", "trajectories", "ensembles"]
     assumptions = ["Specs are rendered as given; the engine does not judge whether a chart type suits the data.",
-                   "Large inputs are downsampled (uniform stride) to bounded point counts; downsampling is reported."]
+                   "Large inputs are downsampled to bounded point counts (line data: min/max per bucket, keeping peaks; "
+                   "histogram and box samples: uniform stride); downsampling is reported."]
     limitations = [
         "Static rendering uses matplotlib: 3-D surfaces render as filled contours, geographic maps have no coastline "
         "basemap, Sankey diagrams use a simple column layout, and animations render their first frame only.",
@@ -832,8 +833,9 @@ class VisualizationEngine(Engine):
         out = Out({"spec": spec, "n_points": len(t), "downsampled": len(t) > p.max_points,
                    "missing_values": {k: int(np.sum(~np.isfinite(a))) for k, a in series.items()}})
         if len(t) > p.max_points:
-            out.warnings.append(f"{len(t)} samples downsampled to {p.max_points} by uniform stride (peaks may be missed "
-                                "in the chart; the table alternative keeps each bucket's minimum and maximum)")
+            out.warnings.append(f"{len(t)} samples downsampled to at most {p.max_points} per series: each bucket keeps "
+                                "its minimum, maximum and first missing sample, so extremes and gaps are shown but "
+                                "the shape between them is simplified (the table alternative lists every bucket)")
         out.visualizations.append(spec)
         # Accessible tabular alternative: one row per contiguous bucket of samples (at most max_points rows, capped by
         # the table builder), with every series' min, max and mean so no stored extreme is lost.

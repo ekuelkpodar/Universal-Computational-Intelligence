@@ -141,4 +141,4 @@ def test_invalid_inputs_and_caps(run):
     run(E, "render", expect_success=False, spec=_line_spec(), width_px=10000)
     run(E, "surface_plot", expect_success=False, expression="open('x')")
     o = run(E, "time_series", t=list(range(50000)), series={"s": [0.0] * 50000}, max_points=1000).outputs
-    assert o["downsampled"] and len(o["spec"]["figure"]["data"][0]["x"]) == 1000
+    assert o["downsampled"] and 2 <= len(o["spec"]["figure"]["data"][0]["x"]) <= 1000

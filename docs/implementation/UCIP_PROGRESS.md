@@ -809,6 +809,21 @@ per-graph and default-graph queries, and the refusals.
 intervals covered the truth 92 times for regression adjustment, 93 for IPW and 94 for AIPW. Over 300 datasets
 the range was 0.92–0.947. That is a mild undercoverage, recorded as a gap; the test requires at least 85 of 100.
 
+### Display downsampling keeps extremes and gaps
+
+The shared `downsample` helper, used by 76 call sites for charts, took a uniform stride, so a single-sample spike
+could disappear from a chart. With an x axis and series, it now keeps every bucket's minimum, maximum and first
+missing (NaN) sample of each series, plus both endpoints, in order. Single-array samples, used for histograms and
+box plots, keep the stride, which leaves the sample unbiased.
+
+Three tests that asserted the old behaviour were updated, including the one that showed the spike being dropped.
+They now assert:
+* every displayed point is a stored sample;
+* each series' stored minimum and maximum are displayed;
+* every NaN still shows as a gap.
+
+The time-series warning says what is kept.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

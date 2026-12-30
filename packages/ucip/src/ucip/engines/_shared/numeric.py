@@ -87,8 +87,34 @@ def r2_score(y: np.ndarray, yhat: np.ndarray) -> float:
 
 
 def downsample(*arrays: np.ndarray, max_points: int = 2000) -> list[np.ndarray]:
+    """Reduce aligned arrays to at most ``max_points`` rows for display.
+
+    One array (a sample for a histogram or box plot): uniform stride, which keeps the sample unbiased.
+    Several arrays (an x axis followed by series): per bucket, the minimum, the maximum and the first missing (NaN)
+    sample of every series, plus the first and last row, so peaks, troughs and gaps all survive. Rows stay in their
+    original order."""
     n = len(arrays[0])
     if n <= max_points:
         return list(arrays)
-    idx = np.linspace(0, n - 1, max_points).astype(int)
+    if len(arrays) == 1:
+        idx = np.linspace(0, n - 1, max_points).astype(int)
+        return [np.asarray(arrays[0])[idx]]
+    series = [np.asarray(a, dtype=float) for a in arrays[1:]]
+    per_bucket = 3 * len(series)
+    k = max(1, (max_points - 2) // per_bucket)
+    edges = np.linspace(0, n, k + 1).astype(int)
+    keep = {0, n - 1}
+    for lo, hi in zip(edges[:-1], edges[1:], strict=True):
+        if hi <= lo:
+            continue
+        for y in series:
+            seg = y[lo:hi]
+            nan = np.isnan(seg)
+            if nan.any():
+                keep.add(int(lo + np.argmax(nan)))  # keep a gap visible
+            if nan.all():
+                continue
+            keep.add(int(lo + np.nanargmin(seg)))
+            keep.add(int(lo + np.nanargmax(seg)))
+    idx = np.array(sorted(keep))[:max_points] if len(keep) > max_points else np.array(sorted(keep))
     return [np.asarray(a)[idx] for a in arrays]

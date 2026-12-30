@@ -16,9 +16,9 @@ def _trace(spec, name):
 
 
 @pytest.mark.acceptance(engine="visualization", kind="reference",
-                        reference="after uniform-stride downsampling every displayed (x, y) pair equals the stored "
-                                  "sample at index floor(linspace(0, n-1, max_points)), endpoints kept, NaN shown as "
-                                  "a gap (None), axis titles carry the requested labels with units")
+                        reference="after min/max downsampling every displayed (x, y) pair is a stored sample, in "
+                                  "order, endpoints kept; each series' stored maximum and minimum are displayed; every "
+                                  "NaN still shows as a gap (None); axis titles carry the requested labels with units")
 def test_time_series_displayed_points_match_stored(run):
     n, m = 12_345, 500
     rng = np.random.default_rng(0)
@@ -29,20 +29,23 @@ def test_time_series_displayed_points_match_stored(run):
     r = run(E, "time_series", t=t.tolist(), series={"a": a.tolist(), "b": b.tolist()},  # NaN = missing sample
             max_points=m, xlabel="time [s]", ylabel="voltage [mV]")
     out = r.outputs
-    idx = np.linspace(0, n - 1, m).astype(int)
-    assert idx[0] == 0 and idx[-1] == n - 1
     for name, arr in (("a", a), ("b", b)):
         tr = _trace(out["spec"], name)
-        assert len(tr["x"]) == len(tr["y"]) == m
-        np.testing.assert_array_equal(tr["x"], t[idx])
+        assert len(tr["x"]) == len(tr["y"]) <= m
+        x = np.asarray(tr["x"], float)
+        pos = np.searchsorted(t, x)  # every displayed x is a stored time, in order, endpoints kept
+        np.testing.assert_array_equal(t[pos], x)
+        assert np.all(np.diff(pos) > 0) and pos[0] == 0 and pos[-1] == n - 1
         shown = np.array([np.nan if v is None else v for v in tr["y"]], float)
-        np.testing.assert_array_equal(np.isnan(shown), np.isnan(arr[idx]))
-        np.testing.assert_array_equal(shown[~np.isnan(shown)], arr[idx][~np.isnan(arr[idx])])
+        np.testing.assert_array_equal(np.isnan(shown), np.isnan(arr[pos]))  # each pair is the stored sample
+        np.testing.assert_array_equal(shown[~np.isnan(shown)], arr[pos][~np.isnan(arr[pos])])
+        assert np.nanmax(shown) == np.nanmax(arr) and np.nanmin(shown) == np.nanmin(arr)  # extremes kept
+        assert set(np.flatnonzero(np.isnan(arr))) <= set(pos)  # every missing sample still shows as a gap
     lay = out["spec"]["figure"]["layout"]
     assert lay["xaxis"]["title"]["text"] == "time [s]" and lay["yaxis"]["title"]["text"] == "voltage [mV]"
     assert out["n_points"] == n and out["downsampled"] is True
     assert out["missing_values"] == {"a": 3, "b": 0}
-    assert any(f"{n} samples downsampled to {m}" in w for w in r.warnings)
+    assert any(f"{n} samples downsampled to at most {m}" in w for w in r.warnings)
     v = run(E, "validate_spec", spec=out["spec"]).outputs
     assert v["valid"] is True
 
@@ -101,9 +104,8 @@ def test_uncertainty_band_display_and_coverage(run):
 
 
 @pytest.mark.acceptance(engine="visualization", kind="edge",
-                        reference="uniform-stride downsampling can drop a single-sample spike: the displayed maximum "
-                                  "is then below the stored maximum and the documented 'peaks may be missed' warning "
-                                  "is emitted; no downsampling and no warning at n <= max_points; render caps traces "
+                        reference="a single-sample spike that uniform-stride sampling would drop is displayed by "
+                                  "min/max downsampling, with the downsampling warning; no downsampling and no warning at n <= max_points; render caps traces "
                                   "at 20000 points and tables at 40 rows with warnings")
 def test_downsampling_boundaries_and_warnings(run):
     n, m = 1000, 100
@@ -114,8 +116,8 @@ def test_downsampling_boundaries_and_warnings(run):
     y[spike] = 50.0
     r = run(E, "time_series", t=t.tolist(), series={"y": y.tolist()}, max_points=m)
     shown = _trace(r.outputs["spec"], "y")["y"]
-    assert max(shown) == 0.0 < y.max()
-    assert any("peaks may be missed" in w for w in r.warnings)
+    assert max(shown) == y.max() == 50.0 and len(shown) <= m
+    assert any("extremes and gaps are shown" in w for w in r.warnings)
 
     exact = run(E, "time_series", t=t[:m].tolist(), series={"y": y[:m].tolist()}, max_points=m)
     assert exact.outputs["downsampled"] is False and not exact.warnings

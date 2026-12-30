@@ -465,7 +465,7 @@
       "known_failures": [],
       "gaps": [
         "units are free-text axis labels, not structured metadata",
-        "downsampling is uniform-stride only (no min/max or LTTB); peaks may be missed (warned)",
+        "line downsampling keeps per-bucket min/max and gaps, not LTTB; the shape between extremes is simplified",
         "rendered PNG/SVG points not verified",
         "no alt-text fields; table alternatives exist only for some builders"
       ],
