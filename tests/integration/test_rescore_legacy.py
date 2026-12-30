@@ -116,16 +116,14 @@ def test_replay_agrees_with_a_fresh_policy2_rerun(legacy):
     cv = {c["name"]: c["validation"] for c in corr["candidates"] if (c.get("validation") or {}).get("per_state")}
     common = set(fv) & set(cv)
     assert len(common) >= 5
-    # The replay scores predictions stored by the stack that made the fixture (numpy 2.5, scipy 1.18); the rerun
-    # fits again on this stack. On the fixture's stack they agree within 1e-6 relative. On other stacks the sparse
-    # fits (weak SINDy, thresholded) drift: measured 9.3e-6 relative locally and 1.7e-4 on a GitHub runner, both
-    # with Python 3.11 / numpy 2.4.6 / scipy 1.17.1. The exact origin-point correction is checked independently
-    # of the stack in test_corrected_metrics_drop_exactly_the_origin_point.
-    import numpy
-    import scipy
-
-    fixture_stack = numpy.__version__.startswith("2.5.") and scipy.__version__.startswith("1.18.")
-    rel = 1e-6 if fixture_stack else 1e-3
+    # The replay scores predictions stored by the machine that made the fixture; the rerun fits again here. The
+    # sparse fits (thresholded SINDy) are sensitive to round-off in the linear algebra, which depends on the CPU and
+    # BLAS kernels, not only on package versions. Measured relative drift: below 1e-6 on the fixture's machine;
+    # 7.5e-6 on a GitHub runner with the same numpy 2.5 / scipy 1.18; 9.3e-6 locally and 1.7e-4 on a GitHub runner
+    # with numpy 2.4.6 / scipy 1.17.1. A version-keyed strict bound failed on the runner, so one bound applies
+    # everywhere. The exact origin-point correction is checked, machine-independently, in
+    # test_corrected_metrics_drop_exactly_the_origin_point.
+    rel = 1e-3
     for name in common:
         for s, x in fv[name]["per_state"].items():
             assert cv[name]["per_state"][s]["rmse"] == pytest.approx(x["rmse"], rel=rel, abs=1e-9), (name, s, rel)

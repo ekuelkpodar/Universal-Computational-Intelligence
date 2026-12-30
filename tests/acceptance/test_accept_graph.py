@@ -194,3 +194,32 @@ def test_clustering_coefficients_by_definition(run):
     triples = sum(comb(len(adj[v]), 2) for v in range(5))
     assert o["transitivity"] == pytest.approx(3 * triangles / triples)
     assert o["average_clustering"] == pytest.approx(np.mean([local(v) for v in range(5)]))
+
+
+@pytest.mark.acceptance(engine="graph", kind="reference",
+                        reference="Petersen graph: n 10, m 15, 3-regular, density 1/3, girth 5 (no triangles), diameter "
+                                  "2, mean distance 15/9; path P5: diameter 4, mean distance 2, assortativity = Pearson "
+                                  "correlation of edge-end degrees; directed reciprocity; components and isolated nodes")
+def test_graph_stats_reference_values(run):
+    pet = [[i, (i + 1) % 5] for i in range(5)] + [[i, i + 5] for i in range(5)] + [[5 + i, 5 + (i + 2) % 5] for i in range(5)]
+    o = run("graph", "graph_stats", graph={"edges": pet}).outputs
+    assert (o["n_nodes"], o["n_edges"], o["density"]) == (10, 15, pytest.approx(1 / 3))
+    assert o["degree"] == {"mean": 3.0, "std": 0.0, "min": 3, "max": 3, "median": 3.0}
+    assert o["average_clustering"] == 0.0 and o["transitivity"] == 0.0 and o["connected"] is True
+    assert o["diameter_largest_component"] == 2
+    assert o["average_shortest_path_length_largest_component"] == pytest.approx(15 / 9)
+    assert o["degree_assortativity"] is None  # regular graph: the correlation is undefined, never reported as a number
+
+    p5 = [[i, i + 1] for i in range(4)]
+    o = run("graph", "graph_stats", graph={"edges": p5}).outputs
+    assert o["diameter_largest_component"] == 4 and o["average_shortest_path_length_largest_component"] == pytest.approx(2.0)
+    deg = {0: 1, 1: 2, 2: 2, 3: 2, 4: 1}
+    ends = np.array([(deg[u], deg[v]) for u, v in p5] + [(deg[v], deg[u]) for u, v in p5], float)
+    assert o["degree_assortativity"] == pytest.approx(np.corrcoef(ends[:, 0], ends[:, 1])[0, 1])
+
+    d = run("graph", "graph_stats", graph={"edges": [[0, 1], [1, 0], [1, 2]], "directed": True}).outputs
+    assert d["reciprocity"] == pytest.approx(2 / 3) and d["strongly_connected_components"] == 2
+    assert d["weakly_connected_components"] == 1 and d["connected"] is False
+
+    split = run("graph", "graph_stats", graph={"nodes": [0, 1, 2, 3, 4, 9], "edges": [[0, 1], [1, 2], [3, 4]]}).outputs
+    assert split["connected_components"] == 3 and split["isolated_nodes"] == 1 and split["largest_component_size"] == 3

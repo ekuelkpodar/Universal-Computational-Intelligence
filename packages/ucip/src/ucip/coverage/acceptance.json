@@ -102,6 +102,7 @@
         "tests/acceptance/test_accept_graph.py::test_clustering_coefficients_by_definition",
         "tests/acceptance/test_accept_graph.py::test_degenerate_spectral_inputs",
         "tests/acceptance/test_accept_graph.py::test_eigenvalue_multiplicities_match_closed_forms",
+        "tests/acceptance/test_accept_graph.py::test_graph_stats_reference_values",
         "tests/acceptance/test_accept_graph.py::test_relabeling_and_reordering_invariance_weighted[dense]",
         "tests/acceptance/test_accept_graph.py::test_relabeling_and_reordering_invariance_weighted[partial]",
         "tests/acceptance/test_accept_graph.py::test_traversal_orders_and_depths",
