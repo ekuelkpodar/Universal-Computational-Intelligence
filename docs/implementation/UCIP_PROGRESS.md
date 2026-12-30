@@ -712,6 +712,28 @@ Two further bugs turned up on the way:
 * Solution enumeration said `enumeration_complete` when the solver stopped with "unknown". It now requires a proof
   that no further model exists.
 
+### ODE: exact Jacobian and per-state tolerances
+
+* `ode_solve(jacobian="symbolic")`: for Radau, BDF and LSODA, the exact Jacobian comes from differentiating the
+  parsed right-hand side with sympy. It is refused for explicit methods, and for expressions without a
+  closed-form derivative.
+* `atol` also accepts one value per state, and the global-error check scales by it. `njev` and `nlu` are reported.
+* Tests:
+  * `test_symbolic_jacobian_is_exact_and_used`: matches the hand-derived Robertson Jacobian to 1e-14, is
+    actually called by the solver, agrees with finite differences and with the Hairer–Wanner values at t = 40.
+  * `test_per_state_atol`: equal per-state values reproduce the scalar result bit for bit; bad entries are refused.
+
+E5 with the exact Jacobian is another negative result (tolerance ratio, finite differences → symbolic):
+
+| method | rtol 1e-8, atol 1e-24 | rtol 1e-10, atol 1e-26 |
+|---|---|---|
+| Radau | 2.4e5 → 67 | 8.1e3 → 7.2e5 |
+| BDF | 2.4e4 → 2.1e3 | 5.6e4 → 1.5e6 |
+| LSODA | 4.7e4 → 1.9e4 | 4.1e5 → 3.4e4 |
+
+The exact Jacobian helps at the looser tolerance, but no run meets the tolerance (ratio ≤ 1), and tightening it
+often makes things worse. E5 stays the one known failure; its test is unchanged.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

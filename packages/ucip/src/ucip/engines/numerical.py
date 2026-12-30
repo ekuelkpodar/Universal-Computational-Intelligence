@@ -14,7 +14,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._shared import as_array, downsample, ode_rhs
+from ucip.engines._shared import as_array, downsample, ode_jacobian, ode_rhs
 
 
 class ODEInputs(Inputs):
@@ -24,7 +24,11 @@ class ODEInputs(Inputs):
     parameters: dict[str, float] = {}
     method: Literal["RK45", "RK23", "DOP853", "Radau", "BDF", "LSODA"] = "RK45"
     rtol: float = Field(1e-8, gt=0, lt=1)
-    atol: float = Field(1e-10, gt=0)
+    atol: float | dict[str, float] = Field(1e-10, description="absolute tolerance: one value, or one per state "
+                                                              "variable (state -> atol, every state given)")
+    jacobian: Literal["finite_difference", "symbolic"] = Field(
+        "finite_difference", description="implicit methods (Radau, BDF, LSODA): 'symbolic' passes the exact Jacobian "
+                                         "of the RHS, derived by differentiating the expressions")
     n_points: int = Field(500, ge=2, le=100_000)
     t_eval: list[float] | None = Field(None, min_length=2, max_length=100_000,
                                        description="report the solution at exactly these strictly increasing times "
@@ -162,6 +166,14 @@ class NumericalEngine(Engine):
         """Solve an initial-value problem with adaptive step size."""
         state = list(p.initial_conditions)
         f = ode_rhs(p.equations, state, p.parameters)
+        if isinstance(p.atol, dict):
+            if set(p.atol) != set(state):
+                raise InputValidationError(f"per-state atol must give exactly the state variables {state}")
+            atol0 = np.array([p.atol[v] for v in state], float)
+        else:
+            atol0 = np.array([p.atol] * len(state), float)
+        if not np.all(np.isfinite(atol0)) or np.any(atol0 <= 0):
+            raise InputValidationError("atol must be positive and finite")
         if p.t_eval is not None:
             t_eval = np.asarray(p.t_eval, float)
             lo, hi = min(p.t_span), max(p.t_span)
@@ -175,6 +187,11 @@ class NumericalEngine(Engine):
             t_eval = np.linspace(p.t_span[0], p.t_span[1], p.n_points)
         y0 = [p.initial_conditions[v] for v in state]
         kw: dict = {"max_step": p.max_step} if p.max_step else {}
+        if p.jacobian == "symbolic":
+            if p.method not in ("Radau", "BDF", "LSODA"):
+                raise InputValidationError(f"jacobian='symbolic' is used only by implicit methods (Radau, BDF, LSODA); "
+                                           f"{p.method} does not use a Jacobian")
+            kw["jac"] = ode_jacobian(p.equations, state, p.parameters)
         if p.divergence_bound:
             bound = p.divergence_bound
 
@@ -184,26 +201,28 @@ class NumericalEngine(Engine):
             diverged.terminal = True
             kw["events"] = diverged
 
-        def solve(rtol: float, atol: float):
+        def solve(rtol: float, atol):
             sol = integrate.solve_ivp(f, p.t_span, y0, method=p.method, t_eval=t_eval, rtol=rtol, atol=atol, **kw)
             # On failure scipy can return y as an empty list; keep the (n_state, n_points) shape.
             return sol, np.asarray(sol.y, dtype=float).reshape(len(state), -1)
 
-        sol, Y = solve(p.rtol, p.atol)
+        sol, Y = solve(p.rtol, atol0 if isinstance(p.atol, dict) else float(p.atol))
         stopped = bool(p.divergence_bound and sol.status == 1)
         success = bool(sol.success) and not stopped
         message = (f"stopped: |state| exceeded divergence_bound {p.divergence_bound:g} at t={float(sol.t_events[0][0]):.6g}"
                    if stopped and sol.t_events and len(sol.t_events[0]) else sol.message)
         out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": success, "diverged": stopped,
-                   "message": message, "nfev": int(sol.nfev), "method": p.method,
+                   "message": message, "nfev": int(sol.nfev), "njev": int(sol.njev), "nlu": int(sol.nlu),
+                   "method": p.method, "jacobian": p.jacobian if p.method in ("Radau", "BDF", "LSODA") else None,
                    "tolerances": {"rtol": p.rtol, "atol": p.atol}})
         out.check("solver_success", success, message)
         out.check("finite_solution", bool(np.all(np.isfinite(Y))), None)
         if p.global_error_check and success:
-            fine, Yf = solve(p.rtol / 100, max(p.atol / 100, 1e-300))
+            fine_atol = np.maximum(atol0 / 100, 1e-300)
+            fine, Yf = solve(p.rtol / 100, fine_atol if isinstance(p.atol, dict) else float(fine_atol[0]))
             if fine.success and Yf.shape == Y.shape:
                 diff = np.abs(Y - Yf)
-                scale = p.atol + p.rtol * np.abs(Yf)
+                scale = atol0[:, None] + p.rtol * np.abs(Yf)
                 ratio = float(np.max(diff / scale))
                 out.outputs["global_error_estimate"] = {
                     "max_abs": float(np.max(diff)), "max_weighted": ratio, "nfev_reference": int(fine.nfev),

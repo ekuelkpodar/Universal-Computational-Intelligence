@@ -175,3 +175,59 @@ def test_e5_resolved_within_tolerance(registry):
         warnings.simplefilter("ignore")
         row = ivp.run(registry, p, "LSODA", 1e-8, 1e-24)
     assert row["status"] == "ok" and row["tolerance_ratio"] <= 1.0, row
+
+
+ROBER = {"y1": "-0.04*y1 + 1e4*y2*y3", "y2": "0.04*y1 - 1e4*y2*y3 - 3e7*y2^2", "y3": "3e7*y2^2"}
+
+
+@pytest.mark.acceptance(engine="numerical", kind="reference",
+                        reference="Robertson Jacobian by hand: [[-0.04, 1e4 y3, 1e4 y2], [0.04, -1e4 y3 - 6e7 y2, "
+                                  "-1e4 y2], [0, 6e7 y2, 0]]; exact and finite-difference Jacobians give the same "
+                                  "solution to the solver tolerance")
+def test_symbolic_jacobian_is_exact_and_used(run, monkeypatch):
+    from ucip.engines import numerical as N
+    from ucip.engines._shared import ode_jacobian
+
+    J = ode_jacobian(ROBER, ["y1", "y2", "y3"], {})
+    rng = np.random.default_rng(0)
+    for _ in range(5):
+        y1, y2, y3 = rng.uniform(0, 1, 3)
+        want = [[-0.04, 1e4 * y3, 1e4 * y2], [0.04, -1e4 * y3 - 6e7 * y2, -1e4 * y2], [0, 6e7 * y2, 0]]
+        assert J(0.0, np.array([y1, y2, y3])) == pytest.approx(np.array(want), rel=1e-14, abs=1e-14)
+
+    calls = []
+
+    def counting(*a, **k):
+        jac = ode_jacobian(*a, **k)
+        return lambda t, y: calls.append(t) or jac(t, y)
+
+    monkeypatch.setattr(N, "ode_jacobian", counting)
+    common = dict(equations=ROBER, initial_conditions={"y1": 1.0, "y2": 0.0, "y3": 0.0}, t_span=[0, 40], method="BDF",
+                  rtol=1e-8, atol={"y1": 1e-10, "y2": 1e-16, "y3": 1e-10}, n_points=3)
+    sym = run("numerical", "ode_solve", jacobian="symbolic", **common).outputs
+    assert calls and sym["jacobian"] == "symbolic" and sym["njev"] >= 1
+    fd = run("numerical", "ode_solve", **common).outputs
+    for v in ROBER:
+        assert sym["y"][v][-1] == pytest.approx(fd["y"][v][-1], rel=1e-5, abs=1e-14)
+    # Hairer & Wanner reference at t = 40: y1 = 0.7158270687, y3 = 0.2841637457
+    assert sym["y"]["y1"][-1] == pytest.approx(0.7158270687, rel=1e-6)
+    assert sym["y"]["y3"][-1] == pytest.approx(0.2841637457, rel=1e-6)
+    bad = run("numerical", "ode_solve", expect_success=False, jacobian="symbolic", **{**common, "method": "RK45"})
+    assert bad.status.value == "failed" and "implicit methods" in bad.errors[0]
+
+
+@pytest.mark.acceptance(engine="numerical", kind="edge",
+                        reference="a per-state atol equal for every state reproduces the scalar atol exactly; "
+                                  "missing, extra or non-positive entries are refused")
+def test_per_state_atol(run):
+    common = dict(equations={"a": "-a", "b": "-50*b"}, initial_conditions={"a": 1.0, "b": 1.0}, t_span=[0, 2],
+                  method="Radau", rtol=1e-6, n_points=5)
+    scalar = run("numerical", "ode_solve", atol=1e-9, **common).outputs
+    vec = run("numerical", "ode_solve", atol={"a": 1e-9, "b": 1e-9}, **common).outputs
+    for v in ("a", "b"):
+        assert np.array_equal(np.asarray(scalar["y"][v]), np.asarray(vec["y"][v]))
+    ge = run("numerical", "ode_solve", atol={"a": 1e-9, "b": 1e-3}, global_error_check=True, **common).outputs
+    assert ge["tolerances"]["atol"] == {"a": 1e-9, "b": 1e-3} and "global_error_estimate" in ge
+    for bad in ({"a": 1e-9}, {"a": 1e-9, "b": 1e-9, "c": 1e-9}, {"a": 1e-9, "b": 0.0}, {"a": 1e-9, "b": -1.0}):
+        r = run("numerical", "ode_solve", expect_success=False, atol=bad, **common)
+        assert r.status.value == "failed", bad

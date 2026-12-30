@@ -34,16 +34,16 @@
         "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
       ],
       "gaps": [
-        "ode_solve accepts no analytic Jacobian (finite differences only)",
-        "no jac_sparsity input, so sparse Jacobian handling cannot be tested",
-        "atol is scalar only (no per-component tolerances)"
+        "no jac_sparsity input, so sparse Jacobian handling cannot be tested"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_numerical.py::test_e5_is_reported_as_unresolved",
         "tests/acceptance/test_accept_numerical.py::test_e5_resolved_within_tolerance",
+        "tests/acceptance/test_accept_numerical.py::test_per_state_atol",
         "tests/acceptance/test_accept_numerical.py::test_robertson_against_analytic_jacobian_reference",
         "tests/acceptance/test_accept_numerical.py::test_scaled_tolerances_scale_the_solution",
-        "tests/acceptance/test_accept_numerical.py::test_stiff_linear_system_against_matrix_exponential"
+        "tests/acceptance/test_accept_numerical.py::test_stiff_linear_system_against_matrix_exponential",
+        "tests/acceptance/test_accept_numerical.py::test_symbolic_jacobian_is_exact_and_used"
       ]
     },
     {

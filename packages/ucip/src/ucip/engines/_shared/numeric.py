@@ -11,7 +11,7 @@ from ucip.core.expressions import compile_numeric, parse_expression
 
 MAX_ELEMENTS = 5_000_000
 
-__all__ = ["MAX_ELEMENTS", "as_array", "downsample", "ode_rhs", "r2_score"]
+__all__ = ["MAX_ELEMENTS", "as_array", "downsample", "ode_jacobian", "ode_rhs", "r2_score"]
 
 
 def as_array(x: Any, name: str = "array", ndim: int | None = None, finite: bool = True) -> np.ndarray:
@@ -45,6 +45,39 @@ def ode_rhs(equations: dict[str, str], state_vars: list[str], params: dict[str, 
         return np.array([np.broadcast_to(np.asarray(fn(*args), dtype=float), shape) for fn in funcs], dtype=float)
 
     return f
+
+
+def ode_jacobian(equations: dict[str, str], state_vars: list[str], params: dict[str, float], time_var: str = "t"):
+    """Exact Jacobian df_i/dy_j of the same safe expressions, by symbolic differentiation, as J(t, y) -> (n, n).
+
+    Refused (InputValidationError) when an expression cannot be differentiated in closed form, e.g. a lookup table."""
+    import sympy as sp
+
+    names = [time_var, *state_vars, *params.keys()]
+    syms = [sp.Symbol(v, real=True) for v in state_vars]
+    entries = []
+    for v in state_vars:
+        expr = parse_expression(equations[v], allowed_symbols=names)
+        row = []
+        for s in syms:
+            d = sp.diff(expr, s)
+            if d.has(sp.Derivative) or d.has(sp.Subs):
+                raise InputValidationError(f"jacobian='symbolic': d({v})/d({s}) has no closed form; use "
+                                           "jacobian='finite_difference'")
+            row.append(compile_numeric(d, names))
+        entries.append(row)
+    pvals = list(params.values())
+    n = len(state_vars)
+
+    def jac(t: float, y: np.ndarray) -> np.ndarray:
+        args = [t, *y, *pvals]
+        J = np.empty((n, n))
+        for i in range(n):
+            for j in range(n):
+                J[i, j] = float(entries[i][j](*args))
+        return J
+
+    return jac
 
 
 def r2_score(y: np.ndarray, yhat: np.ndarray) -> float:
