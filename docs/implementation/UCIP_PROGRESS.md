@@ -1037,6 +1037,17 @@ because linear poles and margins then no longer describe the loop.
 A first draft started the derivative at the setpoint error, which removed the t = 0 kick and left a 0.10
 difference from the linear response. The convergence test found it.
 
+### Digital twin: beliefs propagated to the query time
+
+A replay belief at time q used to be the estimate at the last sample at or before q, carried unchanged. It is now
+that posterior propagated through the twin's model to q, both the state and the covariance, and it reports
+`propagated_s`. The filter keeps full covariances only when beliefs are requested.
+
+`test_beliefs_are_propagated_to_the_query_time` uses queries between samples, inside an outage and after the log
+ends. Each must equal an exact Kalman filter (matrix exponential with Van Loan noise) run with the query time
+appended as a sample without a reading: the state to 2e-6, the std to 1e-5 relative. Uncertainty must keep
+growing past the last reading.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

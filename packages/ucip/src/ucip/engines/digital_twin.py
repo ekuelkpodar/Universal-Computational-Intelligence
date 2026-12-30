@@ -219,9 +219,9 @@ def _health_alerts(tw: _Twin, t: np.ndarray, X: np.ndarray) -> list[dict[str, An
 
 
 def _run_ekf(tw: _Twin, t: np.ndarray, Z: np.ndarray, x0: np.ndarray, P0: np.ndarray, max_step: float, alpha: float,
-             ctx) -> dict[str, Any]:
+             ctx, keep_cov: bool = False) -> dict[str, Any]:
     x, P = x0.copy(), P0.copy()
-    X, Pd, inn, nis, dofs = [], [], [], [], []
+    X, Pd, inn, nis, dofs, Ps = [], [], [], [], [], []
     tp = t[0]
     for k, tk in enumerate(t):
         if k % 200 == 0:
@@ -232,6 +232,8 @@ def _run_ekf(tw: _Twin, t: np.ndarray, Z: np.ndarray, x0: np.ndarray, P0: np.nda
         x, P = u["x"], u["P"]
         X.append(x.copy())
         Pd.append(np.diag(P).copy())
+        if keep_cov:
+            Ps.append(P.copy())
         inn.append(u["innovation"])
         nis.append(np.nan if u["nis"] is None else u["nis"])
         dofs.append(u["dof"])
@@ -240,7 +242,7 @@ def _run_ekf(tw: _Twin, t: np.ndarray, Z: np.ndarray, x0: np.ndarray, P0: np.nda
     thr = np.array([stats.chi2.ppf(1 - alpha, d) if d else np.nan for d in dofs_a])
     flags = np.where(np.isfinite(nis_a), nis_a > thr, False)
     return {"X": np.array(X), "P_diag": np.array(Pd), "innovations": np.array(inn), "nis": nis_a, "dof": dofs_a,
-            "nis_threshold": thr, "flags": flags, "x_final": x, "P_final": P}
+            "nis_threshold": thr, "flags": flags, "x_final": x, "P_final": P, "P_all": Ps if keep_cov else None}
 
 
 def _episodes(t: np.ndarray, flags: np.ndarray, min_consecutive: int) -> list[dict[str, Any]]:
@@ -550,11 +552,12 @@ class DigitalTwinEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ assimilation
-    def _ekf_common(self, p: AssimilationInputs, ctx, t: np.ndarray, Z: np.ndarray) -> tuple[_Twin, dict[str, Any]]:
+    def _ekf_common(self, p: AssimilationInputs, ctx, t: np.ndarray, Z: np.ndarray,
+                    keep_cov: bool = False) -> tuple[_Twin, dict[str, Any]]:
         tw = _Twin(p.twin)
         x0 = tw.x0 if p.x0 is None else np.array([p.x0[s] for s in tw.states], float)
         sd = np.array([p.P0_std.get(s, 1.0) for s in tw.states]) if isinstance(p.P0_std, dict) else np.full(tw.n, float(p.P0_std))
-        return tw, _run_ekf(tw, t, Z, x0, np.diag(sd**2), p.max_step, p.alpha, ctx)
+        return tw, _run_ekf(tw, t, Z, x0, np.diag(sd**2), p.max_step, p.alpha, ctx, keep_cov)
 
     def _ekf_outputs(self, p: AssimilationInputs, tw: _Twin, t: np.ndarray, Z: np.ndarray, r: dict[str, Any]) -> Out:
         X, Pd = r["X"], r["P_diag"]
@@ -634,7 +637,7 @@ class DigitalTwinEngine(Engine):
         if not sel.any():
             raise InputValidationError("no samples in the requested window")
         t, Z = t[sel], Z[sel]
-        tw, r = self._ekf_common(p, ctx, t, Z)
+        tw, r = self._ekf_common(p, ctx, t, Z, keep_cov=bool(p.query_times))
         out = self._ekf_outputs(p, tw, t, Z, r)
         out.outputs["replay_hash"] = stable_hash({"X": np.round(r["X"], 12), "P": np.round(r["P_diag"], 12)})
         out.outputs["definition_content_hash"] = stable_hash({k: v for k, v in to_jsonable(p.twin.model_dump()).items()
@@ -655,10 +658,14 @@ class DigitalTwinEngine(Engine):
                 age = (q - last) if last is not None else None
                 stale = age is None or (stale_after is not None and age > stale_after)
                 n_stale += stale
-                beliefs.append({"time": q, "as_of_sample_time": float(t[k]), "last_reading_time": last,
+                xq, Pq = r["X"][k], r["P_all"][k]
+                if q > t[k]:  # predict forward from the last estimate to the query time (state and covariance)
+                    xq, Pq = tw.propagate(xq.copy(), Pq.copy(), float(t[k]), float(q), p.max_step)
+                beliefs.append({"time": q, "as_of_sample_time": float(t[k]), "propagated_s": float(q - t[k]),
+                                "last_reading_time": last,
                                 "seconds_since_last_reading": age, "stale_threshold_s": stale_after, "stale": stale,
-                                "state": dict(zip(tw.states, r["X"][k].tolist(), strict=True)),
-                                "std": dict(zip(tw.states, np.sqrt(np.maximum(r["P_diag"][k], 0)).tolist(), strict=True))})
+                                "state": dict(zip(tw.states, np.asarray(xq, float).tolist(), strict=True)),
+                                "std": dict(zip(tw.states, np.sqrt(np.maximum(np.diag(Pq), 0)).tolist(), strict=True))})
         if n_stale:
             out.warnings.append(f"{n_stale} of {len(p.query_times)} beliefs are stale: their last actual reading is older "
                                 f"than {stale_after} s (or there is none); the state is a prediction, not an estimate")

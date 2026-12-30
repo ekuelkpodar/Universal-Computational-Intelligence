@@ -105,7 +105,7 @@ def test_stale_state_warning_after_outage(run):
     zm = [None if ti > 6.0 else float(v) for v, ti in zip(s["measurements"]["pos"], t, strict=True)]
     res = run(E, "replay", twin=LIN_TWIN, t=t.tolist(), measurements={"pos": zm}, query_times=[11.0])
     belief = res.outputs["beliefs"][0]
-    assert belief["as_of_sample_time"] == pytest.approx(10.0)  # documented: belief at the last sample time
+    assert belief["as_of_sample_time"] == pytest.approx(10.0)  # last sample; the belief is propagated 1 s from there
     assert any("stale" in w.lower() for w in res.warnings) or belief.get("stale") is True
 
 
@@ -187,3 +187,26 @@ def test_recalibration_fitting_initial_state(run):
     cal = run(E, "calibrate", twin=DRIFT_TWIN, t=s["t"], measurements=s["measurements"], fit_parameters=["k"],
               bounds={"k": [0.5, 20.0]}, fit_initial_state=["x", "v"])
     assert abs(cal.outputs["estimates"]["k"] - 6.0) < 0.05
+
+
+@pytest.mark.acceptance(engine="digital_twin", kind="reference",
+                        reference="a belief queried between or after samples is the posterior at the last sample "
+                                  "propagated to the query time; it must equal the exact Kalman filter run with the "
+                                  "query time appended as a sample without a reading (matrix exponential + Van Loan)")
+def test_beliefs_are_propagated_to_the_query_time(run):
+    s = _stream(run, t_final=10)
+    t = np.array(s["t"])
+    zm = [None if ti > 6.0 else float(v) for v, ti in zip(s["measurements"]["pos"], t, strict=True)]
+    queries = [3.025, 7.5, 11.0, 14.0]  # between samples, inside the outage, and after the log ends
+    res = run(E, "replay", twin=LIN_TWIN, t=t.tolist(), measurements={"pos": zm}, query_times=queries)
+    x0 = [LIN_TWIN["initial_state"]["x"], LIN_TWIN["initial_state"]["v"]]
+    stds = []
+    for q, b in zip(queries, res.outputs["beliefs"], strict=True):
+        k = int(np.searchsorted(t, q, side="right") - 1)
+        X_ref, S_ref = _kalman_reference(np.append(t[:k + 1], q), zm[:k + 1] + [None], x0, np.eye(2))
+        assert b["propagated_s"] == pytest.approx(q - t[k])
+        assert [b["state"]["x"], b["state"]["v"]] == pytest.approx(X_ref[-1].tolist(), abs=2e-6)
+        assert [b["std"]["x"], b["std"]["v"]] == pytest.approx(S_ref[-1].tolist(), rel=1e-5)
+        stds.append(b["std"]["x"])
+    assert stds[2] < stds[3]  # uncertainty keeps growing the longer the query is past the last reading
+    assert res.outputs["beliefs"][2]["stale"] and res.outputs["beliefs"][3]["stale"]

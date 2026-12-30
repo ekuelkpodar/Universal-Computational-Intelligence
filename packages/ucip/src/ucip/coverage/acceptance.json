@@ -444,11 +444,11 @@
       "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
       "known_failures": [],
       "gaps": [
-        "beliefs at query times are not propagated to the query time",
         "replay rejects out-of-order readings; it does not reorder them or model measurement delay"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_digital_twin.py::test_assimilate_refuses_out_of_order_readings",
+        "tests/acceptance/test_accept_digital_twin.py::test_beliefs_are_propagated_to_the_query_time",
         "tests/acceptance/test_accept_digital_twin.py::test_delayed_out_of_order_reading",
         "tests/acceptance/test_accept_digital_twin.py::test_missing_reading_equals_dropped_row",
         "tests/acceptance/test_accept_digital_twin.py::test_recalibration_fitting_initial_state",
