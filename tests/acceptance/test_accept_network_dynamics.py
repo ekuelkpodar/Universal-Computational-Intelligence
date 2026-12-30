@@ -139,3 +139,32 @@ def test_events_before_t0_are_reported(run):
     tn = {"events": [["a", "b", 0.0], ["b", "c", 1.0], ["c", "d", 2.5]], "directed": False}
     o = run("network_dynamics", "temporal_snapshots", temporal=tn, window=1.0, t0=1.0)
     assert o.outputs["events_before_t0"] == 1 and any("before t0" in w for w in o.warnings)
+
+
+@pytest.mark.acceptance(engine="network_dynamics", kind="reference",
+                        reference="Stuart-Landau: uncoupled oscillators settle on |z| = sqrt(lambda); for two coupled "
+                                  "oscillators with lambda = 1 the origin is linearly stable iff K > 1 and "
+                                  "dw > 2 sqrt(2K - 1) (eigenvalues 1 - K + i w_mean +- sqrt(K^2 - dw^2 / 4); "
+                                  "Aronson, Ermentrout & Kopell 1990)")
+def test_stuart_landau_limit_cycle_and_amplitude_death(run):
+    ring = {"edges": [[i, (i + 1) % 6] for i in range(6)]}
+    free = run("network_dynamics", "stuart_landau", graph=ring, coupling=0.0, bifurcation_parameter=2.0,
+               t_final=60, seed=1).outputs
+    np.testing.assert_allclose(free["final_amplitudes"], np.sqrt(2.0), rtol=1e-4)
+    assert free["uncoupled_limit_cycle_amplitude"] == pytest.approx(np.sqrt(2.0)) and not free["amplitude_death"]
+
+    pair = {"edges": [[0, 1]]}
+    decided = 0
+    for K in (0.3, 2.0, 5.0):
+        for seed in range(6):
+            o = run("network_dynamics", "stuart_landau", graph=pair, coupling=K, bifurcation_parameter=1.0,
+                    frequency_mean=0.0, frequency_spread=6.0, t_final=200, n_points=2000, seed=seed).outputs
+            dw = abs(o["natural_frequencies"][0] - o["natural_frequencies"][1])
+            margin = dw - 2 * np.sqrt(max(2 * K - 1, 0.0))
+            if K > 1.2 and margin > 1.0:  # clearly inside the death region
+                assert o["amplitude_death"] is True, (K, dw)
+                decided += 1
+            elif K < 1.0 or margin < -1.0:  # clearly outside: the origin is unstable
+                assert o["amplitude_death"] is False, (K, dw)
+                decided += 1
+    assert decided >= 10

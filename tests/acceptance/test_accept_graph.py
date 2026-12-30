@@ -141,3 +141,56 @@ def test_degenerate_spectral_inputs(run):
     assert single["laplacian_eigenvalues"] == [0.0] and single["n_isolated"] == 1
     empty = run("graph", "spectral_analysis", expect_success=False, graph={"edges": []})
     assert empty.status.value == "failed" and "no nodes" in empty.errors[0]
+
+
+@pytest.mark.acceptance(engine="graph", kind="reference",
+                        reference="BFS depths on a path and a binary tree equal the hop distance; BFS and DFS orders "
+                                  "visit every reachable node once with n_reached - 1 tree edges; depth_limit truncates")
+def test_traversal_orders_and_depths(run):
+    path = [[i, i + 1] for i in range(6)]
+    o = run("graph", "traversal", graph={"edges": path}, source=0).outputs
+    assert o["order"] == list(range(7)) and {int(k): v for k, v in o["depth"].items()} == {i: i for i in range(7)}
+    tree = [[i, c] for i in range(7) for c in (2 * i + 1, 2 * i + 2)]  # complete binary tree, 15 nodes
+    b = run("graph", "traversal", graph={"edges": tree}, source=0).outputs
+    depth = {int(k): v for k, v in b["depth"].items()}
+    assert all(depth[v] == int(np.floor(np.log2(v + 1))) for v in range(15))
+    assert [depth[v] for v in b["order"]] == sorted(depth[v] for v in b["order"])  # BFS is level order
+    d = run("graph", "traversal", graph={"edges": tree}, source=0, method="dfs").outputs
+    assert sorted(d["order"]) == list(range(15)) and len(d["tree_edges"]) == 14
+    parent = {c: u for u, c in d["tree_edges"]}
+    for i, v in enumerate(d["order"][1:], start=1):  # preorder: each node's parent comes before it
+        assert d["order"].index(parent[v]) < i
+    lim = run("graph", "traversal", graph={"edges": tree}, source=0, depth_limit=2).outputs
+    assert lim["n_reached"] == 7 and max(lim["depth"].values()) == 2
+    miss = run("graph", "traversal", expect_success=False, graph={"edges": path}, source=99)
+    assert miss.status.value == "failed"
+
+
+@pytest.mark.acceptance(engine="graph", kind="reference",
+                        reference="clustering by definition: C_v = 2 T_v / (k_v (k_v - 1)); transitivity = 3 triangles "
+                                  "/ connected triples; K5 gives 1, a tree gives 0, the kite graph counted by hand")
+def test_clustering_coefficients_by_definition(run):
+    k5 = [[i, j] for i in range(5) for j in range(i + 1, 5)]
+    o = run("graph", "clustering", graph={"edges": k5}).outputs
+    assert o["average_clustering"] == pytest.approx(1.0) and o["transitivity"] == pytest.approx(1.0)
+    tree = [[0, 1], [0, 2], [1, 3], [1, 4]]
+    assert run("graph", "clustering", graph={"edges": tree}).outputs["transitivity"] == 0.0
+    # kite: triangle 0-1-2, triangle 1-2-3, pendant 3-4
+    kite = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [3, 4]]
+    o = run("graph", "clustering", graph={"edges": kite}).outputs
+    adj = {v: set() for v in range(5)}
+    for u, v in kite:
+        adj[u].add(v)
+        adj[v].add(u)
+
+    def local(v):
+        k = len(adj[v])
+        t = sum(1 for a in adj[v] for b in adj[v] if a < b and b in adj[a])
+        return 0.0 if k < 2 else 2 * t / (k * (k - 1))
+
+    assert {int(k): v for k, v in o["local"].items()} == pytest.approx({v: local(v) for v in range(5)})
+    triangles = sum(1 for a in range(5) for b in range(a + 1, 5) for c in range(b + 1, 5)
+                    if b in adj[a] and c in adj[a] and c in adj[b])
+    triples = sum(comb(len(adj[v]), 2) for v in range(5))
+    assert o["transitivity"] == pytest.approx(3 * triangles / triples)
+    assert o["average_clustering"] == pytest.approx(np.mean([local(v) for v in range(5)]))

@@ -108,3 +108,47 @@ def test_hc3_leverage_one_point_is_flagged(run):
     flagged = any("leverage" in w.lower() for w in r.warnings) or any(
         not c["passed"] and "leverage" in c["name"] for c in r.validation.checks)
     assert flagged or se is None or not np.isfinite(se)
+
+
+@pytest.mark.acceptance(engine="statistical", kind="reference",
+                        reference="Cohen's d with pooled SD, Hedges' J = 1 - 3/(4N - 9), Glass's delta with the control "
+                                  "SD, P(X > Y) + P(X = Y)/2 by pair counting; eta^2 = SS_between / SS_total and "
+                                  "omega^2 from the one-way ANOVA table, all from their definitions; shift invariance")
+def test_effect_sizes_match_their_definitions(run):
+    x, y = np.array([2.0, 4.0, 6.0, 8.0, 9.5]), np.array([1.0, 2.0, 3.0, 4.0])
+    o = run("statistical", "effect_size", x=x.tolist(), y=y.tolist()).outputs
+    nx_, ny_ = x.size, y.size
+    sp_ = np.sqrt(((nx_ - 1) * np.var(x, ddof=1) + (ny_ - 1) * np.var(y, ddof=1)) / (nx_ + ny_ - 2))
+    d = (x.mean() - y.mean()) / sp_
+    assert o["cohen_d"] == pytest.approx(d, rel=1e-12)
+    assert o["hedges_g"] == pytest.approx(d * (1 - 3 / (4 * (nx_ + ny_) - 9)), rel=1e-12)
+    assert o["glass_delta"] == pytest.approx((x.mean() - y.mean()) / np.std(y, ddof=1), rel=1e-12)
+    pairs = [(a > b) + 0.5 * (a == b) for a in x for b in y]
+    assert o["common_language_effect_size"] == pytest.approx(np.mean(pairs), abs=1e-12)
+    assert o["magnitude"] == "large" and o["n"] == [5, 4]
+
+    groups = [[4.1, 5.0, 5.9, 6.3], [7.2, 6.8, 8.1], [5.5, 6.0, 4.9, 5.2, 6.1]]
+    g = run("statistical", "effect_size", groups=groups).outputs
+    allv = np.concatenate([np.array(v) for v in groups])
+    gm = allv.mean()
+    ss_b = sum(len(v) * (np.mean(v) - gm) ** 2 for v in groups)
+    ss_t = np.sum((allv - gm) ** 2)
+    k, N = len(groups), allv.size
+    ms_w = (ss_t - ss_b) / (N - k)
+    assert g["eta_squared"] == pytest.approx(ss_b / ss_t, rel=1e-12)
+    assert g["omega_squared"] == pytest.approx((ss_b - (k - 1) * ms_w) / (ss_t + ms_w), rel=1e-12)
+    assert g["cohen_f"] == pytest.approx(np.sqrt(ss_b / ss_t / (1 - ss_b / ss_t)), rel=1e-12)
+    # a common offset of 1e9: the engine shifts by the first value before summing squares, so it keeps the accuracy
+    # of exact rational arithmetic on the offset values actually sent (which differ from the originals by ~6e-8)
+    from fractions import Fraction
+
+    far_groups = [[v + 1e9 for v in grp] for grp in groups]
+    far = run("statistical", "effect_size", groups=far_groups).outputs
+    fv = [[Fraction(v) for v in grp] for grp in far_groups]
+    fall = [v for grp in fv for v in grp]
+    fgm = sum(fall) / len(fall)
+    f_ss_b = sum(len(grp) * (sum(grp) / len(grp) - fgm) ** 2 for grp in fv)
+    f_ss_t = sum((v - fgm) ** 2 for v in fall)
+    assert far["eta_squared"] == pytest.approx(float(f_ss_b / f_ss_t), rel=1e-9)
+    bad = run("statistical", "effect_size", expect_success=False, groups=[[1.0, 2.0]])
+    assert bad.status.value == "failed"

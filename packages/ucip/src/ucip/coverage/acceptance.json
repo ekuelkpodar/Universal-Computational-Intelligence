@@ -62,6 +62,7 @@
         "tests/acceptance/test_accept_statistical.py::test_coverage_under_clustered_observations",
         "tests/acceptance/test_accept_statistical.py::test_coverage_under_heteroscedasticity",
         "tests/acceptance/test_accept_statistical.py::test_degenerate_designs",
+        "tests/acceptance/test_accept_statistical.py::test_effect_sizes_match_their_definitions",
         "tests/acceptance/test_accept_statistical.py::test_hc3_leverage_one_point_is_flagged"
       ]
     },
@@ -71,16 +72,16 @@
       "review_algorithm_count": 8,
       "proposed_test": "Compare multiple chains on a multimodal target. Require mixing diagnostics and effective sample size before summarizing uncertainty.",
       "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
-      "known_failures": [
-        "a single metropolis_hastings run on modes at +-12 stays in one mode, passes R-hat and ESS, validation 'passed', mean 12.0 vs true 0"
-      ],
+      "known_failures": [],
       "gaps": [
         "single initial point: no overdispersed per-chain starts",
         "no cross-run R-hat/ESS diagnostic in the engine",
-        "no tempering or SMC sampler for multimodal targets"
+        "no tempering or SMC sampler for multimodal targets",
+        "the MH mode probe (local optimisation from 16 stratified starts) can miss modes; finding none proves nothing"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_probability.py::test_mixing_sampler_recovers_bimodal_moments",
+        "tests/acceptance/test_accept_probability.py::test_mode_probe_flags_stuck_chains_only_and_leaves_draws_unchanged",
         "tests/acceptance/test_accept_probability.py::test_nonmixing_ensemble_is_flagged_and_invalid_settings_refused",
         "tests/acceptance/test_accept_probability.py::test_runs_from_different_modes_disagree_when_not_mixing",
         "tests/acceptance/test_accept_probability.py::test_single_run_flags_unvisited_mode"
@@ -98,10 +99,12 @@
         "directed and signed policies not re-tested here"
       ],
       "required_tests": [
+        "tests/acceptance/test_accept_graph.py::test_clustering_coefficients_by_definition",
         "tests/acceptance/test_accept_graph.py::test_degenerate_spectral_inputs",
         "tests/acceptance/test_accept_graph.py::test_eigenvalue_multiplicities_match_closed_forms",
         "tests/acceptance/test_accept_graph.py::test_relabeling_and_reordering_invariance_weighted[dense]",
         "tests/acceptance/test_accept_graph.py::test_relabeling_and_reordering_invariance_weighted[partial]",
+        "tests/acceptance/test_accept_graph.py::test_traversal_orders_and_depths",
         "tests/acceptance/test_accept_graph.py::test_weighted_spectra_and_residuals_match_dense_fixture[dense]",
         "tests/acceptance/test_accept_graph.py::test_weighted_spectra_and_residuals_match_dense_fixture[partial]"
       ]
@@ -123,6 +126,7 @@
         "tests/acceptance/test_accept_network_dynamics.py::test_future_events_never_enter_past_snapshots",
         "tests/acceptance/test_accept_network_dynamics.py::test_invalid_streams_and_pre_t0_events",
         "tests/acceptance/test_accept_network_dynamics.py::test_snapshots_match_brute_force_at_multiple_windows",
+        "tests/acceptance/test_accept_network_dynamics.py::test_stuart_landau_limit_cycle_and_amplitude_death",
         "tests/acceptance/test_accept_network_dynamics.py::test_window_index_on_decimal_boundaries"
       ]
     },
@@ -465,6 +469,7 @@
       ],
       "required_tests": [
         "tests/acceptance/test_accept_visualization.py::test_downsampling_boundaries_and_warnings",
+        "tests/acceptance/test_accept_visualization.py::test_heatmap_values_and_validation",
         "tests/acceptance/test_accept_visualization.py::test_statistical_chart_table_alternative_matches_independent_summary",
         "tests/acceptance/test_accept_visualization.py::test_time_series_displayed_points_match_stored",
         "tests/acceptance/test_accept_visualization.py::test_time_series_has_tabular_alternative",

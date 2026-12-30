@@ -148,3 +148,16 @@ def test_time_series_has_tabular_alternative(run):
     y = np.sin(t / 100)
     assert rows.shape[0] == 200 and rows[:, 3].max() == pytest.approx(y.max()) and rows[:, 2].min() == pytest.approx(y.min())
     assert rows[0, 0] == 0 and rows[-1, 1] == 2999  # buckets cover every sample
+
+
+@pytest.mark.acceptance(engine="visualization", kind="edge",
+                        reference="heatmap spec carries the matrix unchanged with its min and max; ragged, mislabelled "
+                                  "and non-finite matrices are refused")
+def test_heatmap_values_and_validation(run):
+    z = [[0.0, 1.5, -2.0], [3.25, 4.0, 5.0]]
+    o = run(E, "heatmap", z=z, x_labels=["a", "b", "c"], y_labels=["r1", "r2"]).outputs
+    assert o["shape"] == [2, 3] and (o["min"], o["max"]) == (-2.0, 5.0)
+    trace = o["spec"]["figure"]["data"][0] if "figure" in o["spec"] else o["spec"]["data"][0]
+    assert np.array_equal(np.array(trace["z"], float), np.array(z)) and list(trace["x"]) == ["a", "b", "c"]
+    for bad in ({"z": [[1.0, 2.0], [3.0]]}, {"z": z, "x_labels": ["a"]}, {"z": [[1.0, float("nan")]]}):
+        assert run(E, "heatmap", expect_success=False, **bad).status.value == "failed", bad

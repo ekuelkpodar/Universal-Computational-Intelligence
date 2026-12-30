@@ -613,10 +613,15 @@ is corrected above. Causes:
 
 | Third run (68fcf36): Python 3.11 and 3.12 green, coverage gate included. The PostgreSQL full suite died with a segmentation fault in `tests/unit/test_shared_queue.py`: a job worker was publishing a result through `Store.modify` while the test's stores were being closed. `JobManager.close()` returned without waiting for its threads, `SQLiteBackend.close()` closed the shared connection without taking its lock, and one test never closed its manager | real defect (runtime) | `SQLiteBackend.close()` takes the lock, so it waits for an open transaction, and later use raises `ProgrammingError`. `JobManager.close(wait_s=...)` stops local workers with end markers and joins every thread. The shared-queue tests close and join all their managers before closing stores; `test_close_with_wait_stops_every_thread` covers both queue modes |
 
+Test-isolation caveat found locally: three tests (`test_execute_memory_option_validated`,
+`test_register_persists_before_fitting_and_classifies_test_access`, `test_dataset_ingest_profile_and_refs`) fail
+when `UCIP_DATABASE_URL` points at a database that already holds results from earlier runs (cache hits and
+dataset deduplication return older records). They pass on a fresh database, which is what CI provides each run.
+
 Reproduced locally before fixing, in a fresh venv resolved the way CI resolves it, with a PostgreSQL superuser
 named `ucip` as on CI, and in a Python 3.11 venv.
 
-### Known failures fixed (17 of 19)
+### Known failures fixed (18 of 19)
 
 | Engine | Was | Now |
 |---|---|---|
@@ -637,9 +642,10 @@ named `ucip` as on CI, and in a Python 3.11 venv.
 | spatial | `auto_utm` chose zone 31 for a cluster at 179.9E/W | circular mean of longitudes; lon 180 maps to zone 60 |
 | visualization | `time_series` had no tabular alternative | a table with one row per bucket holding each series' min, max and mean, so no stored extreme is lost |
 
+| probability | a single `metropolis_hastings` run started in one of two modes 24 apart passed R-hat and ESS with the posterior mean in one mode | after sampling, a mode probe runs local optimisations (Nelder-Mead) from 16 Latin-hypercube starts over a region several times wider than the draws. A mode within e^5 of the best sampled density, outside the visited range, fails the warning check `no_unvisited_mode_found` and is listed in `unvisited_modes`. The draws, summaries and `log_density_evaluations` are bit-identical to before (tested), so no seeded result changes; the probe's cost is reported separately. Flagged on 10 of 10 seeds; no false alarm on a normal target or the mixed a=1 mixture over 5 seeds each. It can miss modes; finding none proves nothing |
 | resilience | no strategy attained the optimum: greedy was 3.5% below it on the feeder, and no exact scheduler existed | new `exact` strategy: dynamic programming over sets of restored nodes, with the same crew batching, up to 12 damaged nodes (refused above that, never replaced by a heuristic). It equals exhaustive enumeration of all 7! orders for crews 1, 2 and 3 and all 6! on the feeder. When it runs, the other strategies report `optimality_gap`. Greedy stays a heuristic |
 
-Still open (2):
+Still open (1):
 
 * numerical E5. Two remedies were tried and failed (scratch measurements, not committed code). Integrating in log
   time (tau = ln t) with scipy Radau, BDF and LSODA left the end point 1.9e3 to 1.2e4 tolerance units off.
@@ -647,8 +653,6 @@ Still open (2):
   violate the invariant y3 = y2 - y4 (f3 = f2 - f4) from t of about 1e11. The reference was computed in extended
   precision (unit round-off 1e-19, rtol 1.1e-18), so E5 is most likely out of reach for double-precision scipy
   solvers. It stays an explicit unresolved case, and the engine's global error check flags it.
-* probability: a single MH run started at one point cannot detect an unvisited mode. Overdispersed starts would
-  change every seeded MH result, so this needs a decision.
 
 ### Behaviour changes
 
@@ -664,6 +668,17 @@ Still open (2):
 * `temporal`: interval statistics change by a factor of 1000 under pandas 3. Records computed with pandas 3 before
   this change need reevaluation.
 * `statistical.regression` with HC3 can fail validation where it passed.
+* `probability.metropolis_hastings` gains outputs `unvisited_modes` and `mode_probe_log_density_evaluations`, and
+  can end in `warning` where it ended `passed`. Draws and summaries are unchanged.
+* `resilience.restoration_ordering` accepts strategy `exact`, and then reports `optimality_gap` for the others.
+
+### Algorithms no test executed (5, now 0)
+
+`statistical.effect_size`, `graph.traversal`, `graph.clustering`, `network_dynamics.stuart_landau` and
+`visualization.heatmap` now each have an acceptance test against an independent reference: definitions computed
+in the test (with exact rational arithmetic for the 1e9-offset case), hand-countable graphs, the Stuart-Landau
+limit cycle |z| = sqrt(lambda) and the two-oscillator linear stability boundary for amplitude death (K > 1 and
+dw > 2 sqrt(2K - 1) at lambda = 1, only clearly decided cases asserted), and exact heatmap values.
 
 ### Gap found
 

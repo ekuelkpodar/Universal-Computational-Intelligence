@@ -237,6 +237,50 @@ class BNInputs(Inputs):
     evidence: dict[str, str] = {}
 
 
+
+PROBE_STARTS = 16
+PROBE_LOG_DENSITY_GAP = 5.0  # a mode within a factor e^5 of the best sampled density would carry visible mass
+
+
+def _probe_unvisited_modes(out: Out, logp, draws: np.ndarray, *, lp_max: float, bounds, rng) -> None:
+    """Look for high-density modes that no chain visited, without touching the draws.
+
+    R-hat and ESS compare chains with each other: when every chain starts in the same basin they agree and pass,
+    whatever lies elsewhere. After sampling (so the draws and every summary are unchanged), local optimisations
+    start from stratified points spread over a region several times wider than the draws. A local mode whose log density is
+    within PROBE_LOG_DENSITY_GAP of the best sampled value, outside the visited range widened by one posterior SD
+    in some coordinate, fails the warning check ``no_unvisited_mode_found``. Finding nothing proves nothing: the
+    probe can miss modes; it only turns some silent failures into reported ones."""
+    flat = draws.reshape(-1, draws.shape[-1])
+    mean, sd = flat.mean(0), flat.std(0) + 1e-12
+    lo_v, hi_v = flat.min(0) - sd, flat.max(0) + sd
+    half = 3.0 * np.abs(mean) + 10.0 * sd
+    lo_s, hi_s = mean - half, mean + half
+    for i, b in enumerate(bounds):
+        if b is not None:
+            lo_s[i], hi_s[i] = max(lo_s[i], b[0]), min(hi_s[i], b[1])
+    found = []
+    # stratified (Latin hypercube) starts: every 1/PROBE_STARTS slice of each coordinate's range gets one start
+    u = stats.qmc.LatinHypercube(d=flat.shape[1], seed=rng).random(PROBE_STARTS)
+    for x_start in lo_s + u * (hi_s - lo_s):
+        def neg(x):
+            v = logp(np.asarray(x, float)[None, :])[0]
+            return -v if np.isfinite(v) else 1e300
+
+        if neg(x_start) >= 1e300:
+            continue
+        r = optimize.minimize(neg, x_start, method="Nelder-Mead",
+                              options={"maxfev": 400, "xatol": 1e-6 * float(np.max(sd)), "fatol": 1e-9})
+        if -r.fun >= lp_max - PROBE_LOG_DENSITY_GAP and (np.any(r.x < lo_v) or np.any(r.x > hi_v)):
+            found.append({"location": r.x.tolist(), "log_density": float(-r.fun)})
+    out.outputs["unvisited_modes"] = found
+    out.check("no_unvisited_mode_found", not found, len(found), severity="warning")
+    if found:
+        out.warnings.append(f"a local mode with log density {found[0]['log_density']:.3g} (best sampled "
+                            f"{lp_max:.3g}) lies at {np.round(found[0]['location'], 4).tolist()}, outside the region "
+                            "the chains visited: the chains have not explored the posterior; start chains in each "
+                            "mode or use a sampler that moves between modes, and treat these summaries as local")
+
 class ProbabilityEngine(Engine):
     id = "probability"
     number = 4
@@ -542,6 +586,11 @@ class ProbabilityEngine(Engine):
                             "log_density_evaluations": logp.nevals,
                             "samples": {k: downsample(v, max_points=5000)[0] for k, v in samples.items()}})
         self._diag_checks(out, summ, acc, keep)
+        n_evals = logp.nevals
+        _probe_unvisited_modes(out, logp, draws, lp_max=float(np.max(logp(draws.reshape(-1, d)[:: max(1, keep * m // 4000)]))),
+                               bounds=[p.bounds.get(k) for k in p.parameters], rng=rng)
+        out.outputs["mode_probe_log_density_evaluations"] = logp.nevals - n_evals
+        out.outputs["log_density_evaluations"] = n_evals
         for k in p.parameters[:4]:
             out.visualizations.append(viz.line(f"Trace of {k}", list(range(keep))[:5000],
                                                {f"chain {c}": chains[k][c][:5000].tolist() for c in range(min(m, 4))}, "step", k))

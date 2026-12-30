@@ -107,11 +107,33 @@ def test_nonmixing_ensemble_is_flagged_and_invalid_settings_refused(run):
 @pytest.mark.acceptance(engine="probability", kind="edge",
                         reference="a single run on the a=12 mixture (true mean 0) must not pass its own mixing "
                                   "checks while its posterior mean sits in one mode")
-@pytest.mark.xfail(strict=True, reason="known failure: metropolis_hastings starts all chains near one initial "
-                                       "point, so on modes at +-12 every chain stays in one mode; split-R-hat 1.002 "
-                                       "and ESS 3300 pass, validation passed, posterior mean 12.0 vs true 0")
 def test_single_run_flags_unvisited_mode(run):
     r = _mh(run, 12.0, 12.0, 21)
     s = r.outputs["parameters"]["x"]
     mean_ok = abs(s["mean"]) <= 4 * np.sqrt((1 + 12.0**2) / s["ess"])
     assert mean_ok or r.validation.state.value != "passed"
+
+
+@pytest.mark.acceptance(engine="probability", kind="edge",
+                        reference="mode probe: the a=12 mixture started in one mode is flagged for 10 seeds; a normal "
+                                  "target and the well-mixed a=1 mixture are never flagged; with the probe disabled the "
+                                  "draws and summaries are identical")
+def test_mode_probe_flags_stuck_chains_only_and_leaves_draws_unchanged(run, monkeypatch):
+    for seed in range(10):
+        r = _mh(run, 12.0, 12.0, seed)
+        assert _checks(r)["no_unvisited_mode_found"] is False, seed
+        assert any(abs(m["location"][0] + 12.0) < 1e-3 for m in r.outputs["unvisited_modes"]), seed
+        assert r.validation.state.value == "warning"
+    for target, x0 in (("-(x - 3)^2 / 2", 3.0), (_target(1.0), 0.0)):
+        for seed in range(5):
+            r = run("probability", "metropolis_hastings", seed=seed, parameters=["x"], log_likelihood=target,
+                    initial={"x": x0}, n_steps=6000, burn_in=1000, n_chains=4)
+            assert _checks(r)["no_unvisited_mode_found"] is True and r.outputs["unvisited_modes"] == [], (target, seed)
+    import ucip.engines.probability as prob
+
+    with_probe = _mh(run, 12.0, 12.0, 3).outputs
+    monkeypatch.setattr(prob, "_probe_unvisited_modes", lambda out, *a, **k: None)
+    without = _mh(run, 12.0, 12.0, 3).outputs
+    assert with_probe["parameters"] == without["parameters"]
+    assert np.array_equal(with_probe["samples"]["x"], without["samples"]["x"])
+    assert with_probe["log_density_evaluations"] == without["log_density_evaluations"]
