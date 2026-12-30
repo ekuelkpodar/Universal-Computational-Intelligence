@@ -1075,6 +1075,23 @@ The error is now positional: |Δlat| and the wrapped Δlon × cos(lat), in degre
 * the antimeridian;
 * mid-latitude points, where the positional error never exceeds the raw one.
 
+### Information theory: binned MI on continuous data
+
+`test_binned_mi_on_continuous_data_bias_sweep` uses a bivariate Gaussian with ρ = 0.8, where
+I = −½ ln(1 − ρ²) = 0.511 nats. Quantile-binned plug-in MI, averaged over 6 seeds:
+
+| n | bins | plug-in MI (nats) | Miller–Madow | sample-size warning |
+|---|---|---|---|---|
+| 5000 | 4 | 0.358 | | no |
+| 5000 | 8 | 0.449 | | |
+| 5000 | 16 | 0.504 | | |
+| 500 | 32 | 1.23 | 0.95 | yes, every seed |
+
+At n = 5000, coarse bins lose information. At n = 500, sparse cells bias the estimate upwards, and
+Miller–Madow removes only part of that bias. KSG at n = 500 is unbiased within 2 SE: over 20 seeds at
+ρ = 0, 0.5, 0.8 and 0.95 its means were 0.001, 0.213, 0.739 and 1.704 bits, against true values of 0, 0.208,
+0.737 and 1.679. This change adds a test only; no code changed.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.

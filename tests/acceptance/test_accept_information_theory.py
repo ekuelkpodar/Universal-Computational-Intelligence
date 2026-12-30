@@ -130,3 +130,45 @@ def test_degenerate_and_undersampled_inputs(run):
     assert "need k+1 < n" in ksg.errors[0]
     kl = run(E, "divergence", p=[0.5, 0.5], q=[1.0, 0.0])
     assert float(kl.outputs["kl_p_q"]) == np.inf and any("infinite" in w for w in kl.warnings)
+
+
+@pytest.mark.acceptance(engine="information_theory", kind="reference",
+                        reference="bivariate Gaussian rho = 0.8, I = -0.5 ln(1 - rho^2) = 0.5108 nats: binned plug-in MI "
+                                  "is biased down by coarse bins (data processing inequality) and up by sparse joint "
+                                  "cells (Paninski 2003); Miller-Madow removes part of the upward bias; the sample-size "
+                                  "warning fires where the bias is large; KSG (Kraskov 2004) is unbiased within 2 SE")
+def test_binned_mi_on_continuous_data_bias_sweep(run):
+    rho, seeds = 0.8, range(6)
+    true = -0.5 * np.log(1 - rho**2)
+
+    def data(n, s):
+        rng = np.random.default_rng(s)
+        x = rng.normal(size=n)
+        return x, rho * x + np.sqrt(1 - rho**2) * rng.normal(size=n)
+
+    def binned(n, bins, est, s):
+        x, y = data(n, s)
+        r = run("information_theory", "information_measures", x=x.tolist(), y=y.tolist(), discretize="quantile",
+                bins=bins, estimator=est, base="e")
+        return r.outputs["mutual_information"], r
+
+    big = {b: np.mean([binned(5000, b, "plugin", s)[0] for s in seeds]) for b in (4, 8, 16)}
+    assert big[4] < big[8] < big[16]  # finer bins recover more of the dependence ...
+    assert big[4] < true - 0.1 and big[8] < true  # ... and coarse bins always lose some of it
+    assert abs(big[16] - true) < 0.03  # at n = 5000 sixteen quantile bins are close
+
+    small_pi = [binned(500, 32, "plugin", s) for s in seeds]
+    small_mm = [binned(500, 32, "miller_madow", s)[0] for s in seeds]
+    m_pi, m_mm = np.mean([v for v, _ in small_pi]), np.mean(small_mm)
+    assert m_pi > true + 0.5  # 1024 joint cells for 500 points: strongly biased up
+    assert true < m_mm < m_pi  # Miller-Madow corrects only part of it
+    assert all(any("plug-in estimates are biased" in w for w in r.warnings) for _, r in small_pi)
+    assert not any("plug-in estimates are biased" in w for w in binned(5000, 4, "plugin", 0)[1].warnings)
+
+    ksg = []
+    for s in seeds:
+        x, y = data(500, s)
+        ksg.append(run("information_theory", "mutual_information_ksg", x=x.tolist(), y=y.tolist(),
+                       base="e").outputs["mutual_information"])
+    se = np.std(ksg, ddof=1) / np.sqrt(len(ksg))
+    assert abs(np.mean(ksg) - true) < 2 * se + 0.01, (np.mean(ksg), true, se)

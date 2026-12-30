@@ -525,11 +525,11 @@
       "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
       "known_failures": [],
       "gaps": [
-        "binned estimators on continuous data not swept",
         "finite-sample bias of transfer entropy and PID not covered",
         "no bias corrections beyond Miller-Madow"
       ],
       "required_tests": [
+        "tests/acceptance/test_accept_information_theory.py::test_binned_mi_on_continuous_data_bias_sweep",
         "tests/acceptance/test_accept_information_theory.py::test_degenerate_and_undersampled_inputs",
         "tests/acceptance/test_accept_information_theory.py::test_estimator_settings_are_consistent",
         "tests/acceptance/test_accept_information_theory.py::test_finite_sample_bias_known_dependent_variables",
