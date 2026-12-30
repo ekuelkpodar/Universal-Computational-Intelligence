@@ -67,3 +67,28 @@ def test_failure_isolation(runner):
     run = runner.start(w)
     assert run["nodes"]["bad"]["status"] == "failed" and run["nodes"]["after"]["status"] == "blocked"
     assert run["nodes"]["independent"]["status"] == "succeeded"
+
+
+def test_replay_record_never_terminal_without_its_comparison(runner):
+    """A poller that sees a terminal replay status must also see `reproduced` (CI race at eb1b6ab)."""
+    w = wf([{"id": "q", "engine_id": "numerical", "algorithm_id": "quad", "inputs": {"expression": "x", "lower": 0,
+                                                                                     "upper": 2}}])
+    runner.save(w)
+    run = runner.start(w)
+    snapshots = []
+    put = runner.store.workflow_runs.put
+
+    def recording_put(rec):
+        snapshots.append({k: rec.get(k) for k in ("status", "replay_of", "reproduced", "replay_comparison")})
+        return put(rec)
+
+    runner.store.workflow_runs.put = recording_put
+    try:
+        again = runner.replay(run["id"])
+    finally:
+        runner.store.workflow_runs.put = put
+    assert again["reproduced"] is True and again["replay_of"] == run["id"]
+    terminal = [s for s in snapshots if s["status"] in ("succeeded", "failed", "awaiting_approval")]
+    assert terminal, snapshots
+    assert all(s["reproduced"] is not None and s["replay_comparison"] is not None and s["replay_of"] == run["id"]
+               for s in terminal), snapshots

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import json
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Literal
 
@@ -183,8 +184,13 @@ class WorkflowRunner:
 
     # ------------------------------------------------------------- execution
     def start(self, wf: WorkflowDefinition, *, owner: str | None = None, use_cache: bool = True,
-              approvals: dict[str, bool] | None = None, run_id: str | None = None, depth: int = 0) -> dict[str, Any]:
-        """Execute synchronously (callers run it in a thread). Returns the run record."""
+              approvals: dict[str, bool] | None = None, run_id: str | None = None, depth: int = 0,
+              finalize: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+        """Execute synchronously (callers run it in a thread). Returns the run record.
+
+        ``finalize`` is called on the finished record before it is stored with its terminal status, so that
+        fields derived from the outcome (a replay comparison) become visible together with that status.
+        """
         check = validate_workflow(wf, self.jobs.registry)
         if not check["valid"]:
             raise InputValidationError("; ".join(check["errors"]))
@@ -237,6 +243,8 @@ class WorkflowRunner:
             run["status"] = "succeeded"
         run["ended_at"] = utcnow().isoformat()
         run["outputs_hash"] = stable_hash({k: (v or {}).get("outputs") for k, v in outputs.items()})
+        if finalize is not None:
+            finalize(run)
         self.store.workflow_runs.put(run)
         return run
 
@@ -265,13 +273,16 @@ class WorkflowRunner:
         if run is None:
             raise InputValidationError(f"unknown run {run_id}")
         wf = self.load(run["workflow_id"], run["workflow_version"])
-        new = self.start(wf, owner=owner, use_cache=False, approvals=run.get("approvals"), run_id=new_run_id)
-        new["replay_of"] = run_id
-        new["replay_comparison"] = compare_workflow_runs(run, new, self.store)
-        # kept for existing clients: true only if every node compared exact or numerically equivalent
-        new["reproduced"] = new["replay_comparison"]["reproduced"]
-        self.store.workflow_runs.put(new)
-        return new
+        def attach(new: dict[str, Any]) -> None:
+            # Attached before the terminal status is stored: a client polling for "succeeded" must also see the
+            # comparison (CI caught a poll that read the finished replay before "reproduced" was written).
+            new["replay_of"] = run_id
+            new["replay_comparison"] = compare_workflow_runs(run, new, self.store)
+            # kept for existing clients: true only if every node compared exact or numerically equivalent
+            new["reproduced"] = new["replay_comparison"]["reproduced"]
+
+        return self.start(wf, owner=owner, use_cache=False, approvals=run.get("approvals"), run_id=new_run_id,
+                          finalize=attach)
 
     def prepare_replay(self, run_id: str, owner: str | None = None) -> dict[str, Any]:
         """Create the record for a background replay of ``run_id`` and return it (status ``queued``)."""

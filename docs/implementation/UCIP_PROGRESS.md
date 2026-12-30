@@ -1156,6 +1156,20 @@ dX = 0.5 X ∘ dW, `test_stratonovich_interpretation` measures:
 
 Reading the same SDE as Itô gives a strong error above 0.05 against the Stratonovich solution.
 
+### Workflow replay race (CI failure at eb1b6ab)
+
+`tests/integration/test_interfaces.py::test_workflow_save_execute` failed on CI with `KeyError: 'reproduced'`.
+
+The cause: `WorkflowRunner.replay` called `start()`, which stored the record as "succeeded". Only afterwards
+did replay attach `replay_comparison` and `reproduced` and store the record again. A client polling between
+the two writes saw a finished replay without its result. This is the same kind of race as the job-cache fix
+at 5057ac1.
+
+`start()` now takes a `finalize` callback, which runs on the finished record before the terminal write, and
+replay attaches its comparison there. `test_replay_record_never_terminal_without_its_comparison` records every
+stored snapshot of a replay and asserts that each terminal one carries `reproduced`, `replay_comparison` and
+`replay_of`. It fails on the previous code and passes now.
+
 ### Coverage registry
 
 Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5% progress, then restored before any digital-twin test ran. Engines are imported once at session start, so the run tested the committed code. It is recorded here rather than presented as an untouched run.
