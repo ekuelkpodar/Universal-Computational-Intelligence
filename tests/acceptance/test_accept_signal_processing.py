@@ -118,3 +118,58 @@ def test_missing_values_boundaries_and_degenerate_signals(run):
     assert any("cone of influence" in w for w in c.warnings)
     const = run(E, "spectrum", signal=[3.0] * 64, sampling_rate=FS).outputs
     assert const["dominant_amplitude"] == pytest.approx(0, abs=1e-12)
+
+
+@pytest.mark.acceptance(engine="signal_processing", kind="reference",
+                        reference="generalised Lomb-Scargle power equals the R^2 of an independent least-squares fit "
+                                  "of offset + cos + sin at each frequency; a sinusoid sampled at random times with "
+                                  "missing values is recovered (frequency within one grid step, amplitude within 3 standard errors "
+                                  "plus grid loss; the fit equals an independent least-squares fit); "
+                                  "the permutation false-alarm probability is small for that signal and not small "
+                                  "for white noise")
+def test_lomb_scargle_on_uneven_sampling_with_gaps(run):
+    rng = np.random.default_rng(4)
+    n = 120
+    t = np.sort(rng.uniform(0, 60, n))
+    f0, a0 = 0.23, 1.5
+    y = 0.4 + a0 * np.cos(2 * np.pi * f0 * (t - t[0]) + 0.7) + 0.5 * rng.normal(size=n)
+    values = y.tolist()
+    for i in (5, 17, 40, 41, 42, 90):
+        values[i] = None
+    values[60] = float("nan")
+    shuffled = rng.permutation(n)  # input order must not matter
+    r = run(E, "lomb_scargle", seed=1, times=t[shuffled].tolist(), values=[values[i] for i in shuffled],
+            n_bootstrap=199)
+    o = r.outputs
+    assert o["n_used"] == n - 7 and o["n_missing"] == 7
+    step = o["frequencies_hz"][1] - o["frequencies_hz"][0]
+    assert abs(o["best_frequency_hz"] - f0) <= step
+    # amplitude: noise sd 0.5 with 113 samples gives SE ~ 0.5 * sqrt(2 / 113) = 0.067; allow 3 SE plus the loss
+    # from evaluating at the nearest grid frequency rather than f0
+    assert abs(o["fit_at_best"]["amplitude"] - a0) < 3 * 0.067 + 0.05
+    assert o["false_alarm_probability"]["value"] == pytest.approx(1 / 200)  # no permutation reaches the peak
+    assert any("7 missing samples" in w for w in r.warnings)
+
+    keep = np.array([v is not None and np.isfinite(v) for v in values])
+    tk, yk = t[keep] - t[keep][0], y[keep]
+    for j in (0, len(o["frequencies_hz"]) // 3, int(np.argmax(o["power"]))):
+        fj = o["frequencies_hz"][j]
+        X = np.c_[np.ones(tk.size), np.cos(2 * np.pi * fj * tk), np.sin(2 * np.pi * fj * tk)]
+        resid = yk - X @ np.linalg.lstsq(X, yk, rcond=None)[0]
+        r2 = 1 - resid @ resid / np.sum((yk - yk.mean()) ** 2)
+        assert o["power"][j] == pytest.approx(r2, abs=1e-10)
+    fb = o["best_frequency_hz"]  # the reported sinusoid is the least-squares fit at the reported frequency
+    X = np.c_[np.ones(tk.size), np.cos(2 * np.pi * fb * tk), np.sin(2 * np.pi * fb * tk)]
+    b0, b1, b2 = np.linalg.lstsq(X, yk, rcond=None)[0]
+    assert o["fit_at_best"]["amplitude"] == pytest.approx(np.hypot(b1, b2), abs=1e-10)
+    assert o["fit_at_best"]["offset"] == pytest.approx(b0, abs=1e-10)
+
+    noise = run(E, "lomb_scargle", seed=2, times=t.tolist(), values=rng.normal(size=n).tolist(), n_bootstrap=199)
+    assert noise.outputs["false_alarm_probability"]["value"] > 0.05
+
+    for bad, why in (({"values": [1.0, 2.0, 3.0, 4.0, 5.0]}, "entries for"), ({"values": [1.0] * n}, "constant signal"),
+                     ({"values": [1.0, 2.0, None, None] + [None] * (n - 4)}, "at least 4"),
+                     ({"f_min": 1.0, "f_max": 0.5}, "must exceed")):
+        kw = {"times": t.tolist(), "values": y.tolist(), **bad}
+        res = run(E, "lomb_scargle", expect_success=False, **kw)
+        assert res.status.value == "failed" and why in res.errors[0], (bad, res.errors)

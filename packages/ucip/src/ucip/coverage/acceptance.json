@@ -543,12 +543,13 @@
       "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
       "known_failures": [],
       "gaps": [
-        "missing observations not supported natively (NaN rejected; no Lomb-Scargle or masking)",
+        "missing observations handled only by lomb_scargle (drop + uneven-sampling periodogram); the uniform-grid algorithms still reject NaN",
         "filter edge transients and padding modes not audited"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_signal_processing.py::test_aliasing_of_undersampled_tones",
         "tests/acceptance/test_accept_signal_processing.py::test_boundary_effects_spectral_leakage_and_windows",
+        "tests/acceptance/test_accept_signal_processing.py::test_lomb_scargle_on_uneven_sampling_with_gaps",
         "tests/acceptance/test_accept_signal_processing.py::test_missing_values_boundaries_and_degenerate_signals",
         "tests/acceptance/test_accept_signal_processing.py::test_planted_frequencies_recovered_under_noise_and_gaps"
       ]

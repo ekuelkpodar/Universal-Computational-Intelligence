@@ -952,6 +952,32 @@ narrowed.
 * d|x|/dx = 1 for x > 0;
 * the roots of x² = 4 are {2} or {−2}, and x² + 1 = 0 has no positive root.
 
+### Signal processing: Lomb–Scargle for uneven or gappy data
+
+New algorithm `signal_processing.lomb_scargle`, bringing the total to 443. It is the generalised, floating-mean
+periodogram (Zechmeister & Kürster 2009), implemented in NumPy because the floating-mean option is missing from
+SciPy before 1.15 and the project allows 1.11.
+* Times can be in any order and spacing. Missing values (null or NaN) are dropped and counted.
+* It reports the best frequency, period and least-squares sinusoid.
+
+For the false-alarm probability I measured two methods on 300–400 pure-noise datasets:
+
+| Method | Flagged at 5% | Flagged at 1% |
+|---|---|---|
+| Analytic, M = span × bandwidth independent frequencies | 0.105 | 0.023 |
+| Permutation of the highest peak | 0.04 | 0.007 |
+
+The analytic approximation is anti-conservative, so it is not reported. The permutation method is the one used.
+
+`test_lomb_scargle_on_uneven_sampling_with_gaps` checks:
+* the power against an independent least-squares R², to 1e-10;
+* recovery of a sinusoid from 113 random-time samples with gaps;
+* the FAP for that signal (1/200) and for white noise (> 0.05);
+* refusals.
+
+The engine and algorithm catalogs were regenerated. They had also been missing the earlier exact restoration
+scheduler entry.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
