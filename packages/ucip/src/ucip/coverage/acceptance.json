@@ -344,13 +344,14 @@
       "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
       "known_failures": [],
       "gaps": [
-        "named graphs cannot be rebuilt: single default graph; TriG and N-Quads rejected",
+        "named graphs (TriG, N-Quads) only in build_graph and sparql_query; inference, SHACL and the other algorithms refuse them",
         "bundle metadata references the remote RO-Crate context; the test substitutes a local context",
         "no API to load a bundle into the engine",
         "versioning is one owl:versionInfo literal (no versionIRI or priorVersion checks)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_knowledge_graph.py::test_named_graph_format_and_degenerate_inputs",
+        "tests/acceptance/test_accept_knowledge_graph.py::test_named_graphs_round_trip_and_query",
         "tests/acceptance/test_accept_knowledge_graph.py::test_rebuild_graph_from_run_bundle_and_compare_queries",
         "tests/acceptance/test_accept_knowledge_graph.py::test_shape_constraints_flag_exactly_the_constructed_violators",
         "tests/acceptance/test_accept_knowledge_graph.py::test_vocabulary_version_and_shapes_use_declared_terms"

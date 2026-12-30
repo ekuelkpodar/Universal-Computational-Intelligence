@@ -182,15 +182,18 @@ class Triple(BaseModel):
 
 class GraphSource(Inputs):
     triples: list[Triple] = Field([], max_length=MAX_TRIPLES)
-    rdf_text: str | None = Field(None, max_length=MAX_TEXT, description="Turtle / N-Triples / JSON-LD text")
-    rdf_format: Literal["turtle", "nt", "json-ld", "xml"] = "turtle"
+    rdf_text: str | None = Field(None, max_length=MAX_TEXT, description="Turtle / N-Triples / JSON-LD / RDF-XML text, "
+                                                                     "or TriG / N-Quads with named graphs")
+    rdf_format: Literal["turtle", "nt", "json-ld", "xml", "trig", "nquads"] = Field(
+        "turtle", description="trig and nquads keep named graphs; only build_graph and sparql_query accept them")
     prefixes: dict[str, str] = Field({}, description="extra prefix -> namespace IRI used to expand CURIEs in triples")
     include_ucip_ontology: bool = False
 
 
 class BuildInputs(GraphSource):
     reify_provenance: bool = Field(False, description="reify triples that carry source/confidence (rdf:Statement)")
-    serialize_format: Literal["turtle", "nt", "json-ld"] = "turtle"
+    serialize_format: Literal["turtle", "nt", "json-ld", "trig", "nquads"] = Field(
+        "turtle", description="trig or nquads is required when the input has named graphs")
     max_serialized_chars: int = Field(200_000, ge=1000, le=2_000_000)
 
 
@@ -387,7 +390,39 @@ def _new_graph():
     return g
 
 
+QUAD_FORMATS = ("trig", "nquads")
+
+
+def _build_dataset(p: GraphSource) -> tuple[Any, dict[str, str]]:
+    """An rdflib Dataset that keeps named graphs (TriG / N-Quads). JSON triples go to the default graph. SPARQL over
+    it uses the standard dataset semantics: the default graph is the unnamed graph; GRAPH reaches the named ones."""
+    from rdflib import Dataset, Namespace
+
+    prefixes = {**_STD_PREFIXES, **p.prefixes}
+    ds = Dataset(default_union=False)
+    for k, v in _STD_PREFIXES.items():
+        ds.bind(k, Namespace(v), override=True)
+    if p.include_ucip_ontology:
+        ds.default_context.parse(data=UCIP_ONTOLOGY_TTL, format="turtle")
+    if p.rdf_text:
+        try:
+            ds.parse(data=p.rdf_text, format=p.rdf_format, publicID="urn:ucip:input/")
+        except Exception as exc:
+            raise InputValidationError(f"could not parse {p.rdf_format}: {type(exc).__name__}: {exc}") from None
+    for tr in p.triples:
+        ds.default_context.add((_expand(tr.s, prefixes), _expand(tr.p, prefixes), _object(tr, prefixes)))
+    n = sum(1 for _ in ds.quads((None, None, None, None)))
+    if n > MAX_TRIPLES * 2:
+        raise InputValidationError(f"dataset has {n} quads (> {MAX_TRIPLES * 2})")
+    for k, v in p.prefixes.items():
+        ds.bind(k, v, override=True)
+    return ds, prefixes
+
+
 def _build(p: GraphSource) -> tuple[Any, dict[str, str]]:
+    if p.rdf_format in QUAD_FORMATS:
+        raise InputValidationError(f"rdf_format '{p.rdf_format}' holds named graphs; only build_graph and sparql_query "
+                                   "accept it (this algorithm works on one graph and would merge them)")
     prefixes = {**_STD_PREFIXES, **p.prefixes}
     g = _new_graph()
     if p.include_ucip_ontology:
@@ -676,6 +711,8 @@ class KnowledgeGraphEngine(Engine):
         from rdflib import RDF, BNode, URIRef
         from rdflib import Literal as Lit
 
+        if p.rdf_format in QUAD_FORMATS:
+            return self._build_named(p)
         g, prefixes = _build(p)
         reified = 0
         if p.reify_provenance:
@@ -714,6 +751,30 @@ class KnowledgeGraphEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ SPARQL
+    def _build_named(self, p: BuildInputs) -> Out:
+        """build_graph for TriG / N-Quads input: per-graph statistics; serialized only in a quad format."""
+        if p.serialize_format not in QUAD_FORMATS:
+            raise InputValidationError(f"the input has named graphs; serialize_format '{p.serialize_format}' would drop "
+                                       "their names: use trig or nquads")
+        if p.reify_provenance:
+            raise InputValidationError("reify_provenance is not supported with named graphs")
+        ds, _ = _build_dataset(p)
+        per: dict[str, int] = {}
+        default_id = ds.default_context.identifier
+        for _s, _p, _o, ctxg in ds.quads((None, None, None, None)):
+            ident = getattr(ctxg, "identifier", ctxg)  # a Graph or its identifier, depending on the rdflib version
+            name = "default" if ident is None or ident == default_id else str(ident)
+            per[name] = per.get(name, 0) + 1
+        text = ds.serialize(format=p.serialize_format)
+        trunc = len(text) > p.max_serialized_chars
+        out = Out({"n_quads": sum(per.values()), "named_graphs": {k: v for k, v in sorted(per.items()) if k != "default"},
+                   "default_graph_triples": per.get("default", 0), "serialization_format": p.serialize_format,
+                   "serialized": text[: p.max_serialized_chars], "serialized_truncated": trunc})
+        out.check("non_empty_graph", sum(per.values()) > 0, sum(per.values()), severity="warning")
+        if trunc:
+            out.warnings.append(f"serialization truncated to {p.max_serialized_chars} characters")
+        return out
+
     @algorithm("sparql_query", inputs=SparqlInputs, capabilities=["sparql_query", "semantic_query"],
                backend="rdflib SPARQL 1.1 (+ owlrl closure)", requires=["rdflib", "owlrl"],
                assumptions=["Query results reflect only the supplied graph (and inferred triples when inference is on)"])
@@ -722,7 +783,12 @@ class KnowledgeGraphEngine(Engine):
         from rdflib.plugins.sparql import prepareQuery
 
         _check_query(p.query)
-        g, _ = _build(p)
+        if p.rdf_format in QUAD_FORMATS:
+            if p.inference != "none":
+                raise InputValidationError("inference over named graphs is not supported; use inference='none'")
+            g, _ = _build_dataset(p)
+        else:
+            g, _ = _build(p)
         n_in = _infer(g, p.inference)
         try:
             pq = prepareQuery(p.query, initNs={k: v for k, v in g.namespaces()})
@@ -733,7 +799,9 @@ class KnowledgeGraphEngine(Engine):
             raise InputValidationError(f"only SELECT and ASK queries are allowed (got {qtype})")
         res = g.query(pq)
         out_d: dict[str, Any] = {"query_type": "ASK" if qtype == "AskQuery" else "SELECT", "inference": p.inference,
-                                 "inferred_triples": n_in, "graph_size": len(g)}
+                                 "inferred_triples": n_in,
+                                 "graph_size": sum(1 for _ in g.quads((None, None, None, None)))
+                                 if p.rdf_format in QUAD_FORMATS else len(g)}
         if qtype == "AskQuery":
             out_d["answer"] = bool(res.askAnswer)
             return Out(out_d)

@@ -792,6 +792,17 @@ exactly, propagating the probability of all 3^5 states of a five-node graph. 2,0
 final-size distribution: chi-square 1.91 on 4 degrees of freedom, p = 0.75. Checked by hand: P(size 1) = 0.212,
 which is (0.549 × 0.221) / (1 − 0.549 × 0.779).
 
+### Knowledge graph: named graphs
+
+`build_graph` and `sparql_query` accept TriG and N-Quads through an rdflib Dataset:
+* `build_graph` reports triples per named graph and serializes only in a quad format. Asking for Turtle or N-Triples
+  output, which would drop the graph names, is refused.
+* SPARQL follows dataset semantics: the default graph is the unnamed one, and `GRAPH ?g` reaches the named ones.
+* Every other algorithm refuses quad input rather than merging the graphs.
+
+`test_named_graphs_round_trip_and_query` checks a TriG → N-Quads → TriG → N-Quads round trip with identical quads,
+per-graph and default-graph queries, and the refusals.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

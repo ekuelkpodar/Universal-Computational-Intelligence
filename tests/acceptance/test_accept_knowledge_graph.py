@@ -1,9 +1,9 @@
 """Acceptance tests for the knowledge_graph engine.
 
 Brief: version vocabularies and validate shape constraints; rebuild a named graph from the run bundle and
-compare query results. The engine builds one default RDF graph (no named graphs / TriG / N-Quads), and the
-bundle's RO-Crate metadata uses a remote JSON-LD @context, which the engine (correctly) refuses; the bundle test
-therefore inlines a local context and rebuilds the default graph. Named-graph rebuild is reported as a gap.
+compare query results. build_graph and sparql_query accept named graphs (TriG / N-Quads); the other algorithms
+work on one graph and refuse them. The bundle's RO-Crate metadata uses a remote JSON-LD @context, which the
+engine (correctly) refuses; the bundle test therefore inlines a local context and rebuilds the default graph.
 """
 
 import hashlib
@@ -187,12 +187,12 @@ def test_rebuild_graph_from_run_bundle_and_compare_queries(run, bundle_dir):
 
 
 @pytest.mark.acceptance(engine="knowledge_graph", kind="edge",
-                        reference="named-graph formats (TriG) are not accepted; malformed shapes and an empty graph "
-                                  "give a clear error / flagged check")
+                        reference="algorithms that work on one graph refuse named-graph input rather than merge "
+                                  "it; malformed shapes and an empty graph give a clear error / flagged check")
 def test_named_graph_format_and_degenerate_inputs(run):
     trig = "@prefix ex: <https://applied-insight.org/ucip/data#> . ex:g1 { ex:a ex:p ex:b . }"
-    r = run("knowledge_graph", "build_graph", expect_success=False, rdf_text=trig, rdf_format="trig")
-    assert r.status.value == "failed" and any("rdf_format" in e for e in r.errors)
+    r = run("knowledge_graph", "infer", expect_success=False, rdf_text=trig, rdf_format="trig")
+    assert r.status.value == "failed" and any("named graphs" in e and "merge" in e for e in r.errors)
 
     bad_shapes = run("knowledge_graph", "shacl_validate", expect_success=False, rdf_text=SHACL_CASES,
                      shapes_text="ucip:Shape a sh:NodeShape ; this is not turtle")
@@ -206,3 +206,41 @@ def test_named_graph_format_and_degenerate_inputs(run):
     # An empty data graph trivially conforms to every shape (no focus nodes): documented closed-world behaviour.
     ok = run("knowledge_graph", "shacl_validate").outputs
     assert ok["conforms"] is True and ok["n_violations"] == 0
+
+
+NAMED = """@prefix ex: <https://applied-insight.org/ucip/data#> .
+ex:a ex:p ex:z .
+ex:g1 { ex:a ex:p ex:b . ex:b ex:p ex:c . }
+ex:g2 { ex:a ex:p ex:d . }"""
+
+
+@pytest.mark.acceptance(engine="knowledge_graph", kind="metamorphic",
+                        reference="SPARQL 1.1 dataset semantics: the default graph is the unnamed graph and GRAPH ?g "
+                                  "reaches each named graph; a TriG -> N-Quads -> TriG round trip keeps every quad "
+                                  "and every graph name")
+def test_named_graphs_round_trip_and_query(run):
+    b = run("knowledge_graph", "build_graph", rdf_text=NAMED, rdf_format="trig", serialize_format="nquads").outputs
+    g1, g2 = "https://applied-insight.org/ucip/data#g1", "https://applied-insight.org/ucip/data#g2"
+    assert b["named_graphs"] == {g1: 2, g2: 1} and b["default_graph_triples"] == 1 and b["n_quads"] == 4
+    back = run("knowledge_graph", "build_graph", rdf_text=b["serialized"], rdf_format="nquads",
+               serialize_format="trig").outputs
+    assert (back["named_graphs"], back["default_graph_triples"]) == (b["named_graphs"], 1)
+    again = run("knowledge_graph", "build_graph", rdf_text=back["serialized"], rdf_format="trig",
+                serialize_format="nquads").outputs
+    assert sorted(again["serialized"].splitlines()) == sorted(b["serialized"].splitlines())
+
+    pre = "PREFIX ex: <https://applied-insight.org/ucip/data#> "
+    per = run("knowledge_graph", "sparql_query", rdf_text=NAMED, rdf_format="trig",
+              query=pre + "SELECT ?g ?o WHERE { GRAPH ?g { ex:a ex:p ?o } } ORDER BY ?g").outputs
+    assert per["bindings"] == [{"g": "ex:g1", "o": "ex:b"}, {"g": "ex:g2", "o": "ex:d"}]
+    dflt = run("knowledge_graph", "sparql_query", rdf_text=NAMED, rdf_format="trig",
+               query=pre + "SELECT ?o WHERE { ex:a ex:p ?o }").outputs
+    assert dflt["bindings"] == [{"o": "ex:z"}]  # the default graph only, not the union
+    # refusals instead of silently dropping graph names
+    for kw, msg in (({"serialize_format": "turtle"}, "drop"), ({"serialize_format": "trig", "reify_provenance": True},
+                                                                "reify_provenance")):
+        r = run("knowledge_graph", "build_graph", expect_success=False, rdf_text=NAMED, rdf_format="trig", **kw)
+        assert r.status.value == "failed" and any(msg in e for e in r.errors), r.errors
+    r = run("knowledge_graph", "sparql_query", expect_success=False, rdf_text=NAMED, rdf_format="trig",
+            inference="rdfs", query=pre + "ASK { ?s ?p ?o }")
+    assert r.status.value == "failed" and any("inference over named graphs" in e for e in r.errors)
