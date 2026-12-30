@@ -29,6 +29,18 @@ from ucip.core.errors import InputValidationError, UnsafeExpressionError
 from ucip.core.schemas import ImplementationStatus
 
 FORMALLY_DERIVED, PROBABILISTIC, CONJECTURE = "formally_derived", "probabilistic", "conjecture"
+# the solver gave no answer (timeout, resource limit or undecidable fragment): nothing was derived
+UNDECIDED = "undecided"
+
+
+def _undecided(out: dict[str, Any], solver: Any) -> Out:
+    """An honest "no answer": verdict unknown, the solver's stated reason, and a failed ``decided`` check."""
+    out.update({"verdict": "unknown", "epistemic_status": UNDECIDED, "reason_unknown": solver.reason_unknown(),
+                "note": "solver returned unknown (timeout or undecidable fragment); no conclusion is drawn"})
+    o = Out(out)
+    o.check("decided", False, out["reason_unknown"], severity="warning")
+    o.warnings.append(f"undecided: {out['reason_unknown']}; raise timeout_ms or simplify the formulas")
+    return o
 
 # --------------------------------------------------------------------------- safe logic language
 
@@ -608,9 +620,8 @@ class ReasoningEngine(Engine):
         s = solver()
         s.add(*zk.values())
         kb_sat = s.check()
-        if kb_sat == z3.unknown:
-            raise InputValidationError("solver returned unknown (timeout or undecidable fragment)")
-        res: dict[str, Any] = {"kb_consistent": kb_sat == z3.sat}
+        # KB consistency undecided: KB ∧ ¬q unsat still proves KB ⊨ q (an inconsistent KB entails everything anyway)
+        res: dict[str, Any] = {"kb_consistent": None if kb_sat == z3.unknown else kb_sat == z3.sat}
         if kb_sat == z3.unsat:
             core = _min_core(solver, zk)
             res.update({"verdict": "kb_inconsistent", "inconsistent_core": core, "epistemic_status": FORMALLY_DERIVED,
@@ -622,8 +633,10 @@ class ReasoningEngine(Engine):
         s2 = solver()
         s2.add(*zk.values(), zq)
         r2 = s2.check()
-        if z3.unknown in (r1, r2):
-            raise InputValidationError("solver returned unknown (timeout or undecidable fragment)")
+        # a proof from either side stands even when the other check is undecided
+        if r1 != z3.unsat and r2 != z3.unsat and (z3.unknown in (r1, r2) or kb_sat == z3.unknown):
+            return _undecided({**res, "entailed": None, "negation_entailed": None},
+                              s1 if r1 == z3.unknown else s2 if r2 == z3.unknown else s)
         if r1 == z3.unsat:
             core = _min_core(solver, zk, [z3.Not(zq)])
             res.update({"verdict": "entailed", "entailed": True, "epistemic_status": FORMALLY_DERIVED,
@@ -742,6 +755,7 @@ class ReasoningEngine(Engine):
             o.add(*zc.values())
             zo = to_z3(obj, env)
             h = o.minimize(zo) if p.sense == "minimize" else o.maximize(zo)
+            used = o
             r = o.check()
             out["status"] = str(r)
             if r == z3.sat:
@@ -756,24 +770,30 @@ class ReasoningEngine(Engine):
             s = z3.Solver()
             s.set("timeout", p.timeout_ms)
             s.add(*zc.values())
+            used = s
             r = s.check()
             out["status"] = str(r)
             if r == z3.sat:
                 out["model"] = _model_dict(s.model(), env)
                 if p.enumerate_solutions:
                     models = []
-                    while len(models) < p.enumerate_solutions and s.check() == z3.sat:
+                    last = z3.sat
+                    while len(models) < p.enumerate_solutions and (last := s.check()) == z3.sat:
                         ctx.check_cancelled()
                         m = s.model()
                         models.append(_model_dict(m, env))
                         s.add(z3.Or([v != m.eval(v, model_completion=True) for v in env.values()]))
                     out["models"] = models
-                    out["enumeration_complete"] = len(models) < p.enumerate_solutions
+                    # complete only if the solver proved no further model exists (unsat), not if it gave up
+                    out["enumeration_complete"] = len(models) < p.enumerate_solutions and last == z3.unsat
+                    if last == z3.unknown:
+                        out["enumeration_stopped"] = f"solver returned unknown: {s.reason_unknown()}"
             elif r == z3.unsat:
                 out["unsat_core"] = _min_core(lambda: z3.Solver(), zc)
         if out["status"] == "unknown":
             out["note"] = "solver returned unknown (timeout or undecidable fragment)"
-        out["epistemic_status"] = FORMALLY_DERIVED
+            out["reason_unknown"] = used.reason_unknown()
+        out["epistemic_status"] = FORMALLY_DERIVED if out["status"] in ("sat", "unsat") else UNDECIDED
         o_ = Out(out)
         o_.check("decided", out["status"] in ("sat", "unsat"), out["status"], severity="warning")
         return o_
@@ -802,7 +822,7 @@ class ReasoningEngine(Engine):
         s.add(*zb, *zs.values())
         r = s.check()
         if r == z3.unknown:
-            raise InputValidationError("solver returned unknown")
+            return _undecided({"consistent": None}, s)
         out: dict[str, Any] = {"consistent": r == z3.sat, "epistemic_status": FORMALLY_DERIVED}
         if r == z3.sat:
             out["witness_model"] = _model_dict(s.model(), env)

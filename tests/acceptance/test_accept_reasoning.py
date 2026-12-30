@@ -115,7 +115,8 @@ def test_unsupported_operators_rejected(run):
 @pytest.mark.acceptance(engine="reasoning", kind="edge",
                         reference="Fermat n=3 (x^3 + y^3 = z^3 has no positive integer solutions) is beyond z3's "
                                   "nonlinear integer reasoning: the outcome must be 'unknown', kept apart from 'unsat' "
-                                  "(false) and from a model")
+                                  "(false) and from a model, labelled undecided, while what linear reasoning settles "
+                                  "is still proved")
 def test_unknown_is_kept_separate_from_false(run):
     cons = ["x*x*x + y*y*y == z*z*z", "x >= 1", "y >= 1", "z >= 1"]
     types = {"x": "int", "y": "int", "z": "int"}
@@ -126,10 +127,23 @@ def test_unknown_is_kept_separate_from_false(run):
     chk = {c["name"]: c for c in cr.validation.checks}["decided"]
     assert chk["passed"] is False and chk["severity"] == "warning"
 
-    # Entailment refuses to turn 'unknown' into a verdict (neither entailed nor contradicted nor independent).
-    en = run("reasoning", "entailment", expect_success=False, knowledge_base=cons, query="x > 100", types=types,
-             timeout_ms=200)
-    assert en.status.value == "failed" and "unknown" in en.errors[0] and "verdict" not in en.outputs
+    assert o["epistemic_status"] == "undecided" and o["reason_unknown"]  # never labelled formally derived
+
+    # Entailment reports 'unknown' as a verdict of its own (not entailed, contradicted or independent; not an error)
+    en = run("reasoning", "entailment", knowledge_base=cons, query="x > 100", types=types, timeout_ms=200)
+    e = en.outputs
+    assert (e["verdict"], e["entailed"], e["negation_entailed"], e["epistemic_status"]) == ("unknown", None, None,
+                                                                                              "undecided")
+    assert {c["name"]: c for c in en.validation.checks}["decided"]["passed"] is False
+    # ... but a query the premises settle by linear reasoning is proved even though the KB itself is undecided
+    proved = run("reasoning", "entailment", knowledge_base=cons, query="x + y >= 2", types=types, timeout_ms=200).outputs
+    assert proved["verdict"] == "entailed" and proved["epistemic_status"] == "formally_derived"
+    assert proved["kb_consistent"] is None
+    refuted = run("reasoning", "entailment", knowledge_base=cons, query="z < 1", types=types, timeout_ms=200).outputs
+    assert refuted["verdict"] == "contradicted" and refuted["negation_entailed"] is True
+    cc = run("reasoning", "consistency_check", statements={f"s{i}": c for i, c in enumerate(cons)}, types=types,
+             timeout_ms=200).outputs
+    assert cc["consistent"] is None and cc["verdict"] == "unknown" and cc["epistemic_status"] == "undecided"
 
     # Control: the decidable linear version of the same question is answered definitively.
     lin = run("reasoning", "constraint_reasoning", constraints=["x + y == z", "x >= 1", "y >= 1", "z <= 1"], types=types)

@@ -361,10 +361,7 @@
       "proposed_test": "Test inconsistent premises and unsupported operators. Keep unknown outcomes separate from false conclusions.",
       "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
       "known_failures": [],
-      "gaps": [
-        "constraint_reasoning labels 'unknown' results epistemic_status 'formally_derived'",
-        "entailment turns solver 'unknown' into an execution error rather than an 'unknown' verdict"
-      ],
+      "gaps": [],
       "required_tests": [
         "tests/acceptance/test_accept_reasoning.py::test_entailment_verdicts_match_truth_table",
         "tests/acceptance/test_accept_reasoning.py::test_inconsistent_premises_are_not_conclusions",

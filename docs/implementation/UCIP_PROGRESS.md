@@ -694,6 +694,24 @@ Still open (1):
   showed. The matrix gap that said such designs return "meaningless estimates (~5.7e14)" was stale since the
   rank fix earlier tonight; it now describes the current behaviour.
 
+### Reasoning: undecided results
+
+Two mislabellings from the matrix gaps are fixed:
+* `constraint_reasoning` labelled a solver "unknown" `formally_derived`.
+* `entailment` and `consistency_check` turned "unknown" into an execution error.
+
+Now all three report `epistemic_status: "undecided"`, verdict `unknown` (or `consistent: null`), the solver's
+`reason_unknown`, a failed `decided` check and a warning.
+
+Entailment no longer gives up when the KB's consistency is undecided. If KB ∧ ¬q is unsatisfiable, then KB ⊨ q, and
+the same holds for ¬q. The acceptance test proves `x + y >= 2` and refutes `z < 1` against the Fermat n=3 premises,
+which z3 cannot decide.
+
+Two further bugs turned up on the way:
+* In the optimisation branch, the unknown path referred to an undefined solver.
+* Solution enumeration said `enumeration_complete` when the solver stopped with "unknown". It now requires a proof
+  that no further model exists.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
