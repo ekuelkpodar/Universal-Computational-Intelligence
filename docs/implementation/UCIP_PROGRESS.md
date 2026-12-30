@@ -616,7 +616,7 @@ is corrected above. Causes:
 Reproduced locally before fixing, in a fresh venv resolved the way CI resolves it, with a PostgreSQL superuser
 named `ucip` as on CI, and in a Python 3.11 venv.
 
-### Known failures fixed (16 of 19)
+### Known failures fixed (17 of 19)
 
 | Engine | Was | Now |
 |---|---|---|
@@ -637,9 +637,18 @@ named `ucip` as on CI, and in a Python 3.11 venv.
 | spatial | `auto_utm` chose zone 31 for a cluster at 179.9E/W | circular mean of longitudes; lon 180 maps to zone 60 |
 | visualization | `time_series` had no tabular alternative | a table with one row per bucket holding each series' min, max and mean, so no stored extreme is lost |
 
-Still open: numerical E5 (stiff solvers report success off the reference); probability (a single MH run started
-at one point cannot detect an unvisited mode: overdispersed starts would change every seeded MH result and need a
-decision); resilience (greedy restoration is a heuristic, 3.5% below the optimum on one feeder).
+| resilience | no strategy attained the optimum: greedy was 3.5% below it on the feeder, and no exact scheduler existed | new `exact` strategy: dynamic programming over sets of restored nodes, with the same crew batching, up to 12 damaged nodes (refused above that, never replaced by a heuristic). It equals exhaustive enumeration of all 7! orders for crews 1, 2 and 3 and all 6! on the feeder. When it runs, the other strategies report `optimality_gap`. Greedy stays a heuristic |
+
+Still open (2):
+
+* numerical E5. Two remedies were tried and failed (scratch measurements, not committed code). Integrating in log
+  time (tau = ln t) with scipy Radau, BDF and LSODA left the end point 1.9e3 to 1.2e4 tolerance units off.
+  Tightening atol to 1e-30, 1e-36 and 1.1e-40 (the reference's own atol) left 7.8e2 to 2.6e4. The solutions
+  violate the invariant y3 = y2 - y4 (f3 = f2 - f4) from t of about 1e11. The reference was computed in extended
+  precision (unit round-off 1e-19, rtol 1.1e-18), so E5 is most likely out of reach for double-precision scipy
+  solvers. It stays an explicit unresolved case, and the engine's global error check flags it.
+* probability: a single MH run started at one point cannot detect an unvisited mode. Overdispersed starts would
+  change every seeded MH result, so this needs a decision.
 
 ### Behaviour changes
 

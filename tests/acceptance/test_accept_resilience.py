@@ -120,15 +120,34 @@ def test_demand_restoration_against_exact_optimum(run):
 @pytest.mark.acceptance(engine="resilience", kind="reference",
                         reference="exact optimum by enumeration of all 6! orders on the feeder tree (best order "
                                   "1,3,6,7,2,4; area 0.3571); an exact small-instance scheduler must attain it")
-@pytest.mark.xfail(strict=True, reason="known failure: greedy (best available strategy) reaches area 0.3445 vs exact "
-                                       "optimum 0.3571 (3.5% below); one-step lookahead restores node 2 (tie on gain, "
-                                       "degree tie-break) and cannot see the 3->6->7 branch carrying 10/17 of demand")
 def test_demand_restoration_attains_exact_optimum(run):
     _, _, dmg, perf = _feeder()
     opt, _ = _exact(dmg, 1, perf)
-    out = _feeder_run(run, ["greedy", "degree", "betweenness"])
-    best = max(s["area"] for s in out["strategies"].values())
-    assert best == pytest.approx(opt, abs=1e-12)
+    out = _feeder_run(run, ["greedy", "degree", "betweenness", "exact"])
+    st = out["strategies"]
+    assert st["exact"]["area"] == pytest.approx(opt, abs=1e-12)
+    np.testing.assert_allclose(st["exact"]["curve"], _curve(st["exact"]["order"], 1, perf), atol=1e-12)
+    # greedy stays a heuristic and reports how far it is from the optimum (3.5% below on this feeder)
+    assert st["greedy"]["optimality_gap"] == pytest.approx(opt - st["greedy"]["area"], abs=1e-12)
+    assert st["greedy"]["optimality_gap"] > 0.01 and all(v["optimality_gap"] >= -1e-12 for k, v in st.items() if k != "exact")
+
+
+@pytest.mark.acceptance(engine="resilience", kind="reference",
+                        reference="exact schedule = exhaustive enumeration of all 7! orders (crews=1) and batch "
+                                  "schedules (crews=2,3) on the 18-node instance; refused above 12 damaged nodes")
+@pytest.mark.parametrize("crews", [1, 2, 3])
+def test_exact_schedule_matches_enumeration(run, crews):
+    G, dmg = _instance_giant()
+    perf = lambda r: _perf_giant(G, r, set(dmg))  # noqa: E731
+    opt, _ = _exact(dmg, crews, perf)
+    s = run(E, "restoration_ordering", graph={"edges": _edges(G)}, damaged=dmg, crews=crews,
+            strategies=["exact"]).outputs["strategies"]["exact"]
+    assert s["area"] == pytest.approx(opt, abs=1e-12) and sorted(s["order"]) == sorted(dmg)
+    np.testing.assert_allclose(s["curve"], _curve(s["order"], crews, perf), atol=1e-12)
+    big = nx.path_graph(30)
+    r = run(E, "restoration_ordering", expect_success=False, graph={"edges": _edges(big)}, damaged=list(range(13)),
+            strategies=["exact"])
+    assert r.status.value == "failed" and any("at most 12 damaged nodes" in e for e in r.errors)
 
 
 @pytest.mark.acceptance(engine="resilience", kind="metamorphic",

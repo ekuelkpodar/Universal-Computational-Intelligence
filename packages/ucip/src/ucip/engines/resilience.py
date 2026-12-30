@@ -6,6 +6,7 @@ analysis, dependency/criticality analysis, stress testing and restoration orderi
 from __future__ import annotations
 
 import heapq
+import itertools
 import math
 from typing import Any, Literal
 
@@ -250,13 +251,19 @@ class StressInputs(Inputs):
     efficiency_max_nodes: int = Field(2000, ge=10, le=20_000)
 
 
+EXACT_MAX_DAMAGED = 12
+
+
 class RestorationInputs(Inputs):
     graph: GraphInput
     damaged: list[Any] | None = None
     n_damaged_random: int = Field(10, ge=1, le=2000)
     sources: list[Any] = []
     demands: dict[str, float] = {}
-    strategies: list[Literal["greedy", "degree", "betweenness", "random"]] = ["greedy", "degree", "random"]
+    strategies: list[Literal["greedy", "degree", "betweenness", "random", "exact"]] = Field(
+        ["greedy", "degree", "random"],
+        description="'exact' maximises the area by dynamic programming over restored sets (at most "
+                    f"{EXACT_MAX_DAMAGED} damaged nodes); the others are heuristics")
     crews: int = Field(1, ge=1, le=100)
     n_random_runs: int = Field(30, ge=1, le=500)
 
@@ -1015,8 +1022,11 @@ class ResilienceEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ restoration ordering
-    @algorithm("restoration_ordering", inputs=RestorationInputs, capabilities=["restoration", "recovery_scheduling", "greedy_heuristic"],
-               backend="networkx (greedy marginal gain)", deterministic=False, complexity="greedy O(d^2 (n + m)) for d damaged nodes")
+    @algorithm("restoration_ordering", inputs=RestorationInputs,
+               capabilities=["restoration", "recovery_scheduling", "greedy_heuristic", "exact_small_instance_scheduling"],
+               backend="networkx (greedy marginal gain; exact: dynamic programming over restored sets)", deterministic=False,
+               complexity="greedy O(d^2 (n + m)); exact O(sum over reachable sets of C(remaining, crews) (n + m)), "
+                          f"d <= {EXACT_MAX_DAMAGED}")
     def restoration_ordering(self, p: RestorationInputs, ctx) -> Out:
         """Compare restoration orders (greedy marginal gain, degree, betweenness) with a random baseline by area under the recovery curve."""
         G = build_graph(p.graph, max_nodes=MAX_SIM_NODES)
@@ -1062,6 +1072,51 @@ class ResilienceEngine(Engine):
                 P.append(perf(H))
             return np.array(P)
 
+        if "exact" in p.strategies and len(dmg) > EXACT_MAX_DAMAGED:
+            raise InputValidationError(f"strategy 'exact' supports at most {EXACT_MAX_DAMAGED} damaged nodes "
+                                       f"({len(dmg)} given); use the heuristics for larger instances")
+
+        def exact_order():
+            # Maximise the sum of performance after each step (the area up to the fixed initial term) over all
+            # schedules restoring min(crews, remaining) nodes per step, as curve() batches them. State: the set of
+            # restored nodes as a bitmask; perf of each set is computed once.
+            d = len(dmg)
+            full = (1 << d) - 1
+            perf_of: dict[int, float] = {}
+
+            def perf_set(mask):
+                if mask not in perf_of:
+                    H = H0.copy()
+                    for i in range(d):
+                        if mask >> i & 1:
+                            add(H, dmg[i])
+                    perf_of[mask] = perf(H)
+                return perf_of[mask]
+
+            best: dict[int, tuple[float, tuple[int, ...]]] = {full: (0.0, ())}
+
+            def solve(mask):
+                if mask in best:
+                    return best[mask][0]
+                ctx.check_cancelled()
+                rem = [i for i in range(d) if not mask >> i & 1]
+                top, choice = -1.0, ()
+                for batch in itertools.combinations(rem, min(p.crews, len(rem))):
+                    nxt = mask | sum(1 << i for i in batch)
+                    val = perf_set(nxt) + solve(nxt)
+                    if val > top + 1e-12:
+                        top, choice = val, batch
+                best[mask] = (top, choice)
+                return top
+
+            solve(0)
+            order, mask = [], 0
+            while mask != full:
+                batch = best[mask][1]
+                order += [dmg[i] for i in batch]
+                mask |= sum(1 << i for i in batch)
+            return order, len(perf_of)
+
         res: dict[str, Any] = {}
         for strat in p.strategies:
             ctx.check_cancelled()
@@ -1072,6 +1127,8 @@ class ResilienceEngine(Engine):
                 continue
             if strat == "degree":
                 order = sorted(dmg, key=lambda v: -U.degree(v))
+            elif strat == "exact":
+                order, n_sets = exact_order()
             elif strat == "betweenness":
                 b = nx.betweenness_centrality(U, k=min(n, 300) if n > 1000 else None, seed=int(rng.integers(2**31 - 1)))
                 order = sorted(dmg, key=lambda v: -b[v])
@@ -1100,6 +1157,11 @@ class ResilienceEngine(Engine):
             for s, v in res.items():
                 if s != "random":
                     v["improvement_over_random"] = v["area"] - res["random"]["area"]
+        if "exact" in res:
+            out.outputs["exact_sets_evaluated"] = n_sets
+            for s, v in res.items():
+                if s != "exact":
+                    v["optimality_gap"] = res["exact"]["area"] - v["area"]  # >= 0: no schedule beats the optimum
         for s, v in res.items():
             out.check(f"{s}_restores_baseline", abs(v["curve"][-1] - base_perf) < 1e-9, float(v["curve"][-1]))
         steps = np.arange(len(next(iter(res.values()))["curve"]))

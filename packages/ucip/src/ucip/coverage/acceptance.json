@@ -392,16 +392,17 @@
       "review_algorithm_count": 11,
       "proposed_test": "Compare restoration ordering with exact small-instance schedules under identical resource bounds.",
       "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
-      "known_failures": [
-        "greedy restoration on the served-demand feeder scores 0.3445 vs exact optimum 0.3571 (3.5% below); one-step lookahead misses a branch carrying 10/17 of demand"
-      ],
+      "known_failures": [],
       "gaps": [
-        "no exact or MILP restoration scheduler in the engine",
+        "exact scheduling only up to 12 damaged nodes (dynamic programming over restored sets); no MILP for larger instances",
         "resource bounds are identical crew counts only (no durations, costs or travel)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_resilience.py::test_demand_restoration_against_exact_optimum",
         "tests/acceptance/test_accept_resilience.py::test_demand_restoration_attains_exact_optimum",
+        "tests/acceptance/test_accept_resilience.py::test_exact_schedule_matches_enumeration[1]",
+        "tests/acceptance/test_accept_resilience.py::test_exact_schedule_matches_enumeration[2]",
+        "tests/acceptance/test_accept_resilience.py::test_exact_schedule_matches_enumeration[3]",
         "tests/acceptance/test_accept_resilience.py::test_restoration_bounded_by_exact_schedule[1]",
         "tests/acceptance/test_accept_resilience.py::test_restoration_bounded_by_exact_schedule[2]",
         "tests/acceptance/test_accept_resilience.py::test_restoration_bounded_by_exact_schedule[3]",
