@@ -1214,6 +1214,66 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
 * **bc96191 (trace20):** every test passed (exit 0); 443 of 443 algorithms executed, 0 problems, only E5
   xfailed. The registry was regenerated from this trace.
 
+### Material created by the non_negative clamp
+
+A `non_negative` stock stops falling at zero while its outflow keeps its equation value, so material is
+created. This was flagged only by the conservation check, which exists only for closed models. Open models
+(flows to or from a cloud) got no signal at all.
+
+Euler and RK4 now accumulate `non_negative_material_created`: per stock, the outflow suppressed at an empty
+stock (integrated with the method's stage weights) plus what the post-step clamp adds back. The run warns
+with the amount. `test_non_negative_material_created_is_accounted` checks:
+* on a closed A -> B model, the total equals `conservation_drift` to 1e-12 for both methods;
+* on an open A -> cloud model, the hand count holds: 0.5 clamped + 19.5 suppressed = 20 over 14 steps;
+* RK45 reports `tracked: false`;
+* an inactive clamp reports 0 and no warning.
+
+### Overdispersed MCMC chain starts
+
+`metropolis_hastings` started every chain within 0.1 proposal scales of one point. Split-R-hat compares
+chains, so it cannot detect a mode that no chain started in.
+
+The test target is an equal mixture of N(-6, 0.5^2) and N(6, 0.5^2). With the default starts, R-hat passed at
+1.002 while every draw sat in one mode with mean 6.0; only the mode probe flagged it. New inputs:
+* `initial_spread` gives starts at initial + spread * z, redrawn until the log density is finite;
+* `chain_initial` gives one explicit point per chain.
+
+Starts are reported in `chain_starts`. Default starts now carry an assumption saying R-hat cannot see other
+modes. With chains started in both modes, the sampler visits both: the positive-mode fraction was 0.31 to 0.59
+over 4 seeds, and R-hat of 1.11 to 1.39 correctly reports incomplete mixing.
+
+### model_coupling fixed-point stopping rule
+
+Gauss-Seidel on an algebraic loop stopped when one sweep changed the outputs by less than `tol`. With
+contraction factor q, the remaining error is up to q/(1-q) times that step. Measured on the loop y = a y + 1
+(exact y* = 1/(1-a)), the old code reported `converged` with an error of 8.7 tol at a = 0.9 and 98.8 tol at
+a = 0.99.
+
+The iteration now stops on the a-posteriori estimate q/(1-q) x the last step, with q the ratio of the last two
+unscaled steps. It reports `fixed_point` (contraction_estimate, last_step, error_bound, steps). It warns when
+q >= 1; scaled steps hid divergence, giving a ratio of 1.0 for a = 1.5.
+
+`test_model_coupling_fixed_point_under_tolerance_refinement` covers a = 0.5, 0.9, 0.99 and -0.9 at tol 1e-4,
+1e-7 and 1e-10. It checks:
+* the true error is within 1.01 tol and within the reported bound;
+* q matches |a|;
+* each 10^3 refinement of tol shrinks the error by more than 300;
+* a = 1.5 is flagged as not contracting.
+
+### CP-SAT time limits
+
+`constraint_programming` and `job_shop_scheduling` reported CP-SAT's status word and nothing more. Two of its
+values hide an important distinction:
+* "feasible" is an incumbent at the time limit, not proven optimal;
+* "unknown" is no solution and no infeasibility proof, which is easy to misread as "infeasible".
+
+Both now output `stopped_by_time_limit` and `time_limit_s`, with a warning for each case.
+`test_cp_sat_time_limits_are_reported` covers:
+* a random 30 x 15 job shop at 1 s, which stays feasible and unproven (the gap is still about 10% at 5 s);
+* the same job shop at 1e-6 s, which returns unknown;
+* a 40-variable CP model at 1e-6 s, which also returns unknown;
+* a 2-job instance proven optimal at makespan 6, with no limit warning.
+
 ### CI coverage failure on 9a545aa, e0244b5 and 8cfd669
 
 The tests passed on all three, but `check_coverage.py` failed CI. The data-assimilation row listed

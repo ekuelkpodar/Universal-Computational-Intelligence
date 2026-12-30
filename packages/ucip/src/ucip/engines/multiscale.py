@@ -265,6 +265,17 @@ def _total_weight(g: nx.Graph) -> float:
 
 
 # ============================================================================= engine
+def _fp_bound(steps: list[float], raw: list[float]) -> float:
+    """A-posteriori fixed-point error estimate q/(1-q) * last scaled step, with q the ratio of the last two
+    unscaled steps (inf while q is unknown or >= 1)."""
+    if steps[-1] == 0.0:
+        return 0.0
+    if len(raw) < 2 or raw[-2] <= 0:
+        return float("inf")
+    q = raw[-1] / raw[-2]
+    return steps[-1] * q / (1 - q) if q < 1 else float("inf")
+
+
 class MultiscaleEngine(Engine):
     id = "multiscale"
     number = 32
@@ -826,6 +837,8 @@ class MultiscaleEngine(Engine):
             outs: dict[str, float] = {}
             seq = order or [m.name for m in p.models]
             converged = False
+            steps: list[float] = []  # scaled sup-norm change per sweep (compared with tol)
+            raw: list[float] = []  # unscaled sup-norm change per sweep (its ratio estimates the contraction factor)
             for it in range(1 if order else p.max_iterations):
                 ctx.check_cancelled()
                 prev = dict(outs)
@@ -842,11 +855,33 @@ class MultiscaleEngine(Engine):
                     for ov in m.outputs:
                         argv = [vals[f"{name}.{iv}"] for iv in m.inputs] + list(m.parameters.values())
                         outs[f"{name}.{ov}"] = float(np.asarray(compiled[(name, ov)](*argv)))
-                if order or (prev and all(abs(outs[k] - prev.get(k, np.inf)) <= p.tol * max(1.0, abs(outs[k])) for k in outs)):
+                if order:
                     converged = True
-                    o["iterations"] = it + 1
+                    o["iterations"] = 1
                     break
+                if prev:
+                    steps.append(max(abs(outs[k] - prev[k]) / max(1.0, abs(outs[k])) for k in outs))
+                    raw.append(max(abs(outs[k] - prev[k]) for k in outs))
+                    # A small step alone does not bound the error: with contraction factor q the distance to the fixed
+                    # point is up to q / (1 - q) times the last step. Stop on that a-posteriori bound, with q estimated
+                    # from successive steps.
+                    if steps[-1] == 0.0 or _fp_bound(steps, raw) <= p.tol:
+                        converged = True
+                        o["iterations"] = it + 1
+                        break
             o.update({"outputs": outs, "inputs": vals, "converged": converged})
+            if not order:
+                q = raw[-1] / raw[-2] if len(raw) >= 2 and raw[-2] > 0 else None
+                o["fixed_point"] = {"contraction_estimate": q, "last_step": steps[-1] if steps else None,
+                                    "error_bound": (None if not steps or not np.isfinite(_fp_bound(steps, raw))
+                                                    else _fp_bound(steps, raw)),
+                                    "steps": steps[-50:],
+                                    "definition": "steps: sup-norm change per Gauss-Seidel sweep, scaled by max(1, |value|); "
+                                                  "error bound q/(1-q) * last step, q = ratio of the last two unscaled "
+                                                  "steps (an estimate, exact for a linear contraction)"}
+                if q is not None and q >= 1:
+                    issues.append(f"the fixed-point iteration is not contracting (step ratio {q:.3g} >= 1): the coupled "
+                                  "loop diverges or oscillates under Gauss-Seidel; outputs are not a solution")
             o["issues"] = issues
         out = Out(o)
         out.assumptions.extend(p.assumptions)

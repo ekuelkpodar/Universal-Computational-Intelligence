@@ -144,3 +144,36 @@ def test_scale_coupling_edge_cases(run):
     assert "micro_burst <= macro_dt" in h.errors[0]
     h = run(E, "heterogeneous_multiscale", expect_success=False, micro_burst=0.05, tau=0.04)
     assert "tau <= micro_burst/2" in h.errors[0]
+
+
+def _linear_loop(a, tol, max_iterations=10_000):
+    """A.y = a * x + 1 fed back as x: the coupled fixed point is y* = 1 / (1 - a); Gauss-Seidel contracts by |a|."""
+    return {"models": [{"name": "A", "inputs": {"x": "1"}, "outputs": {"y": {"unit": "1", "expression": "a*x + c"}},
+                        "parameters": {"a": a, "c": 1.0}},
+                       {"name": "B", "inputs": {"y": "1"}, "outputs": {"x": {"unit": "1", "expression": "y"}}}],
+            "couplings": [{"source": "A.y", "target": "B.y"}, {"source": "B.x", "target": "A.x"}],
+            "assumptions": ["instantaneous algebraic coupling"], "tol": tol, "max_iterations": max_iterations}
+
+
+@pytest.mark.acceptance(engine="multiscale", kind="convergence",
+                        reference="closed-form fixed point y* = 1/(1-a) of the loop y = a y + 1; Gauss-Seidel error "
+                                  "after a step of size d is q/(1-q) d with q = |a|, so a step test alone leaves an "
+                                  "error ~99 tol at a = 0.99; refining tol by 10^3 must shrink the actual error by ~10^3")
+def test_model_coupling_fixed_point_under_tolerance_refinement(run):
+    for a in (0.5, 0.9, 0.99, -0.9):
+        errs = []
+        for tol in (1e-4, 1e-7, 1e-10):
+            o = run("multiscale", "model_coupling", **_linear_loop(a, tol)).outputs
+            exact = 1 / (1 - a)
+            err = abs(o["outputs"]["A.y"] - exact) / max(1.0, exact)
+            fp = o["fixed_point"]
+            assert o["converged"] and fp["contraction_estimate"] == pytest.approx(abs(a), rel=1e-3)
+            assert err <= 1.01 * tol, (a, tol, err)  # the true error, not only the last step, is within tol
+            assert err <= 1.01 * fp["error_bound"]
+            errs.append(err)
+        assert errs[0] / errs[1] > 300 and errs[1] / errs[2] > 300  # first-order in tol: ~10^3 per refinement
+    r = run("multiscale", "model_coupling", **_linear_loop(1.5, 1e-8, max_iterations=60))
+    assert r.outputs["converged"] is False and r.outputs["fixed_point"]["contraction_estimate"] == pytest.approx(1.5)
+    assert r.outputs["fixed_point"]["error_bound"] is None
+    assert any("not contracting" in w for w in r.warnings)
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["fixed_point_converged"] is False

@@ -137,3 +137,33 @@ def test_mode_probe_flags_stuck_chains_only_and_leaves_draws_unchanged(run, monk
     assert with_probe["parameters"] == without["parameters"]
     assert np.array_equal(with_probe["samples"]["x"], without["samples"]["x"])
     assert with_probe["log_density_evaluations"] == without["log_density_evaluations"]
+
+
+@pytest.mark.acceptance(engine="probability", kind="failure",
+                        reference="equal-weight mixture of N(-6, 0.5^2) and N(6, 0.5^2): half the mass in each mode. "
+                                  "Chains jittered around one start sit in one mode and split-R-hat passes (it cannot see "
+                                  "the other mode); chains started in both modes visit both and R-hat reports the slow "
+                                  "mixing")
+def test_overdispersed_chain_starts_expose_unmixed_modes(run):
+    lp = "log(exp(-0.5*((mu-6)/0.5)**2) + exp(-0.5*((mu+6)/0.5)**2))"
+    base = {"parameters": ["mu"], "log_likelihood": "0", "log_prior": lp, "initial": {"mu": 6.0}, "n_steps": 6000,
+            "burn_in": 1500, "n_chains": 4, "proposal_scale": {"mu": 0.5}}
+    same = run("probability", "metropolis_hastings", **base)
+    s = np.asarray(same.outputs["samples"]["mu"])
+    checks = {c["name"]: c["passed"] for c in same.validation.checks}
+    assert same.outputs["chain_starts"]["kind"] == "jittered" and np.mean(s > 0) == 1.0
+    assert checks["split_rhat_below_1.01"] is True  # R-hat is blind to a mode no chain started in
+    assert checks["no_unvisited_mode_found"] is False
+    assert any("same point" in a for a in same.assumptions)
+    starts = [{"mu": -6.0}, {"mu": 6.0}, {"mu": -6.0}, {"mu": 6.0}]
+    spread = run("probability", "metropolis_hastings", chain_initial=starts, **base)
+    s = np.asarray(spread.outputs["samples"]["mu"])
+    checks = {c["name"]: c["passed"] for c in spread.validation.checks}
+    assert spread.outputs["chain_starts"] == {"kind": "explicit", "points": starts}
+    assert 0.1 < np.mean(s > 0) < 0.9  # both modes are sampled
+    assert spread.outputs["parameters"]["mu"]["split_rhat"] > 1.05 and checks["split_rhat_below_1.01"] is False
+    od = run("probability", "metropolis_hastings", initial_spread=6.0, **base)
+    assert od.outputs["chain_starts"]["kind"] == "overdispersed"
+    assert len({round(c["mu"], 6) for c in od.outputs["chain_starts"]["points"]}) == 4
+    bad = run("probability", "metropolis_hastings", expect_success=False, chain_initial=starts[:3], **base)
+    assert "one starting point per chain" in bad.errors[0]

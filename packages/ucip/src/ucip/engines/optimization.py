@@ -465,6 +465,22 @@ def _poly_mut(x, lo, hi, rate, rng, eta=20.0):
 # --------------------------------------------------------------------------- engine
 
 
+def _cp_sat_limit(out: Out, st, time_limit_s: float, what: str) -> None:
+    """Say plainly when CP-SAT stopped on its time limit: FEASIBLE is an unproven incumbent, UNKNOWN is no answer."""
+    from ortools.sat.python import cp_model
+
+    stopped = st in (cp_model.FEASIBLE, cp_model.UNKNOWN)
+    out.outputs["stopped_by_time_limit"] = bool(stopped)
+    out.outputs["time_limit_s"] = time_limit_s
+    if st == cp_model.FEASIBLE:
+        out.warnings.append(f"CP-SAT stopped at the {time_limit_s} s time limit with a feasible {what} that is not "
+                            "proven optimal; the reported bound and gap show how far from optimal it may be.")
+    elif st == cp_model.UNKNOWN:
+        out.warnings.append(f"CP-SAT stopped at the {time_limit_s} s time limit without finding a {what} and without "
+                            "proving that none exists: the problem is not shown to be infeasible; raise "
+                            "time_limit_s.")
+
+
 class OptimizationEngine(Engine):
     id = "optimization"
     number = 11
@@ -698,6 +714,7 @@ class OptimizationEngine(Engine):
         else:
             out.outputs["solution"] = None
         out.check("solved", st in (cp_model.OPTIMAL, cp_model.FEASIBLE), status, severity="warning")
+        _cp_sat_limit(out, st, p.time_limit_s, "solution")
         return out
 
     # ------------------------------------------------------------------ convex (cvxpy)
@@ -1386,6 +1403,7 @@ class OptimizationEngine(Engine):
             out.visualizations.append(viz.table("Schedule", ["job", "task", "machine", "start", "end"],
                                                 [[s["job"], s["task"], s["machine"], s["start"], s["end"]] for s in sched]))
         out.check("solved_to_optimality", st == cp_model.OPTIMAL, status, severity="warning")
+        _cp_sat_limit(out, st, p.time_limit_s, "schedule")
         return out
 
     # ------------------------------------------------------------------ assignment

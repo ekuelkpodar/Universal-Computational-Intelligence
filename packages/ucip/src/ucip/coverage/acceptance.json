@@ -76,7 +76,7 @@
       "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
       "known_failures": [],
       "gaps": [
-        "single initial point: no overdispersed per-chain starts",
+        "overdispersed starts (initial_spread, chain_initial) only in metropolis_hastings; emcee walkers start in a small ball around one point",
         "no cross-run R-hat/ESS diagnostic in the engine",
         "no tempering or SMC sampler for multimodal targets",
         "the MH mode probe (local optimisation from 16 stratified starts) can miss modes; finding none proves nothing"
@@ -86,7 +86,8 @@
         "tests/acceptance/test_accept_probability.py::test_mode_probe_flags_stuck_chains_only_and_leaves_draws_unchanged",
         "tests/acceptance/test_accept_probability.py::test_nonmixing_ensemble_is_flagged_and_invalid_settings_refused",
         "tests/acceptance/test_accept_probability.py::test_runs_from_different_modes_disagree_when_not_mixing",
-        "tests/acceptance/test_accept_probability.py::test_single_run_flags_unvisited_mode"
+        "tests/acceptance/test_accept_probability.py::test_single_run_flags_unvisited_mode",
+        "tests/acceptance/test_accept_probability.py::test_overdispersed_chain_starts_expose_unmixed_modes"
       ]
     },
     {
@@ -199,13 +200,14 @@
       "gaps": [
         "published reference model not reproduced offline; analytic stock-flow models used instead",
         "hidden delay stocks not exposed in outputs",
-        "non_negative clamp creates material; only flagged with a warning"
+        "non_negative clamp still creates material (now measured, per stock, for Euler and RK4; not tracked for adaptive RK45)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_system_dynamics.py::test_dt_not_dividing_horizon_is_refused",
         "tests/acceptance/test_accept_system_dynamics.py::test_first_order_delay_exact_solution_and_refinement",
         "tests/acceptance/test_accept_system_dynamics.py::test_non_negative_clamp_is_flagged_and_empty_horizon_rejected",
-        "tests/acceptance/test_accept_system_dynamics.py::test_third_order_delay_mass_balance_and_steady_state_semantics"
+        "tests/acceptance/test_accept_system_dynamics.py::test_third_order_delay_mass_balance_and_steady_state_semantics",
+        "tests/acceptance/test_accept_system_dynamics.py::test_non_negative_material_created_is_accounted"
       ]
     },
     {
@@ -216,7 +218,7 @@
       "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
       "known_failures": [],
       "gaps": [
-        "convex, NLP, global, CP-SAT and job-shop time limits not separately tested"
+        "convex, NLP and global-optimisation time limits not separately tested (LP/MILP and CP-SAT/job-shop are)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_optimization.py::test_infeasible_unbounded_and_certified_vs_heuristic_tour",
@@ -224,7 +226,8 @@
         "tests/acceptance/test_accept_optimization.py::test_small_milp_matches_exhaustive_enumeration",
         "tests/acceptance/test_accept_optimization.py::test_time_limit_separates_feasible_from_certified",
         "tests/acceptance/test_accept_optimization.py::test_time_limited_lp_reports_no_objective",
-        "tests/acceptance/test_accept_optimization.py::test_time_limited_milp_reports_its_gap"
+        "tests/acceptance/test_accept_optimization.py::test_time_limited_milp_reports_its_gap",
+        "tests/acceptance/test_accept_optimization.py::test_cp_sat_time_limits_are_reported"
       ]
     },
     {
@@ -635,13 +638,14 @@
       "known_failures": [],
       "gaps": [
         "no conservation audit of the coupled micro-macro time stepping (the HMM model is not conservative); conservation audited on spatial and hierarchical couplings",
-        "model_coupling not audited under refinement"
+        "model_coupling audited under tolerance refinement on scalar linear loops only; its error bound is an estimate from the last two steps (exact for a linear contraction, conservative for an oscillating one)"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_multiscale.py::test_conservation_across_hierarchical_scales",
         "tests/acceptance/test_accept_multiscale.py::test_hmm_refinement_of_synchronization_step",
         "tests/acceptance/test_accept_multiscale.py::test_particle_field_conservation_under_grid_refinement",
-        "tests/acceptance/test_accept_multiscale.py::test_scale_coupling_edge_cases"
+        "tests/acceptance/test_accept_multiscale.py::test_scale_coupling_edge_cases",
+        "tests/acceptance/test_accept_multiscale.py::test_model_coupling_fixed_point_under_tolerance_refinement"
       ]
     },
     {

@@ -203,6 +203,11 @@ class EmceeInputs(MCMCInputs):
 class MHInputs(MCMCInputs):
     n_chains: int = Field(4, ge=2, le=64)
     proposal_scale: dict[str, float] = Field({}, description="initial random-walk std per parameter (adapted during burn-in)")
+    initial_spread: float | dict[str, float] | None = Field(
+        None, description="overdispersed starts: chain c starts at initial + spread * z_c, z_c ~ N(0, I) (redrawn up to "
+                          "100 times until the log density is finite); default: a small jitter of 0.1 proposal scales")
+    chain_initial: list[dict[str, float]] | None = Field(None, description="explicit starting point per chain (n_chains "
+                                                                          "entries); overrides initial_spread")
 
 
 class MCIntInputs(Inputs):
@@ -543,10 +548,41 @@ class ProbabilityEngine(Engine):
         d, m = len(p.parameters), p.n_chains
         sd0 = np.array([p.proposal_scale.get(k, max(abs(p.initial[k]) * 0.1, 0.1)) for k in p.parameters])
         L = np.diag(sd0)
-        x = x0 + 0.1 * sd0 * rng.standard_normal((m, d))
-        lp = logp(x)
-        bad = ~np.isfinite(lp)
-        x[bad], lp[bad] = x0, logp(x0[None, :])[0]
+        if p.chain_initial is not None:
+            if len(p.chain_initial) != m:
+                raise InputValidationError(f"chain_initial needs one starting point per chain ({m})")
+            miss = [k for c in p.chain_initial for k in p.parameters if k not in c]
+            if miss:
+                raise InputValidationError(f"chain_initial entries miss parameters {sorted(set(miss))}")
+            x = np.array([[c[k] for k in p.parameters] for c in p.chain_initial], dtype=float)
+            lp = logp(x)
+            if not np.all(np.isfinite(lp)):
+                raise InputValidationError(f"log density is not finite at chain_initial {np.flatnonzero(~np.isfinite(lp)).tolist()}")
+            start_kind = "explicit"
+        elif p.initial_spread is not None:
+            spread = np.array([p.initial_spread.get(k, 0.0) if isinstance(p.initial_spread, dict) else p.initial_spread
+                               for k in p.parameters], dtype=float)
+            if np.any(spread < 0) or not np.all(np.isfinite(spread)):
+                raise InputValidationError("initial_spread must be finite and non-negative")
+            x = x0 + spread * rng.standard_normal((m, d))
+            lp = logp(x)
+            for _ in range(100):
+                bad = ~np.isfinite(lp)
+                if not bad.any():
+                    break
+                x[bad] = x0 + spread * rng.standard_normal((int(bad.sum()), d))
+                lp[bad] = logp(x[bad])
+            bad = ~np.isfinite(lp)
+            if bad.any():
+                raise InputValidationError(f"no finite log density within initial_spread for chains {np.flatnonzero(bad).tolist()}")
+            start_kind = "overdispersed"
+        else:
+            x = x0 + 0.1 * sd0 * rng.standard_normal((m, d))
+            lp = logp(x)
+            bad = ~np.isfinite(lp)
+            x[bad], lp[bad] = x0, logp(x0[None, :])[0]
+            start_kind = "jittered"
+        starts = x.copy()
         keep = p.n_steps - p.burn_in
         draws = np.empty((m, keep, d))
         acc_total, acc_win, lam = 0, 0, 2.38 / np.sqrt(d)
@@ -583,9 +619,15 @@ class ProbabilityEngine(Engine):
         summ = _summarize(samples, chains, p.level, out, "random-walk Metropolis")
         out.outputs.update({"parameters": summ, "acceptance_rate": float(acc), "n_chains": m, "n_steps": p.n_steps,
                             "burn_in": p.burn_in, "n_samples": int(keep * m), "final_proposal_scale": float(lam),
+                            "chain_starts": {"kind": start_kind,
+                                             "points": [dict(zip(p.parameters, map(float, r), strict=True)) for r in starts]},
                             "log_density_evaluations": logp.nevals,
                             "samples": {k: downsample(v, max_points=5000)[0] for k, v in samples.items()}})
         self._diag_checks(out, summ, acc, keep)
+        if start_kind == "jittered":
+            out.assumptions.append("All chains started next to the same point, so split-R-hat can only detect drift within that "
+                                "region, not chains stuck in different modes; set initial_spread or chain_initial for "
+                                "overdispersed starts.")
         n_evals = logp.nevals
         _probe_unvisited_modes(out, logp, draws, lp_max=float(np.max(logp(draws.reshape(-1, d)[:: max(1, keep * m // 4000)]))),
                                bounds=[p.bounds.get(k) for k in p.parameters], rng=rng)

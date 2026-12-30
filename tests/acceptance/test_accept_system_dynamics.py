@@ -124,3 +124,33 @@ def test_dt_not_dividing_horizon_is_refused(run):
     assert ok.outputs["t"][-1] == pytest.approx(1.0)
     model["time"].update(stop=0.9, dt=0.3)  # 0.9 / 0.3 = 2.9999999999999996 in floats: accepted as 3 steps
     assert run("system_dynamics", "simulate", model=model, method="euler").outputs["t"][-1] == pytest.approx(0.9)
+
+
+@pytest.mark.acceptance(engine="system_dynamics", kind="edge",
+                        reference="closed A -> B model: the material the non_negative rule creates must equal the "
+                                  "conservation drift exactly (Euler and RK4). Open A -> cloud model, Euler dt 0.5, flow 3: "
+                                  "A reaches 1.0 at step 6, the step to -0.5 is clamped (+0.5) and 13 steps of 1.5 are "
+                                  "suppressed (+19.5): 20 units, the flow's 30 minus the 10 available")
+def test_non_negative_material_created_is_accounted(run):
+    closed = {"stocks": [{"name": "A", "initial": 10, "non_negative": True}, {"name": "B", "initial": 0}],
+              "flows": [{"name": "f", "rate": "3 + 0.1*B", "source": "A", "target": "B"}],
+              "time": {"stop": 10, "dt": 0.5}}
+    for method in ("euler", "rk4"):
+        o = run("system_dynamics", "simulate", model=closed, method=method).outputs
+        made = o["non_negative_material_created"]
+        assert made["tracked"] and made["total"] > 0
+        assert made["total"] == pytest.approx(o["conservation_drift"], rel=1e-12), method
+    opened = {"stocks": [{"name": "A", "initial": 10, "non_negative": True}],
+              "flows": [{"name": "f", "rate": "3", "source": "A", "target": None}], "time": {"stop": 10, "dt": 0.5}}
+    r = run("system_dynamics", "simulate", model=opened, method="euler")
+    made = r.outputs["non_negative_material_created"]
+    assert "conservation_drift" not in r.outputs  # an open system has no mass-balance check to fall back on
+    assert made["added_by_clamp"] == pytest.approx(0.5) and made["suppressed_outflow"] == pytest.approx(19.5)
+    assert made["total"] == pytest.approx(20.0) and made["per_stock"] == {"A": pytest.approx(20.0)}
+    assert made["steps_active"] == 14
+    assert any("added 20 units of material" in w for w in r.warnings)
+    adaptive = run("system_dynamics", "simulate", model=opened, method="rk45").outputs
+    assert adaptive["non_negative_material_created"]["tracked"] is False
+    quiet = run("system_dynamics", "simulate", model=dict(opened, time={"stop": 2, "dt": 0.5}), method="euler")
+    assert quiet.outputs["non_negative_material_created"]["total"] == 0.0
+    assert not any("non_negative rule" in w for w in quiet.warnings)

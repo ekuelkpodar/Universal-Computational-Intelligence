@@ -166,3 +166,31 @@ def test_time_limited_lp_reports_no_objective(run):
     assert any("time limit" in w and "no objective value" in w for w in r.warnings)
     full = run("optimization", "linear_program", time_limit_s=60, **kw).outputs
     assert full["status"] == "optimal" and full["feasible"] and full["objective"] < 0
+
+
+@pytest.mark.acceptance(engine="optimization", kind="failure",
+                        reference="CP-SAT status semantics on a random 30 x 15 job shop: FEASIBLE = incumbent not "
+                                  "proven optimal (bound below the makespan), UNKNOWN = no schedule and no infeasibility proof; the 2-job instance has "
+                                  "makespan 6 = the load of machine 1, proven optimal")
+def test_cp_sat_time_limits_are_reported(run):
+    rng = np.random.default_rng(1)
+    jobs = [[[int(m), int(rng.integers(1, 100))] for m in rng.permutation(15)] for _ in range(30)]
+    # 30 x 15: an incumbent within 0.1 s but a gap of about 10% still open after 5 s (makespan 1775, bound 1590),
+    # so 1 s leaves the result feasible and unproven on a fast or a slow machine
+    r = run("optimization", "job_shop_scheduling", jobs=jobs, time_limit_s=1.0)
+    o = r.outputs
+    assert o["status"] == "feasible" and o["stopped_by_time_limit"] is True
+    assert o["lower_bound"] < o["makespan"] and o["optimality_gap"] > 0
+    assert any("not proven optimal" in w for w in r.warnings)
+    assert {c["name"]: c["passed"] for c in r.validation.checks}["solved_to_optimality"] is False
+    none = run("optimization", "job_shop_scheduling", jobs=jobs, time_limit_s=1e-6)
+    assert none.outputs["status"] == "unknown" and none.outputs["stopped_by_time_limit"] is True
+    assert "makespan" not in none.outputs and any("not shown to be infeasible" in w for w in none.warnings)
+    cp = run("optimization", "constraint_programming", time_limit_s=1e-6,
+             variables=[{"name": f"x{i}", "lower": 0, "upper": 40} for i in range(40)],
+             all_different=[[f"x{i}" for i in range(40)]], objective=" + ".join(f"{i + 1}*x{i}" for i in range(40)),
+             sense="maximize")
+    assert cp.outputs["status"] == "unknown" and cp.outputs["solution"] is None and cp.outputs["stopped_by_time_limit"]
+    small = run("optimization", "job_shop_scheduling", jobs=[[[0, 3], [1, 2]], [[1, 4], [0, 1]]], time_limit_s=5)
+    assert small.outputs["status"] == "optimal" and small.outputs["makespan"] == 6
+    assert small.outputs["stopped_by_time_limit"] is False and not any("time limit" in w for w in small.warnings)
