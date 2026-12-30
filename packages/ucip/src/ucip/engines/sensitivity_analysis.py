@@ -36,10 +36,33 @@ class EngineModel(BaseModel):
     output_path: str = Field(..., description="dot path into the result outputs to a scalar, e.g. 'value' or 'y.x.-1'")
 
 
+_DEPENDENCE_FIELDS = frozenset({"correlation", "correlations", "correlation_matrix", "covariance", "cov", "copula",
+                                "dependence", "rank_correlation"})
+_DISTRIBUTION_FIELDS = frozenset({"distributions", "distribution", "dists", "marginals", "input_distributions"})
+
+
 class _ModelInputs(Inputs):
     parameters: dict[str, tuple[float, float]] = Field(..., description="parameter -> [lower, upper] (uniform)")
     expression: str | None = Field(None, description="model output as a safe expression of the parameters")
     engine_model: EngineModel | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _unsupported_input_models(cls, data):
+        # Say plainly what is not supported, instead of a generic "extra inputs are not permitted".
+        if isinstance(data, dict):
+            dep = sorted(k for k in data if k in _DEPENDENCE_FIELDS)
+            dist = sorted(k for k in data if k in _DISTRIBUTION_FIELDS)
+            if dep or dist:
+                raise ValueError(
+                    f"unsupported input model ({', '.join(dep + dist)}): these indices assume independent inputs, "
+                    "uniform over 'parameters' bounds. Dependent inputs (correlation, copula) and non-uniform "
+                    "marginals are not supported here: with dependence, Sobol, Morris and FAST indices lose their "
+                    "variance-decomposition meaning. For a non-uniform but independent input, reparameterise: use "
+                    "a uniform parameter u in [0, 1] and write its quantile function into the expression. To "
+                    "propagate dependent or non-uniform inputs (without indices), use "
+                    "uncertainty.monte_carlo_propagation.")
+        return data
 
     @model_validator(mode="after")
     def _one_model(self):

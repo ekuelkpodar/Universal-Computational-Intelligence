@@ -898,6 +898,21 @@ Measured on pure-noise labels (120 rows, 10 k-NN candidates):
 
 `test_nested_cv_removes_selection_optimism` checks this against an independent sklearn nested loop.
 
+### Sensitivity analysis: targeted refusal and a Morris reference
+
+Correlation, copula and distribution fields used to be refused with pydantic's generic "Extra inputs are not
+permitted". They now get an "unsupported input model" message that:
+* names the field;
+* explains that the indices assume independent uniform inputs;
+* suggests reparameterising through a uniform u and the quantile function;
+* points to `uncertainty.monte_carlo_propagation` for propagation without indices.
+
+Unrelated typos still get the generic error.
+
+`test_morris_matches_analytic_elementary_effects` checks a linear model. On the unit-normalised scale every
+effect equals a_i·(hi − lo), so μ, μ* and σ = 0 must match to 1e-12. An a·b interaction gives σ > 0 for a and b,
+and σ = 0 for the additive c.
+
 ### Coverage registry
 
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python

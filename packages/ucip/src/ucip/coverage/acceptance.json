@@ -676,12 +676,12 @@
       "supported_range": "2-3 independent uniform inputs; Sobol n_base 64-2048; FAST n 300-3000, M=4",
       "known_failures": [],
       "gaps": [
-        "dependent or non-uniform inputs cannot be analysed; they are rejected by generic extra-field validation, not a targeted message",
-        "Morris has no new analytical check"
+        "dependent or non-uniform inputs are not supported (refused with a message naming the field and pointing to uncertainty.monte_carlo_propagation); no Shapley effects"
       ],
       "required_tests": [
         "tests/acceptance/test_accept_sensitivity_analysis.py::test_dependent_inputs_and_degenerate_models_rejected",
         "tests/acceptance/test_accept_sensitivity_analysis.py::test_fast_on_analytical_cases_across_sample_sizes",
+        "tests/acceptance/test_accept_sensitivity_analysis.py::test_morris_matches_analytic_elementary_effects",
         "tests/acceptance/test_accept_sensitivity_analysis.py::test_sobol_and_fast_invariances",
         "tests/acceptance/test_accept_sensitivity_analysis.py::test_sobol_on_analytical_cases_across_sample_sizes"
       ]

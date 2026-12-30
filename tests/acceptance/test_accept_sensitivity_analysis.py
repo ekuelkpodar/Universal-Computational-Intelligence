@@ -77,16 +77,41 @@ def test_sobol_and_fast_invariances(run):
 
 @pytest.mark.acceptance(engine="sensitivity_analysis", kind="edge",
                         reference="dependent-input specifications (correlation / copula / distribution fields) are "
-                                  "rejected, not silently ignored; constant output and FAST n_samples <= 4M^2 rejected")
+                                  "rejected with a message naming the field and the alternative, not silently "
+                                  "ignored; constant output and FAST n_samples <= 4M^2 rejected")
 def test_dependent_inputs_and_degenerate_models_rejected(run):
     for extra in ({"correlation": [[1.0, 0.8], [0.8, 1.0]]}, {"copula": "gaussian"},
                   {"distributions": {"x1": "normal", "x2": "normal"}}):
         for alg in ("sobol", "fast", "morris"):
             r = run(E, alg, expect_success=False, expression="x1 + x2", parameters=U2, **extra)
-            assert r.status.value == "failed" and "Extra inputs are not permitted" in r.errors[0], (alg, extra)
+            err = r.errors[0]
+            assert r.status.value == "failed" and "unsupported input model" in err, (alg, extra)
+            assert next(iter(extra)) in err and "monte_carlo_propagation" in err  # names the field and the alternative
+    # an unrelated unknown field still gets the generic schema error
+    typo = run(E, "sobol", expect_success=False, expression="x1 + x2", parameters=U2, n_bse=64)
+    assert "Extra inputs are not permitted" in typo.errors[0]
     const = run(E, "sobol", expect_success=False, expression="0*x1 + 2", parameters=U2, n_base=64)
     assert "constant" in const.errors[0]
     few = run(E, "fast", expect_success=False, expression="x1 + x2", parameters=U2, n_samples=80, M=5)
     assert few.status.value == "failed" and "4 M^2" in few.errors[0]
     bad = run(E, "sobol", expect_success=False, expression="x1", parameters={"x1": [1.0, 1.0]})
     assert bad.status.value == "failed" and "invalid bounds" in bad.errors[0]
+
+
+@pytest.mark.acceptance(engine="sensitivity_analysis", kind="reference",
+                        reference="Morris elementary effects on the unit-normalised scale: for y = sum a_i x_i, "
+                                  "every effect of x_i equals a_i (hi_i - lo_i), so mu = a_i (hi_i - lo_i), "
+                                  "mu* = |mu| and sigma = 0 exactly; an interaction term a*b gives sigma > 0 for "
+                                  "a and b and leaves a purely additive c at sigma = 0")
+def test_morris_matches_analytic_elementary_effects(run):
+    bounds = {"a": [0.0, 1.0], "b": [0.0, 2.0], "c": [-1.0, 1.0]}
+    lin = run(E, "morris", expression="3*a - 2*b + 0.5*c", parameters=bounds).outputs
+    for k, coef in (("a", 3.0), ("b", -2.0), ("c", 0.5)):
+        width = bounds[k][1] - bounds[k][0]
+        assert lin["mu"][k] == pytest.approx(coef * width, abs=1e-12)
+        assert lin["mu_star"][k] == pytest.approx(abs(coef) * width, abs=1e-12)
+        assert lin["sigma"][k] == pytest.approx(0.0, abs=1e-12)
+    assert lin["ranking_by_mu_star"][0] == "b"
+    inter = run(E, "morris", expression="a*b + c", parameters=bounds).outputs
+    assert inter["sigma"]["a"] > 0.1 and inter["sigma"]["b"] > 0.1
+    assert inter["sigma"]["c"] == pytest.approx(0.0, abs=1e-12) and inter["mu"]["c"] == pytest.approx(2.0, abs=1e-12)
