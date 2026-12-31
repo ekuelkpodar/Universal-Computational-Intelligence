@@ -1,8 +1,8 @@
 {
  "schema": "ucip.coverage-registry/1",
- "revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
- "trace_sha256": "fc674ace0d114a959826d53d3da55436e73b982f569ed0e26869623d79f43612",
- "n_tests_traced": 1325,
+ "revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
+ "trace_sha256": "d895e6dac28d0ba26e16ecd5d7b519f5e397b1b5b9e0a73af4cc45d1409557f2",
+ "n_tests_traced": 1328,
  "n_algorithms": 443,
  "engines": [
   {
@@ -2169,7 +2169,7 @@
    ],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -2197,7 +2197,7 @@
    ],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -2218,7 +2218,7 @@
    "reference_sources": [],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2242,7 +2242,7 @@
    "reference_sources": [],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2266,7 +2266,7 @@
    "reference_sources": [],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2290,7 +2290,7 @@
    "reference_sources": [],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2318,7 +2318,7 @@
    ],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -2341,7 +2341,7 @@
    "reference_sources": [],
    "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2431,7 +2431,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -2464,6 +2464,9 @@
     "tests/unit/test_leases.py::test_job_manager_records_attempts_and_publication[sqlite]",
     "tests/unit/test_leases.py::test_job_manager_stale_worker_cannot_overwrite[postgresql]",
     "tests/unit/test_leases.py::test_job_manager_stale_worker_cannot_overwrite[sqlite]",
+    "tests/unit/test_non_finite_inputs.py::test_divergent_improper_integrals_are_not_reported_as_converged[1/x-1]",
+    "tests/unit/test_non_finite_inputs.py::test_divergent_improper_integrals_are_not_reported_as_converged[sin(x)-0]",
+    "tests/unit/test_non_finite_inputs.py::test_divergent_improper_integrals_are_not_reported_as_converged[x^2-0]",
     "tests/unit/test_non_finite_inputs.py::test_improper_integral_limits_still_accept_infinity_but_not_nan",
     "tests/unit/test_shared_queue.py::test_cache_entry_is_visible_when_the_job_is",
     "tests/unit/test_shared_queue.py::test_close_with_wait_stops_every_thread[postgresql-False]",
@@ -2495,7 +2498,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2521,7 +2524,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2548,7 +2551,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2575,7 +2578,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2602,7 +2605,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2633,7 +2636,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2659,7 +2662,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2686,7 +2689,7 @@
    "known_failures": [
     "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
    ],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -2749,7 +2752,7 @@
    ],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -2799,7 +2802,7 @@
    ],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -2847,7 +2850,7 @@
    ],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -2881,7 +2884,7 @@
    "reference_sources": [],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -2950,7 +2953,7 @@
    ],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -3001,7 +3004,7 @@
    ],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -3026,7 +3029,7 @@
    "reference_sources": [],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3052,7 +3055,7 @@
    "reference_sources": [],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3078,7 +3081,7 @@
    "reference_sources": [],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3103,7 +3106,7 @@
    "reference_sources": [],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3127,7 +3130,7 @@
    "reference_sources": [],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3153,7 +3156,7 @@
    ],
    "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -3177,7 +3180,7 @@
    "reference_sources": [],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3202,7 +3205,7 @@
    "reference_sources": [],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3226,7 +3229,7 @@
    "reference_sources": [],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3261,7 +3264,7 @@
    ],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -3308,7 +3311,7 @@
    ],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -3329,7 +3332,7 @@
    "reference_sources": [],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3353,7 +3356,7 @@
    "reference_sources": [],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3377,7 +3380,7 @@
    "reference_sources": [],
    "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3404,7 +3407,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3432,7 +3435,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3463,7 +3466,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3488,7 +3491,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3517,7 +3520,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3546,7 +3549,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3571,7 +3574,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3599,7 +3602,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3627,7 +3630,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3655,7 +3658,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3683,7 +3686,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3712,7 +3715,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3740,7 +3743,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3765,7 +3768,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3792,7 +3795,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3820,7 +3823,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -3845,7 +3848,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -3875,7 +3878,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -3898,7 +3901,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3930,7 +3933,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -3955,7 +3958,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -3981,7 +3984,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -4035,7 +4038,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -4061,7 +4064,7 @@
    ],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4085,7 +4088,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4109,7 +4112,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4133,7 +4136,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4157,7 +4160,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4182,7 +4185,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4206,7 +4209,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4230,7 +4233,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4254,7 +4257,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4292,7 +4295,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -4320,7 +4323,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -4343,7 +4346,7 @@
    "reference_sources": [],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4370,7 +4373,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4396,7 +4399,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4420,7 +4423,7 @@
    "reference_sources": [],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4449,7 +4452,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4479,7 +4482,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4506,7 +4509,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -4532,7 +4535,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4559,7 +4562,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4590,7 +4593,7 @@
    ],
    "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -4618,7 +4621,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4647,7 +4650,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -4680,7 +4683,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -4710,7 +4713,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -4734,7 +4737,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4762,7 +4765,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4790,7 +4793,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4818,7 +4821,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4844,7 +4847,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4874,7 +4877,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4901,7 +4904,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4925,7 +4928,7 @@
    "reference_sources": [],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4949,7 +4952,7 @@
    "reference_sources": [],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -4979,7 +4982,7 @@
    ],
    "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -5024,7 +5027,7 @@
    ],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -5045,7 +5048,7 @@
    "reference_sources": [],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5069,7 +5072,7 @@
    "reference_sources": [],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5094,7 +5097,7 @@
    "reference_sources": [],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5118,7 +5121,7 @@
    "reference_sources": [],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5142,7 +5145,7 @@
    "reference_sources": [],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5166,7 +5169,7 @@
    "reference_sources": [],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5192,7 +5195,7 @@
    ],
    "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5224,7 +5227,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -5248,7 +5251,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5279,7 +5282,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -5304,7 +5307,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5332,7 +5335,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5360,7 +5363,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5389,7 +5392,7 @@
    ],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -5412,7 +5415,7 @@
    "reference_sources": [],
    "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5454,7 +5457,7 @@
    ],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -5478,7 +5481,7 @@
    ],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5504,7 +5507,7 @@
    ],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5528,7 +5531,7 @@
    "reference_sources": [],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5554,7 +5557,7 @@
    "reference_sources": [],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5583,7 +5586,7 @@
    "reference_sources": [],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5610,7 +5613,7 @@
    "reference_sources": [],
    "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5728,7 +5731,7 @@
    ],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -5753,7 +5756,7 @@
    ],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5777,7 +5780,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5803,7 +5806,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5827,7 +5830,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5855,7 +5858,7 @@
    ],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -5878,7 +5881,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5902,7 +5905,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5926,7 +5929,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5950,7 +5953,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5974,7 +5977,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -5998,7 +6001,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6026,7 +6029,7 @@
    ],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6050,7 +6053,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6076,7 +6079,7 @@
    "reference_sources": [],
    "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6106,7 +6109,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6131,7 +6134,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6155,7 +6158,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6179,7 +6182,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6204,7 +6207,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6239,7 +6242,7 @@
    ],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -6266,7 +6269,7 @@
    ],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -6289,7 +6292,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6313,7 +6316,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6338,7 +6341,7 @@
    "reference_sources": [],
    "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6364,7 +6367,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6388,7 +6391,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6412,7 +6415,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6436,7 +6439,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6467,7 +6470,7 @@
    ],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -6511,7 +6514,7 @@
    ],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -6532,7 +6535,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6556,7 +6559,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6581,7 +6584,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6605,7 +6608,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6629,7 +6632,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6653,7 +6656,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6683,7 +6686,7 @@
    ],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -6706,7 +6709,7 @@
    "reference_sources": [],
    "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6741,7 +6744,7 @@
    ],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -6766,7 +6769,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -6791,7 +6794,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -6814,7 +6817,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6838,7 +6841,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6862,7 +6865,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6887,7 +6890,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6911,7 +6914,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6935,7 +6938,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -6970,7 +6973,7 @@
    ],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -6991,7 +6994,7 @@
    "reference_sources": [],
    "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7028,7 +7031,7 @@
    ],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7056,7 +7059,7 @@
    ],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7077,7 +7080,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7110,7 +7113,7 @@
    ],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7131,7 +7134,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7162,7 +7165,7 @@
    ],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7183,7 +7186,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7207,7 +7210,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7231,7 +7234,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7255,7 +7258,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7279,7 +7282,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7303,7 +7306,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7327,7 +7330,7 @@
    "reference_sources": [],
    "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7352,7 +7355,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7395,7 +7398,7 @@
    ],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7425,7 +7428,7 @@
    ],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7446,7 +7449,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7470,7 +7473,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7494,7 +7497,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7518,7 +7521,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7542,7 +7545,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7566,7 +7569,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7590,7 +7593,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7614,7 +7617,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7638,7 +7641,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7662,7 +7665,7 @@
    "reference_sources": [],
    "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7702,7 +7705,7 @@
    ],
    "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7724,7 +7727,7 @@
    "reference_sources": [],
    "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7777,7 +7780,7 @@
    ],
    "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7803,7 +7806,7 @@
    ],
    "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -7832,7 +7835,7 @@
    ],
    "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -7855,7 +7858,7 @@
    "reference_sources": [],
    "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -7893,7 +7896,7 @@
    ],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -7927,7 +7930,7 @@
    ],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -7954,7 +7957,7 @@
    ],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -7984,7 +7987,7 @@
    ],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -8009,7 +8012,7 @@
    ],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -8032,7 +8035,7 @@
    "reference_sources": [],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8056,7 +8059,7 @@
    "reference_sources": [],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8080,7 +8083,7 @@
    "reference_sources": [],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8106,7 +8109,7 @@
    ],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8130,7 +8133,7 @@
    "reference_sources": [],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8154,7 +8157,7 @@
    "reference_sources": [],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8178,7 +8181,7 @@
    "reference_sources": [],
    "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8214,7 +8217,7 @@
    ],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -8236,7 +8239,7 @@
    "reference_sources": [],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8260,7 +8263,7 @@
    "reference_sources": [],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8290,7 +8293,7 @@
    ],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -8319,7 +8322,7 @@
    ],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -8342,7 +8345,7 @@
    "reference_sources": [],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8366,7 +8369,7 @@
    "reference_sources": [],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8390,7 +8393,7 @@
    "reference_sources": [],
    "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8416,7 +8419,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8442,7 +8445,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8468,7 +8471,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8500,7 +8503,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -8526,7 +8529,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8552,7 +8555,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8580,7 +8583,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8604,7 +8607,7 @@
    "reference_sources": [],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8631,7 +8634,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8667,7 +8670,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -8691,7 +8694,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8717,7 +8720,7 @@
    "reference_sources": [],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8745,7 +8748,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8773,7 +8776,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8804,7 +8807,7 @@
    ],
    "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -8828,7 +8831,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8855,7 +8858,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8882,7 +8885,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8907,7 +8910,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8934,7 +8937,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8962,7 +8965,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -8989,7 +8992,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9013,7 +9016,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9037,7 +9040,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9081,7 +9084,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9102,7 +9105,7 @@
    "reference_sources": [],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9129,7 +9132,7 @@
    ],
    "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9170,7 +9173,7 @@
    ],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9201,7 +9204,7 @@
    ],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9222,7 +9225,7 @@
    "reference_sources": [],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9247,7 +9250,7 @@
    "reference_sources": [],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9275,7 +9278,7 @@
    ],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -9298,7 +9301,7 @@
    "reference_sources": [],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9322,7 +9325,7 @@
    "reference_sources": [],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9346,7 +9349,7 @@
    "reference_sources": [],
    "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9371,7 +9374,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9418,7 +9421,7 @@
    ],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9450,7 +9453,7 @@
    ],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9485,7 +9488,7 @@
    ],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9506,7 +9509,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9534,7 +9537,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9560,7 +9563,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9591,7 +9594,7 @@
    ],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9612,7 +9615,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9636,7 +9639,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9660,7 +9663,7 @@
    "reference_sources": [],
    "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9694,7 +9697,7 @@
    ],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9719,7 +9722,7 @@
    ],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -9746,7 +9749,7 @@
    ],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -9769,7 +9772,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9803,7 +9806,7 @@
    ],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -9825,7 +9828,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9850,7 +9853,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9874,7 +9877,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9899,7 +9902,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9925,7 +9928,7 @@
    ],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -9949,7 +9952,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9974,7 +9977,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -9998,7 +10001,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10022,7 +10025,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10046,7 +10049,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10071,7 +10074,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10099,7 +10102,7 @@
    ],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10122,7 +10125,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10146,7 +10149,7 @@
    "reference_sources": [],
    "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10180,7 +10183,7 @@
    ],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10219,7 +10222,7 @@
    ],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10240,7 +10243,7 @@
    "reference_sources": [],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10264,7 +10267,7 @@
    "reference_sources": [],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10291,7 +10294,7 @@
    ],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10315,7 +10318,7 @@
    "reference_sources": [],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10356,7 +10359,7 @@
    ],
    "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10382,7 +10385,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10409,7 +10412,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10439,7 +10442,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10473,7 +10476,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10494,7 +10497,7 @@
    "reference_sources": [],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10522,7 +10525,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10554,7 +10557,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10576,7 +10579,7 @@
    "reference_sources": [],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10604,7 +10607,7 @@
    ],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -10628,7 +10631,7 @@
    "reference_sources": [],
    "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10661,7 +10664,7 @@
    ],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10697,7 +10700,7 @@
    ],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10723,7 +10726,7 @@
    ],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -10746,7 +10749,7 @@
    "reference_sources": [],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10781,7 +10784,7 @@
    ],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10804,7 +10807,7 @@
    ],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10828,7 +10831,7 @@
    "reference_sources": [],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10854,7 +10857,7 @@
    ],
    "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10903,7 +10906,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -10928,7 +10931,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -10951,7 +10954,7 @@
    "reference_sources": [],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -10982,7 +10985,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -11005,7 +11008,7 @@
    "reference_sources": [],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11033,7 +11036,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -11058,7 +11061,7 @@
    "reference_sources": [],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11082,7 +11085,7 @@
    "reference_sources": [],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11110,7 +11113,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -11133,7 +11136,7 @@
    "reference_sources": [],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11161,7 +11164,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11188,7 +11191,7 @@
    ],
    "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11212,7 +11215,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11236,7 +11239,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11268,7 +11271,7 @@
    ],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11293,7 +11296,7 @@
    ],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11316,7 +11319,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11349,7 +11352,7 @@
    ],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11370,7 +11373,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11398,7 +11401,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11421,7 +11424,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11452,7 +11455,7 @@
    ],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11473,7 +11476,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11497,7 +11500,7 @@
    "reference_sources": [],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11528,7 +11531,7 @@
    ],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11556,7 +11559,7 @@
    ],
    "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11608,7 +11611,7 @@
    ],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11637,7 +11640,7 @@
    ],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11658,7 +11661,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11684,7 +11687,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11708,7 +11711,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11733,7 +11736,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11757,7 +11760,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11781,7 +11784,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11805,7 +11808,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11829,7 +11832,7 @@
    "reference_sources": [],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11860,7 +11863,7 @@
    ],
    "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11897,7 +11900,7 @@
    ],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11922,7 +11925,7 @@
    ],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -11945,7 +11948,7 @@
    "reference_sources": [],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -11978,7 +11981,7 @@
    ],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -11999,7 +12002,7 @@
    "reference_sources": [],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12034,7 +12037,7 @@
    "reference_sources": [],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12060,7 +12063,7 @@
    ],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12086,7 +12089,7 @@
    ],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12110,7 +12113,7 @@
    "reference_sources": [],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12134,7 +12137,7 @@
    "reference_sources": [],
    "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12159,7 +12162,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12190,7 +12193,7 @@
    ],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -12219,7 +12222,7 @@
    ],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -12240,7 +12243,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12264,7 +12267,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12288,7 +12291,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12312,7 +12315,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12344,7 +12347,7 @@
    ],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -12369,7 +12372,7 @@
    ],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12393,7 +12396,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12417,7 +12420,7 @@
    "reference_sources": [],
    "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12445,7 +12448,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12470,7 +12473,7 @@
    "reference_sources": [],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12504,7 +12507,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -12527,7 +12530,7 @@
    "reference_sources": [],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12553,7 +12556,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12577,7 +12580,7 @@
    "reference_sources": [],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12604,7 +12607,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12645,7 +12648,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -12666,7 +12669,7 @@
    "reference_sources": [],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12692,7 +12695,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12719,7 +12722,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12745,7 +12748,7 @@
    ],
    "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12805,7 +12808,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -12832,7 +12835,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12858,7 +12861,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12898,7 +12901,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -12919,7 +12922,7 @@
    "reference_sources": [],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12946,7 +12949,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -12975,7 +12978,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13005,7 +13008,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13043,7 +13046,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13068,7 +13071,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13096,7 +13099,7 @@
    ],
    "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13138,7 +13141,7 @@
    ],
    "supported_range": "2-3 independent uniform inputs; Sobol n_base 64-2048; FAST n 300-3000, M=4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13170,7 +13173,7 @@
    ],
    "supported_range": "2-3 independent uniform inputs; Sobol n_base 64-2048; FAST n 300-3000, M=4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13207,7 +13210,7 @@
    ],
    "supported_range": "2-3 independent uniform inputs; Sobol n_base 64-2048; FAST n 300-3000, M=4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13232,7 +13235,7 @@
    "reference_sources": [],
    "supported_range": "2-3 independent uniform inputs; Sobol n_base 64-2048; FAST n 300-3000, M=4",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -13276,7 +13279,7 @@
    ],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -13299,7 +13302,7 @@
    "reference_sources": [],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13338,7 +13341,7 @@
    ],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13359,7 +13362,7 @@
    "reference_sources": [],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13386,7 +13389,7 @@
    "reference_sources": [],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13410,7 +13413,7 @@
    "reference_sources": [],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13434,7 +13437,7 @@
    "reference_sources": [],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13458,7 +13461,7 @@
    "reference_sources": [],
    "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13505,7 +13508,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13535,7 +13538,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13563,7 +13566,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13591,7 +13594,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13619,7 +13622,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13640,7 +13643,7 @@
    "reference_sources": [],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13668,7 +13671,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -13695,7 +13698,7 @@
    ],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -13719,7 +13722,7 @@
    "reference_sources": [],
    "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13752,7 +13755,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -13780,7 +13783,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -13813,7 +13816,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13845,7 +13848,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -13866,7 +13869,7 @@
    "reference_sources": [],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13897,7 +13900,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -13922,7 +13925,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13946,7 +13949,7 @@
    "reference_sources": [],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -13978,7 +13981,7 @@
    ],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14010,7 +14013,7 @@
    "reference_sources": [],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -14033,7 +14036,7 @@
    "reference_sources": [],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14057,7 +14060,7 @@
    "reference_sources": [],
    "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14111,7 +14114,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -14145,7 +14148,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -14189,7 +14192,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -14212,7 +14215,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14249,7 +14252,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no edge-case acceptance test"
    ]
@@ -14274,7 +14277,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14298,7 +14301,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14325,7 +14328,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14349,7 +14352,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14373,7 +14376,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14397,7 +14400,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14421,7 +14424,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14462,7 +14465,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -14486,7 +14489,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14513,7 +14516,7 @@
    ],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14537,7 +14540,7 @@
    "reference_sources": [],
    "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
@@ -14569,7 +14572,7 @@
    ],
    "supported_range": "1-2 synthetic 200-row datasets, relationship objective; budgets max_jobs=1, max_investigations=1; rank_candidates 2-40 candidates",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test"
    ]
@@ -14599,7 +14602,7 @@
    ],
    "supported_range": "1-2 synthetic 200-row datasets, relationship objective; budgets max_jobs=1, max_investigations=1; rank_candidates 2-40 candidates",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": []
   },
   {
@@ -14620,7 +14623,7 @@
    "reference_sources": [],
    "supported_range": "1-2 synthetic 200-row datasets, relationship objective; budgets max_jobs=1, max_investigations=1; rank_candidates 2-40 candidates",
    "known_failures": [],
-   "last_successful_revision": "3d5be510641f84d8b0d867c7b97de04fc0406b07+uncommitted",
+   "last_successful_revision": "fe5b68b7f7320242f0cfd9c8b05d211bfd4138ab",
    "gaps": [
     "no reference, metamorphic or validation test",
     "no edge-case acceptance test"
