@@ -14,6 +14,7 @@ from __future__ import annotations
 import functools
 import importlib.util
 import json
+import math
 import platform
 import re
 import sys
@@ -62,14 +63,18 @@ def _huge_numbers(x: Any, path: str = "inputs", found: list[str] | None = None, 
     if len(found) >= limit:
         return found
     if isinstance(x, float):
-        if abs(x) > MAX_INPUT_MAGNITUDE and x == x and abs(x) != float("inf"):
+        if abs(x) > MAX_INPUT_MAGNITUDE and math.isfinite(x):
             found.append(path)
     elif isinstance(x, dict):
         for k, v in x.items():
             _huge_numbers(v, f"{path}.{k}", found, limit)
     elif isinstance(x, (list, tuple)):
         for i, v in enumerate(x):
-            _huge_numbers(v, f"{path}[{i}]", found, limit)
+            if isinstance(v, float):  # inline: a path string is built only for a hit
+                if abs(v) > MAX_INPUT_MAGNITUDE and math.isfinite(v):
+                    found.append(f"{path}[{i}]")
+            elif isinstance(v, (dict, list, tuple)):
+                _huge_numbers(v, f"{path}[{i}]", found, limit)
             if len(found) >= limit:
                 break
     return found
@@ -80,7 +85,10 @@ def non_finite_paths(x: Any, path: str = "outputs", found: list[str] | None = No
     found = [] if found is None else found
     if len(found) >= limit:
         return found
-    if isinstance(x, (float, np.floating)):
+    if isinstance(x, float):  # includes np.float64
+        if not math.isfinite(x):
+            found.append(path)
+    elif isinstance(x, np.floating):
         if not np.isfinite(x):
             found.append(path)
     elif isinstance(x, np.ndarray):
@@ -92,7 +100,11 @@ def non_finite_paths(x: Any, path: str = "outputs", found: list[str] | None = No
             non_finite_paths(v, f"{path}.{k}", found, limit)
     elif isinstance(x, (list, tuple)):
         for i, v in enumerate(x):
-            non_finite_paths(v, f"{path}[{i}]", found, limit)
+            if isinstance(v, float):  # inline: a path string is built only for a hit
+                if not math.isfinite(v):
+                    found.append(f"{path}[{i}]")
+            elif isinstance(v, (dict, list, tuple, np.ndarray, np.floating)):
+                non_finite_paths(v, f"{path}[{i}]", found, limit)
             if len(found) >= limit:
                 break
     return found

@@ -1274,6 +1274,9 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
 * **Follow-up commit (duplicate states, untrusted child results; trace28).** Run on the working tree before
   committing; only this ledger changed afterwards. Result: exit 0, with 1,334 passed, 21 skipped and 1 xfailed
   (E5); 443 of 443 executed, 0 problems. The registry was regenerated from trace28.
+* **Faster safety-net walks (trace29).** Run on the working tree before committing. Result: exit 0, with 1,334
+  passed, 21 skipped and 1 xfailed (E5); 443 of 443 executed, 0 problems. The registry was regenerated from
+  trace29.
 
 ### Material created by the non_negative clamp
 
@@ -1429,7 +1432,7 @@ Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5%
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b, the degenerate-data commit and the follow-up commit after it, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b, the degenerate-data commit and the two commits after it, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
 
 ### Algorithms no test executed (5, now 0)
 
@@ -1680,3 +1683,10 @@ into the summary.
 documented opt-in that is off by default. A downstream node can therefore consume a result that failed
 validation. Changing the default would change a user-facing API, so it is recorded here rather than
 changed.
+
+**Cost of the input and output walks.** On a result of 2 million list floats plus a 1-million-element array,
+the first version of the non-finite safety net took 1.33 s, twice the 0.63 s `to_jsonable` takes to serialise
+the same result. The cost came from `np.isfinite` on Python scalars and a path string built for every element.
+Scalars are now checked with `math.isfinite` inline, and a path is built only for a hit: 0.10 s for the
+safety net and 0.11 s for the magnitude cap, with identical paths reported (measured once on this container;
+not a benchmark).
