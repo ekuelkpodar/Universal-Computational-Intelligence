@@ -1438,3 +1438,37 @@ differs marks the comparison not independent and fails the audit, naming the pro
 sources leave the chain `incomplete`, never passed. Each job entry reports `compared_against` and `cache_link`.
 Covered by `test_cache_served_investigation_is_audited_against_the_producing_jobs`, which also tampers with a
 cached result. Passes on SQLite and PostgreSQL.
+
+### Inputs that were accepted and then ignored, and label lists of the wrong length
+
+A static audit compared each algorithm's input model with the fields its body reads, including helpers and
+decorators. The real cases it found are now fixed.
+
+* **POMDP `states`:** the names were dropped. Outputs now carry `states`, `final_belief_by_state`,
+  `most_likely_state` and a `belief_by_state` for each query.
+* **Clustering `feature_names`:** the names were dropped. The output now has `cluster_profiles`, the feature
+  means of each cluster in the original units, labelled by name. `centers_space` says whether `centers` is in
+  standardized or original units; before this, the standardized centres were unlabelled.
+* **Model selection `feature_names`:** the names were dropped. They are now checked against the number of
+  columns and reported.
+* **Divergence `discretize` and `bins`:** these settings came from a shared base class. They cannot apply,
+  because `p` and `q` are already probability vectors, so the algorithm now warns that they were ignored.
+* **Linear threshold `probability`:** this is the independent-cascade setting. It now draws a warning, because
+  the linear threshold model does not use it.
+
+The probes also found label lists of the wrong length:
+
+* Too short a list crashed with an internal `IndexError` in the MDP, POMDP, AHP alternatives, weight
+  sensitivity and CTMC.
+* Too long a list was accepted silently in the MDP and AHP criteria, where labels could be mis-attached.
+
+A shared `_names` check now raises an `InputValidationError` that names the count. The other uses of this
+pattern already checked the length.
+
+`tests/engines/test_ignored_inputs.py` covers every case above (6 tests). The decision, stochastic-process,
+ML, information-theory and propagation engine and acceptance tests pass (67).
+
+The remaining audit hits were false positives:
+
+* symbolic `assumptions`, which a decorator applies;
+* `particle_filter.observation_noise`, a one-value Literal that documents the model.

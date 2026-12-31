@@ -637,7 +637,11 @@ class PropagationEngine(Engine):
                 k += 1
             sizes[r], steps[r] = active.sum(), k
             act += active
-        return self._cascade_out("Linear threshold", G, nodes, sizes, act / p.runs, steps, n)
+        out = self._cascade_out("Linear threshold", G, nodes, sizes, act / p.runs, steps, n)
+        if "probability" in p.model_fields_set:
+            out.warnings.append("probability is the independent-cascade activation probability; the linear threshold "
+                                "model uses uniform random thresholds and edge influence instead, so it was ignored.")
+        return out
 
     @algorithm("complex_contagion", inputs=ComplexContagionInputs, capabilities=["complex_contagion", "threshold_model",
                "global_cascades"], backend="numpy", deterministic=False, complexity="O(runs * steps * m)",

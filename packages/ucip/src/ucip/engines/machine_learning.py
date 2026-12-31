@@ -420,6 +420,12 @@ class MachineLearningEngine(Engine):
             res.update(bic=float(g.bic(Z)), aic=float(g.aic(Z)), converged=bool(g.converged_), weights=g.weights_,
                        membership_probabilities=g.predict_proba(Z)[:5000])
         uniq = sorted(set(labels.tolist()) - {-1})
+        names = _feature_names(p.feature_names, X.shape[1])
+        if "centers" in res:
+            res["centers_space"] = "standardized" if p.standardize else "original"
+        # per-cluster feature means in the original units (noise points excluded), labelled by feature name
+        res["feature_names"] = names
+        res["cluster_profiles"] = {str(k): dict(zip(names, X[labels == k].mean(0).tolist(), strict=True)) for k in uniq}
         res.update(labels=labels, n_clusters_found=len(uniq),
                    cluster_sizes={str(k): int(np.sum(labels == k)) for k in sorted(set(labels.tolist()))})
         out = Out(res)
@@ -435,7 +441,8 @@ class MachineLearningEngine(Engine):
         out.warnings.append("Clusters are a property of the algorithm, its parameters and the feature scaling; they are not "
                             "evidence of natural groups without external validation.")
         P = Z[:, :2] if Z.shape[1] >= 2 else np.column_stack([Z[:, 0], np.zeros(len(Z))])
-        out.visualizations.append(viz.scatter("Clusters (first two standardized features)", P[:5000, 0].tolist(), P[:5000, 1].tolist(),
+        axes = " vs ".join(names[:2]) + (" (standardized)" if p.standardize else "")
+        out.visualizations.append(viz.scatter(f"Clusters: {axes}", P[:5000, 0].tolist(), P[:5000, 1].tolist(),
                                               color=labels[:5000].tolist()))
         return out
 
@@ -515,7 +522,8 @@ class MachineLearningEngine(Engine):
         for r in ok:
             r["within_one_se_of_best"] = bool(r["mean"] >= best["mean"] - best["std"] / np.sqrt(p.cv_folds))
         out = Out({"scoring": scoring, "ranking": ok, "skipped": [r for r in rows if "error" in r], "best_model": best["model"],
-                   "cv_folds": p.cv_folds, "classes": classes, "grouping": grouping})
+                   "cv_folds": p.cv_folds, "classes": classes, "grouping": grouping,
+                   "feature_names": _feature_names(p.feature_names, X.shape[1])})
         if grouping["n_duplicate_rows"] and g is None:
             out.warnings.append(f"{grouping['n_duplicate_rows']} rows duplicate an earlier row and were split independently "
                                 "(duplicate_policy='allow'): CV scores may be optimistic.")

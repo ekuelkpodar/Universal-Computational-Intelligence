@@ -418,6 +418,8 @@ class StochasticProcessesEngine(Engine):
             Q = as_array(p.generator, "generator", 2)
             n = len(Q)
             names = p.states or [str(i) for i in range(n)]
+            if len(names) != n:
+                raise InputValidationError(f"states has {len(names)} names for {n} states")
         elif p.rates:
             names = p.states or list(dict.fromkeys([r[0] for r in p.rates] + [r[1] for r in p.rates]))
             idx = {s: i for i, s in enumerate(names)}

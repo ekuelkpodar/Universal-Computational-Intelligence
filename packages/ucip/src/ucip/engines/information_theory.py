@@ -281,6 +281,10 @@ class InformationTheoryEngine(Engine):
                    "hellinger": float(np.sqrt(0.5 * np.sum((np.sqrt(P) - np.sqrt(Q)) ** 2)))})
         if not np.isfinite(out.outputs["kl_p_q"]):
             out.warnings.append("KL(p||q) is infinite: q assigns zero probability where p is positive.")
+        ignored = sorted({"discretize", "bins"} & p.model_fields_set)
+        if ignored:
+            out.warnings.append(f"{' and '.join(ignored)} do not apply here: p and q are already probability vectors, "
+                                "so they were ignored.")
         return out
 
     @algorithm("information_gain", inputs=GainInputs, capabilities=["information_gain", "feature_ranking"], backend="numpy")
