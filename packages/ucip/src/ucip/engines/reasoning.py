@@ -1000,7 +1000,7 @@ class ReasoningEngine(Engine):
             if p_ in (RDFS.subClassOf, RDFS.subPropertyOf) and s_ == o_:
                 return False
             return not (p_ == RDF.type and o_ in (RDFS.Resource, RDFS.Class, RDF.Property))
-        inf_list = [[short(x) for x in t] for t in inferred if interesting(t)]
+        inf_list = sorted([short(x) for x in t] for t in inferred if interesting(t))  # set order is hash-dependent
         answers = []
         for s, pr, o in p.queries:
             tr = (term(s), term(pr), term(o))

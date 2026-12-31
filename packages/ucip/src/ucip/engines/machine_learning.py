@@ -421,7 +421,12 @@ class MachineLearningEngine(Engine):
         seed = int(ctx.rng().integers(2**31 - 1))
         res: dict = {"method": p.method}
         if p.method == "kmeans":
-            m = cluster.KMeans(p.n_clusters, n_init=10, random_state=seed).fit(Z)
+            from threadpoolctl import threadpool_limits
+
+            # one OpenMP thread: scikit-learn's threaded k-means sums in an order that varies with load, so the
+            # same seed gave inertia differing in the last bit (7 of 24 parallel runs), and a different result hash
+            with threadpool_limits(limits=1, user_api="openmp"):
+                m = cluster.KMeans(p.n_clusters, n_init=10, random_state=seed).fit(Z)
             labels = m.labels_
             res["inertia"] = float(m.inertia_)
             res["centers"] = m.cluster_centers_

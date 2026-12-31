@@ -25,6 +25,7 @@ from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
+from ucip.engines._shared.graphs import canonical_cycles
 
 # ============================================================================= unit registry
 BASE_DIMS = ("M", "L", "T", "K", "A", "N", "J")  # mass, length, time, temperature, current, amount, luminous intensity
@@ -811,7 +812,7 @@ class MultiscaleEngine(Engine):
         unconnected = [f"{m.name}.{i}" for m in p.models for i in m.inputs if f"{m.name}.{i}" not in feeds and f"{m.name}.{i}" not in p.external_inputs]
         if unconnected:
             issues.append(f"inputs with neither coupling nor external value: {unconnected}")
-        cycles = list(nx.simple_cycles(G))
+        cycles = canonical_cycles(nx.simple_cycles(G))
         order = list(nx.topological_sort(G)) if not cycles else None
         o: dict[str, Any] = {"valid": not unconnected, "issues": issues, "unit_conversion_factors": conv,
                              "has_algebraic_loops": bool(cycles), "cycles": cycles[:20], "schedule": order,

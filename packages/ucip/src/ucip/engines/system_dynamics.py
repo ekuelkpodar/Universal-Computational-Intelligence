@@ -19,6 +19,7 @@ from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.safexml import parse_xml
 from ucip.core.schemas import ImplementationStatus, Spec
 from ucip.engines._shared import downsample
+from ucip.engines._shared.graphs import canonical_cycle
 
 RESERVED = {"t", "pi", "E", "e", "I", "oo", "inf"}
 MAX_VARS = 500
@@ -559,6 +560,7 @@ class SystemDynamicsEngine(Engine):
         loops = []
         for cyc in nx.simple_cycles(G, length_bound=p.max_loop_length):
             ctx.check_cancelled()
+            cyc = canonical_cycle(cyc)
             edges = list(zip(cyc, cyc[1:] + cyc[:1], strict=True))
             signs = [G.edges[e]["sign"] for e in edges]
             prod = int(np.prod(signs))
@@ -644,6 +646,7 @@ class SystemDynamicsEngine(Engine):
         loops = []
         for cyc in nx.simple_cycles(G, length_bound=p.max_loop_length):
             ctx.check_cancelled()
+            cyc = canonical_cycle(cyc)
             edges = list(zip(cyc, cyc[1:] + cyc[:1], strict=True))
             score = np.prod([G.edges[e]["score"] for e in edges], axis=0)
             loops.append({"variables": cyc, "length": len(cyc), "score": score})

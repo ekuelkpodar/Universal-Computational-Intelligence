@@ -871,7 +871,7 @@ class KnowledgeGraphEngine(Engine):
         g, _ = _build(p)
         before = set(g)
         n_new = _infer(g, p.semantics)
-        new = [t for t in g if t not in before]
+        new = sorted((t for t in g if t not in before), key=lambda t: tuple(str(x) for x in t))  # graph order is hash-dependent
         informative = [t for t in new if not any(isinstance(x, BNode) for x in t) and t[0] != t[2]]
         sample = [[_short(g, x) for x in t] for t in informative[: p.sample]]
         out = Out({"semantics": p.semantics, "input_triples": len(before), "closure_triples": len(g),
@@ -959,7 +959,9 @@ class KnowledgeGraphEngine(Engine):
             kids = sorted(dg.successors(n)) if depth < 20 else []
             return {"class": n, "children": [tree(k, depth + 1) for k in kids]}
 
-        cycles = list(nx.simple_cycles(dg)) if dg.number_of_nodes() < 5000 else []
+        from ucip.engines._shared.graphs import canonical_cycles
+
+        cycles = canonical_cycles(nx.simple_cycles(dg)) if dg.number_of_nodes() < 5000 else []
         class_info = [{"iri": _short(g, c), "label": str(g.value(c, RDFS.label) or ""),
                        "comment": str(g.value(c, RDFS.comment) or ""),
                        "superclasses": sorted(_short(g, o) for o in g.objects(c, RDFS.subClassOf) if isinstance(o, URIRef)),
@@ -1429,11 +1431,14 @@ def _reify_into(g, statements: list[Triple], prefixes: dict[str, str], assert_ba
     from rdflib import Literal as Lit
 
     n = 0
+    # deterministic blank-node labels: rdflib's default ids are random, which made the serialized order of
+    # reified statements differ between processes. Numbering continues after statements already in the graph.
+    base = sum(1 for _ in g.subjects(RDF.type, RDF.Statement))
     for t in statements:
         s, pr, o = _expand(t.s, prefixes), _expand(t.p, prefixes), _object(t, prefixes)
         if assert_base:
             g.add((s, pr, o))
-        st = BNode()
+        st = BNode(f"stmt{base + n}")
         g.add((st, RDF.type, RDF.Statement))
         g.add((st, RDF.subject, s))
         g.add((st, RDF.predicate, pr))

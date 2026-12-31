@@ -1277,6 +1277,12 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
 * **Faster safety-net walks (trace29).** Run on the working tree before committing. Result: exit 0, with 1,334
   passed, 21 skipped and 1 xfailed (E5); 443 of 443 executed, 0 problems. The registry was regenerated from
   trace29.
+* **Reproducibility commit.** trace30 does not count as a full run: a failed whitespace check stopped my
+  command chain before `UCIP_TEST_DATABASE_URL` was exported, and pytest still ran, so 29 PostgreSQL tests
+  were skipped (1,315 passed, 50 skipped). It was re-run as trace31 with the variable set, on the working tree
+  before committing; only this ledger changed afterwards. Result: exit 0, with 1,344 passed, 21 skipped
+  (examples only) and 1 xfailed (E5); 443 of 443 executed, 0 problems. The registry was regenerated from
+  trace31.
 
 ### Material created by the non_negative clamp
 
@@ -1432,7 +1438,7 @@ Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5%
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b, the degenerate-data commit and the two commits after it, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b, the degenerate-data commit, the two commits after it and the reproducibility commit, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
 
 ### Algorithms no test executed (5, now 0)
 
@@ -1690,3 +1696,40 @@ the same result. The cost came from `np.isfinite` on Python scalars and a path s
 Scalars are now checked with `math.isfinite` inline, and a path is built only for a hit: 0.10 s for the
 safety net and 0.11 s for the magnitude cap, with identical paths reported (measured once on this container;
 not a benchmark).
+
+### Results that depended on the process: hash seed and thread scheduling
+
+**Method.** Every recorded input of the 440 algorithms was run, seeded, through `Engine.execute` in a 4-process
+pool, three times, each time with two different `PYTHONHASHSEED` values (1/2, 3/4, 5/6), and the
+`stable_hash` of the outputs was compared. For each algorithm that differed, the outputs were diffed path by
+path. Three differ only in run metadata, as expected: execution ids in `run_experiment` rows, timings in
+`spectral_analysis`, and CP-SAT's wall time and branch count from its parallel search; CP-SAT's solution was
+the same.
+
+**Hash-seed dependence (9 algorithms).** Set iteration order, or rdflib's random blank-node ids, decided the
+order or content of the result, so the same seeded request gave a different result in another process and a
+replay was reported as not reproduced.
+* `knowledge_graph.infer`: which triples appear in `sample`, and in what order. The new triples are now sorted.
+* `knowledge_graph.reify_statements` (and reification in `build_graph`): the Turtle order of reified
+  statements. Reification nodes now get deterministic blank-node labels, numbered after any statements
+  already in the graph.
+* `optimization.network_flow`: the order of `cut_edges`, now sorted.
+* `reasoning.ontology_reasoning`: the order of `inferred_triples`, and so which are listed when truncated.
+  Now sorted.
+* `visualization.dynamic_network`: node positions. The seeded layout depends on node insertion order, which
+  came from a set; nodes are now added in sorted order.
+* `graph.bipartite_projection`: edge order. The projection now receives the nodes sorted, not as a set.
+* `system_dynamics.causal_loop_analysis` and `loop_dominance`, and `multiscale.model_coupling`: the rotation
+  of each cycle, and therefore the loop order. In `loop_dominance`, loop L1 was the balancing loop in one
+  process and the reinforcing loop in another. `ontology_summary` enumerates cycles the same way. All four
+  now use a shared `canonical_cycle` (rotate to the smallest node) and sort the cycles.
+
+**Thread-scheduling dependence.** `machine_learning.clustering` with k-means differed in one of six pool
+runs. Repeating it 24 times, 4 at a time, gave two results: the inertia differed in the last bit in 7 runs.
+scikit-learn's OpenMP k-means sums in an order that depends on scheduling. The fit now runs with one OpenMP
+thread (`threadpoolctl`, a scikit-learn dependency), and 48 repeated runs gave one hash. No other algorithm
+differed between pool runs, though six runs cannot rule out rarer cases.
+
+**Tests.** `tests/unit/test_hash_seed_independence.py` runs each of the 9 algorithms in subprocesses under
+three hash seeds and requires one result; on the code before the fix, the first five fail. A parallel-repeat
+test runs k-means 16 times, 4 at once. It cannot fail falsely, but it can miss a regression.

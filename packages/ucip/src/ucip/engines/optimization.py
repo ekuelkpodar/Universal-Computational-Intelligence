@@ -1447,7 +1447,7 @@ class OptimizationEngine(Engine):
             val, flow = nx.maximum_flow(G, s, t)
             cut_val, (S, T) = nx.minimum_cut(G, s, t)
             out.outputs.update({"max_flow_value": val, "min_cut_value": cut_val, "source_side": sorted(S),
-                                "cut_edges": [[u, v] for u in S for v in G[u] if v in T]})
+                                "cut_edges": sorted([u, v] for u in S for v in G[u] if v in T)})
             out.check("max_flow_equals_min_cut", abs(val - cut_val) < 1e-9 * max(1, val), [val, cut_val])
             if p.problem == "max_flow_min_cost":
                 Gi = G.copy()

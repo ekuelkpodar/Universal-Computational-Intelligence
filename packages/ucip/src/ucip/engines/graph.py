@@ -1053,14 +1053,15 @@ class GraphEngine(GraphCapabilitiesMixin, Engine):
         bad = [(u, v) for u, v in U.edges() if (u in top) == (v in top)]
         if bad:
             raise InputValidationError(f"graph is not bipartite with respect to the given node set; offending edges: {bad[:5]}")
+        top_nodes = sorted(top, key=str)  # a set's order is hash-dependent and would order the projected edges
         if p.weighting == "none":
-            P = bipartite.projected_graph(U, top)
+            P = bipartite.projected_graph(U, top_nodes)
         elif p.weighting == "shared_neighbors":
-            P = bipartite.weighted_projected_graph(U, top)
+            P = bipartite.weighted_projected_graph(U, top_nodes)
         elif p.weighting == "newman":
-            P = bipartite.collaboration_weighted_projected_graph(U, top)
+            P = bipartite.collaboration_weighted_projected_graph(U, top_nodes)
         else:
-            P = bipartite.overlap_weighted_projected_graph(U, top, jaccard=True)
+            P = bipartite.overlap_weighted_projected_graph(U, top_nodes, jaccard=True)
         out.outputs.update({"weighting": p.weighting, "n_nodes": P.number_of_nodes(), "n_edges": P.number_of_edges(),
                             "edges": edge_list(P), "density": nx.density(P)})
         out.check("is_bipartite", True)

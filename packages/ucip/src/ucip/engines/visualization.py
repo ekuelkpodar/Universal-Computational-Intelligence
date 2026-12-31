@@ -894,7 +894,7 @@ class VisualizationEngine(Engine):
                 raise InputValidationError(f"snapshot {k} needs 'edges'")
             edges = [(str(e[0]), str(e[1])) for e in s["edges"]]
             nodes = {str(n) for n in s.get("nodes", [])} | {u for e in edges for u in e}
-            union.add_nodes_from(nodes)
+            union.add_nodes_from(sorted(nodes))  # insertion order drives the seeded layout; a set's is hash-dependent
             union.add_edges_from(edges)
             snaps.append((s.get("time", k), sorted(nodes), edges))
         if union.number_of_nodes() > 2000:
