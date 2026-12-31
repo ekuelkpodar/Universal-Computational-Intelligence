@@ -710,8 +710,12 @@ class StatisticalEngine(Engine):
         tq = float(stats.t.ppf(0.5 + p.confidence_level / 2, dof))
         coefs = {b: {"estimate": float(sol.x[i]), "std_error": float(se[i]),
                      "ci": [float(sol.x[i] - tq * se[i]), float(sol.x[i] + tq * se[i])]} for i, b in enumerate(params)}
+        # correlation from the unscaled (J^T J)^-1: the residual variance s2 cancels, so an exact fit (s2 = 0,
+        # all standard errors 0) still has a defined parameter correlation
+        C0 = (Vt[:rank].T / sv[:rank] ** 2) @ Vt[:rank] if rank else np.full((k, k), np.nan)
+        d0 = np.sqrt(np.clip(np.diag(C0), 0, None))
         with np.errstate(all="ignore"):
-            corr = cov / np.outer(se, se)
+            corr = C0 / np.outer(d0, d0)
         ss_tot = float(np.sum((y - y.mean()) ** 2))
         res = {"model": p.model, "n": n, "n_parameters": k, "degrees_of_freedom": dof, "coefficients": coefs,
                "residual_sum_of_squares": rss, "residual_std": float(np.sqrt(s2)),

@@ -99,8 +99,21 @@ def _make(model: str, task: str, params: dict[str, Any], seed: int):
     else:
         p.setdefault("max_iter", 1000)
         est = (neural_network.MLPClassifier if clf else neural_network.MLPRegressor)(random_state=seed, **p)
+    _validate_hyperparameters(est, model)
     scaled = model in ("ridge", "lasso", "logistic", "svm", "knn", "mlp")
     return make_pipeline(StandardScaler(), est) if scaled else est
+
+
+def _validate_hyperparameters(est, model: str) -> None:
+    """Run scikit-learn's own parameter constraints now, so a bad value (n_neighbors=0, a negative alpha) is an
+    input error naming the parameter rather than a failure deep inside fit or cross-validation."""
+    check = getattr(est, "_validate_params", None)  # scikit-learn >= 1.2; without it, fit reports the error
+    if check is None:
+        return
+    try:
+        check()
+    except (ValueError, TypeError) as e:  # InvalidParameterError subclasses both
+        raise InputValidationError(f"invalid hyperparameter for '{model}': {e}") from None
 
 
 def _xy(X, y, task: str | None) -> tuple[np.ndarray, np.ndarray, list | None]:
@@ -298,6 +311,9 @@ class MachineLearningEngine(Engine):
         seed = int(ctx.rng().integers(2**31 - 1))
         est = _make(p.model, p.task, p.params, seed)
         g, g_source, n_dup = _row_groups(X, p.groups, p.duplicate_policy)
+        if g is not None and np.unique(g).size < 2:
+            raise InputValidationError(f"all rows fall in one group ({g_source}), so no train/test split keeps groups "
+                                       "apart; identical rows cannot be both trained and tested on")
         scoring = ["accuracy", "f1_macro"] if p.task == "classification" else ["r2", "neg_root_mean_squared_error"]
         if g is None:
             strat = y if p.task == "classification" and np.min(np.bincount(y)) >= 2 else None
@@ -544,7 +560,7 @@ class MachineLearningEngine(Engine):
             if not v:
                 raise InputValidationError(f"empty candidate list for '{k}'")
             for val in v:
-                _check_params(p.model, {k: val})
+                _make(p.model, p.task, {k: tuple(val) if isinstance(val, list) else val}, 0)  # whitelist + ranges
         n_comb = int(np.prod([len(v) for v in p.param_grid.values()]))
         if p.search == "grid" and n_comb > 200:
             raise InputValidationError(f"grid has {n_comb} combinations (> 200); use search='random'")

@@ -997,7 +997,8 @@ class VisualizationEngine(Engine):
             raise InputValidationError("all columns must have equal length")
         if X.shape[0] < 3:
             raise InputValidationError("need at least 3 rows")
-        const = [c for c, s in zip(cols, X.std(axis=0), strict=True) if s == 0]
+        # exact test: the std of a repeated non-representable value (e.g. 0.1) is ~1e-17, not 0
+        const = [c for c, s in zip(cols, np.ptp(X, axis=0), strict=True) if s == 0]
         if const:
             raise InputValidationError(f"constant columns have undefined correlation: {const}")
         k = len(cols)

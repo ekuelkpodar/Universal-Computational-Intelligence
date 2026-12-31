@@ -867,6 +867,8 @@ class InverseProblemsEngine(Engine):
         U, s, Vt = np.linalg.svd(A, full_matrices=False)
         beta = U.T @ b
         r = diag["rank"]
+        if r == 0:
+            raise InputValidationError("A has numerical rank 0 (all singular values are zero): nothing to invert")
         b_perp = max(float(b @ b - beta @ beta), 0.0)
         res2 = np.array([float(np.sum(beta[k:] ** 2) + b_perp) for k in range(1, r + 1)])
         kmax_gcv = max(1, min(r, m - 1))  # GCV is undefined when k = m (zero residual and zero denominator)

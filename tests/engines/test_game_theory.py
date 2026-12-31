@@ -123,3 +123,21 @@ def test_n_player_and_invalid(run):
     assert ("s0", "s0", "s0") in profs and ("s1", "s1", "s1") in profs
     bad = run("game_theory", "nash_equilibria", expect_success=False, A=[[1, 2]], B=[[1], [2]])
     assert bad.status.value == "failed"
+
+
+def test_nash_bargaining_on_a_two_vertex_frontier(run):
+    """A two-vertex frontier is a segment. The solver once crashed here (np.cross on 2-vectors), then optimised
+    over the whole line through the vertices; the solution must lie on the segment and beat the disagreement
+    point for both players."""
+    import numpy as np
+
+    sym = run("game_theory", "bargaining", frontier=[[4, 0], [0, 4]]).outputs["solution"]
+    assert np.allclose(sym, [2, 2], atol=1e-6)
+    asym = run("game_theory", "bargaining", frontier=[[4, 0], [0, 4]], bargaining_power=0.75).outputs["solution"]
+    assert np.allclose(asym, [3, 1], atol=1e-6)  # argmax 0.75 ln u1 + 0.25 ln u2 on u1 + u2 = 4
+    # on u1 + u2 = 4 restricted to u1 in [3, 3.5] the product u1*u2 is largest at the endpoint (3, 1); the
+    # unrestricted line optimum (2, 2) is not on the frontier
+    end = run("game_theory", "bargaining", frontier=[[3, 1], [3.5, 0.5]]).outputs["solution"]
+    assert np.allclose(end, [3, 1], atol=1e-6)
+    none = run("game_theory", "bargaining", frontier=[[0, 0], [1, 0]], expect_success=False)
+    assert none.status.value == "failed" and "improving on the disagreement point" in none.errors[0]

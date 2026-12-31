@@ -578,6 +578,8 @@ class GraphEngine(GraphCapabilitiesMixin, Engine):
             comms = list(groups.values())
         comms = sorted((set(c) for c in comms), key=len, reverse=True)
         membership = {n: i for i, c in enumerate(comms) for n in c}
+        if G.number_of_edges() == nx.number_of_selfloops(G):
+            raise InputValidationError("the graph has no edges between distinct nodes, so communities are undefined")
         Q = nx.community.modularity(G, comms, weight=w, resolution=p.resolution)
         coverage, performance = nx.community.partition_quality(G, comms)
         out.outputs.update({"method": p.method, "n_communities": len(comms), "sizes": [len(c) for c in comms],

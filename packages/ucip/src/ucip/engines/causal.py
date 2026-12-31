@@ -489,6 +489,9 @@ class CausalEngine(Engine):
         for c, e in pairs:
             if c not in names or e not in names:
                 raise InputValidationError(f"unknown series in pair {(c, e)}")
+            for nm in (c, e):
+                if np.ptp(np.asarray(p.data[nm], float)) == 0:
+                    raise InputValidationError(f"series '{nm}' is constant: Granger tests are undefined for it")
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 r = grangercausalitytests(np.column_stack([p.data[e], p.data[c]]), maxlag=p.max_lag)
@@ -805,6 +808,9 @@ class CausalEngine(Engine):
         df.columns = ["unit", "time", "y", "g"]
         if df.isna().any().any():
             raise InputValidationError("missing values in panel")
+        if df["unit"].nunique() < 2:
+            raise InputValidationError("difference-in-differences needs at least two units (standard errors are "
+                                       "clustered by unit)")
         df["post"] = (df["time"] >= p.treatment_start).astype(float)
         df["did"] = df["g"] * df["post"]
         if df["did"].sum() == 0 or (df["post"] == 0).sum() == 0:

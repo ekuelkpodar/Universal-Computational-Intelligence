@@ -38,7 +38,7 @@ def _series(x: list[float], name: str = "x", min_len: int = 20, max_len: int = 2
         raise InputValidationError(f"{name}: need at least {min_len} points")
     if len(a) > max_len:
         raise InputValidationError(f"{name}: at most {max_len} points")
-    if np.std(a) == 0:
+    if np.ptp(a) == 0:  # exact: std of a repeated 0.1 is ~1e-17, not 0
         raise InputValidationError(f"{name}: constant series")
     return a
 
@@ -747,6 +747,8 @@ class ComplexityAnalysisEngine(Engine):
         if m.sum() < 3:
             raise InputValidationError("need at least 3 positive points in range")
         lx, ly = np.log10(x[m]), np.log10(y[m])
+        if np.unique(lx).size < 3:
+            raise InputValidationError("need at least 3 distinct x values to fit and test a scaling law")
         r = stats.linregress(lx, ly)
         t = stats.t.ppf(0.5 + p.confidence / 2, m.sum() - 2)
         resid = ly - (r.intercept + r.slope * lx)

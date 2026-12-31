@@ -275,7 +275,7 @@ def run_mcmc(registry, ds: dict[str, Any], algorithm: str, seed: int = 1) -> dic
 
     y = ds["data"][:, 0]
     inputs = {"parameters": ["mu", "sigma"], "log_likelihood": "-log(sigma) - (y - mu)^2 / (2*sigma^2)",
-              "log_prior": "-log(sigma)", "data": {"y": y.tolist()}, "bounds": {"sigma": [0.0, 1e300]},
+              "log_prior": "-log(sigma)", "data": {"y": y.tolist()}, "bounds": {"sigma": [0.0, None]},
               "initial": {"mu": float(np.mean(y)), "sigma": float(np.std(y, ddof=1))}, **MCMC_SETTINGS[algorithm]}
     res = registry.get("probability").execute(EngineRequest(engine_id="probability", algorithm_id=algorithm,
                                                             inputs=inputs, seed=seed))

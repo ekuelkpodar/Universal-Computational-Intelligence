@@ -231,7 +231,7 @@ class SensitivityAnalysisEngine(Engine):
         seed = int(ctx.rng().integers(2**31 - 1))
         X = sobol_sa.sample(prob, p.n_base, calc_second_order=p.second_order, seed=seed)
         Y = f(X)
-        if np.var(Y) == 0:
+        if np.ptp(Y) == 0:  # exact: var of a repeated 0.1 is ~1e-34, not 0
             raise InputValidationError("model output is constant over the parameter space; indices undefined")
         S = sobol_an.analyze(prob, Y, calc_second_order=p.second_order, num_resamples=p.num_resamples,
                              conf_level=p.conf_level, seed=seed)

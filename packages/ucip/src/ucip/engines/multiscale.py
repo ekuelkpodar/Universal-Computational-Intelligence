@@ -934,6 +934,8 @@ class MultiscaleEngine(Engine):
             pooled = None
         ms = np.array([r["scale"] for r in rows], float)
         vs = np.array([r["variance"] for r in rows])
+        if np.unique(ms).size < 2:
+            raise InputValidationError("need at least two distinct scales to estimate the scaling slope")
         slope = float(np.polyfit(np.log(ms), np.log(np.maximum(vs, 1e-300)), 1)[0])
         out = Out({"table": rows, "pooled_ou_rate": pooled, "ou_rate_homogeneity_chi2": chi2, "ou_rate_homogeneity_pvalue": pval,
                    "scale_dependence_detected": bool(pval is not None and pval < 0.01), "variance_scaling_slope": slope,

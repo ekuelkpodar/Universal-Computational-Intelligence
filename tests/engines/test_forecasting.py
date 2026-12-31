@@ -103,3 +103,19 @@ def test_var_hierarchical_ensemble_conformal(run):
 def test_invalid_input(run):
     r = run("forecasting", "arima", expect_success=False, y=[1, 2, float("nan"), 4, 5], horizon=2)
     assert r.status.value == "failed"
+
+
+def test_rolling_origin_ranks_on_one_metric_and_says_when_mase_is_undefined(run):
+    import numpy as np
+
+    flat = [5.0] * 40  # constant: the in-sample naive error is 0 in every training window
+    o = run("forecasting", "rolling_origin_evaluation", y=flat, horizon=4, season_length=4, n_origins=3).outputs
+    assert o["ranking_metric"] == "MAE" and o["ranking_by_MASE"] is None
+    assert o["ranking"] == sorted(o["metrics"], key=lambda k: o["metrics"][k]["MAE"])
+    r = run("forecasting", "rolling_origin_evaluation", y=flat, horizon=4, season_length=4, n_origins=3)
+    assert any("MASE is undefined" in w for w in r.warnings)
+    rng = np.random.default_rng(0)
+    y = (np.sin(np.arange(60) / 3) + 0.1 * rng.normal(size=60)).tolist()
+    o = run("forecasting", "rolling_origin_evaluation", y=y, horizon=4, season_length=4, n_origins=4).outputs
+    assert o["ranking_metric"] == "MASE" and o["ranking_by_MASE"] == o["ranking"]
+    assert o["ranking"] == sorted(o["metrics"], key=lambda k: o["metrics"][k]["MASE"])

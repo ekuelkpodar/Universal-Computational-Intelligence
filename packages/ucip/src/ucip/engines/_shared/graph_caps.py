@@ -334,7 +334,8 @@ class GraphCapabilitiesMixin:
         cn = C.data[off]
         N_c4 = float(np.sum(cn * (cn - 1) / 2) / 2)
         E = sparse.triu(A, 1).tocoo()
-        t_e = np.asarray(A2[E.row, E.col]).ravel()  # common neighbours of each edge
+        # common neighbours of each edge (an empty index would return a sparse object, not numbers)
+        t_e = np.asarray(A2[E.row, E.col]).ravel().astype(float) if E.nnz else np.zeros(0)
         N_diamond = float(np.sum(t_e * (t_e - 1) / 2))
         N_path = float(np.sum((d[E.row] - 1) * (d[E.col] - 1)) - 3 * T)
         N_star = float(np.sum(d * (d - 1) * (d - 2) / 6))

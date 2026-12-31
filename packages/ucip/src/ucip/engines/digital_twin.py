@@ -970,7 +970,8 @@ class DigitalTwinEngine(Engine):
         out = Out({"status": status, "alerts": alerts, "n_alerts": len(alerts), "first_alert_time": first,
                    "per_sample_flags": int(r["flags"].sum()), "window_flags": int(win_flags.sum()),
                    "expected_false_alarms_per_sample_test": float(p.alpha * np.isfinite(r["nis"]).sum()),
-                   "per_sensor": per_sensor, "nis": r["nis"], "windowed_nis": win_stat, "t": t})
+                   "per_sensor": per_sensor, "nis": r["nis"], "windowed_nis": win_stat, "t": t},
+                  nan_means_missing={"nis", "windowed_nis"})  # NaN: no measurement / window not yet full
         out.assumptions.append(f"False-alarm probability per test = {p.alpha}; multiple testing over time inflates total false alarms.")
         tn, nn = downsample(t, np.nan_to_num(win_stat))
         out.visualizations.append(viz.line("Windowed NIS", tn, {"windowed NIS": nn}, "t", "sum NIS"))

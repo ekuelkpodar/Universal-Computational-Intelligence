@@ -887,6 +887,12 @@ class ControlSystemsEngine(Engine):
         A, B, C = as_array(p.A, "A", 2), as_array(p.B, "B", 2), as_array(p.C, "C", 2)
         Q, R, W, V = (as_array(m, nm, 2) for m, nm in ((p.Q, "Q"), (p.R, "R"), (p.W, "W"), (p.V, "V")))
         G = as_array(p.G, "G", 2) if p.G is not None else np.eye(A.shape[0])
+        n, m, q, g = A.shape[0], B.shape[1], C.shape[0], G.shape[1]
+        want = {"A": (A, (n, n)), "B": (B, (n, m)), "C": (C, (q, n)), "Q": (Q, (n, n)), "R": (R, (m, m)),
+                "G": (G, (n, g)), "W": (W, (g, g)), "V": (V, (q, q))}
+        bad = [f"{k} is {v.shape[0]}x{v.shape[1]}, expected {s[0]}x{s[1]}" for k, (v, s) in want.items() if v.shape != s]
+        if bad:
+            raise InputValidationError("inconsistent LQG dimensions: " + "; ".join(bad))
         K, _, Ec = ct.lqr(A, B, Q, R)
         L, P, Ee = ct.lqe(A, G, C, W, V)
         K, L = np.asarray(K), np.asarray(L)

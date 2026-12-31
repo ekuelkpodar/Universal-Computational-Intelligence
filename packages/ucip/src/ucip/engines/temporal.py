@@ -379,9 +379,11 @@ class TemporalEngine(Engine):
         elif p.missing == "zero":
             filled = filled.fillna(0.0)
         out = Out({"timestamps_utc": [t.isoformat() for t in filled.index], "values": filled.to_numpy(),
+                   # NaN marks a bin left empty by the missing-value policy (counted in n_missing_after_policy)
                    "observations_per_bin": counts.to_numpy(), "n_bins": len(filled), "n_empty_bins": int(empty.sum()),
                    "n_filled": int((agg.isna() & filled.notna()).sum()), "n_missing_after_policy": int(filled.isna().sum()),
-                   "missing_policy": p.missing, "aggregation": p.aggregation, "rule": p.rule})
+                   "missing_policy": p.missing, "aggregation": p.aggregation, "rule": p.rule},
+                  nan_means_missing={"values"})
         if empty.any() and p.missing != "keep_nan":
             out.warnings.append(f"{int(empty.sum())} empty bins filled by '{p.missing}': filled values are imputed, not observed.")
         x, yv = downsample(np.arange(len(filled)), filled.to_numpy())
@@ -410,7 +412,7 @@ class TemporalEngine(Engine):
             res = {st: getattr(r, st)().to_numpy() for st in p.statistics}
         except ValueError as exc:
             raise InputValidationError(f"invalid window: {exc}") from None
-        out = Out({"statistics": res, "window": p.window, "n": len(s)})
+        out = Out({"statistics": res, "window": p.window, "n": len(s)}, nan_means_missing={"statistics"})
         if isinstance(s.index, pd.DatetimeIndex):
             out.outputs["timestamps_utc"] = [t.isoformat() for t in s.index]
         names = ["value", *res]
@@ -450,7 +452,8 @@ class TemporalEngine(Engine):
         out = Out({"timestamps_utc": [t.isoformat() for t in M["t"]], "columns": cols,
                    "matched_right_time_utc": [t.isoformat() if pd.notna(t) else None for t in M["_right_time"]],
                    "time_offset_s": lag.to_numpy(), "n_matched": int(matched.sum()), "n_unmatched": int((~matched).sum()),
-                   "direction": p.direction, "tolerance": p.tolerance})
+                   "direction": p.direction, "tolerance": p.tolerance},
+                  nan_means_missing={"columns", "time_offset_s"})  # NaN marks an unmatched left row
         out.outputs["n_duplicate_right_timestamps"] = n_dup_right
         if n_dup_right:
             out.warnings.append(f"{n_dup_right} duplicate right timestamps: for equal timestamps the "

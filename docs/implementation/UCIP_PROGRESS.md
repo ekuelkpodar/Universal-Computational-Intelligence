@@ -1249,7 +1249,7 @@ workbench shows "stochastic (set a seed)" for them, and seedless requests are no
 `tests/unit/test_determinism_flags.py` repeats the scan, so a new algorithm cannot reintroduce the mismatch.
 Randomness reached only through helpers is still caught at run time by the unseeded-draw count.
 
-### Full suites at 8cfd669, bc96191, 9aaf82d, 892bc30, 654b0fb, the input-hardening commit and fe5b68b
+### Full suites at 8cfd669, bc96191, 9aaf82d, 892bc30, 654b0fb, the input-hardening commit, fe5b68b and the degenerate-data commit
 
 Both runs used PostgreSQL, on trees left unchanged during the run.
 * **8cfd669 (trace19):** every test passed (exit 0); the coverage check reported the 1 problem described
@@ -1267,6 +1267,10 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
   regenerated from this trace.
 * **fe5b68b (trace25):** every test passed (exit 0); 443 of 443 executed, 0 problems, only E5 xfailed. The
   registry was regenerated from this trace.
+* **Degenerate-data commit.** trace26 failed the 12 NIST MCMC cases, as described in that section. trace27
+  ran on the working tree before committing; only this ledger changed afterwards. Result: exit 0, with 1,331
+  passed, 21 skipped (examples) and 1 xfailed (E5); 443 of 443 executed, 0 problems. The registry was
+  regenerated from trace27.
 
 ### Material created by the non_negative clamp
 
@@ -1422,7 +1426,7 @@ Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5%
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit and fe5b68b (443 algorithms), each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b and the degenerate-data commit, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
 
 ### Algorithms no test executed (5, now 0)
 
@@ -1539,7 +1543,8 @@ regression tests below are.
 
 **Second run, same 4,892 cases.** 14 internal errors, 0 timeouts and 1 non-finite success remained. The
 queue-replay, parameter-sweep, raster and design-bounds cases among them were fixed after that run (not
-re-fuzzed; checked by direct calls). The rest raise informative library messages and are left as they are:
+re-fuzzed; checked by direct calls). The other four were left as library errors at the time and were fixed
+in the degenerate-data pass below:
 * python-control dimension errors in LQG;
 * sklearn's own check of free-form estimator `params`;
 * a bargaining frontier with too few points;
@@ -1557,3 +1562,80 @@ that use `quad` pass.
 
 **Tests.** `tests/unit/test_non_finite_inputs.py` has 6 tests and `tests/unit/test_malformed_inputs.py` has
 13. Each malformed case asserts the intended message, so a rejection for an unrelated reason cannot pass.
+
+### Degenerate but well-formed data
+
+**Method.** A second fuzz pass used the same recorded inputs with mutations that keep inputs well formed but
+degenerate, 2,077 cases:
+* a numeric list made constant, shifted by one (duplicate first value), reversed, multiplied by 1e150, or cut
+  to two elements;
+* a matrix with all rows equal, or all zero;
+* a scalar set to 1e300.
+
+It recorded internal exceptions, runs over 30 s, and successes with non-finite output that carried neither a
+warning nor a failed check. First result: 70 internal crashes, 20 runs that did not finish, and 27 silent
+non-finite successes, 117 distinct cases. After the fixes below, all 117 were re-run through `Engine.execute`:
+every one fails with a UCIP input error or succeeds, and 7 of the 8 successes carry the new `finite_outputs`
+warning. The other success now returns finite values.
+
+**Fixes.**
+* **Magnitude cap.** `validate_input` rejects finite numbers above 1e100 in magnitude, naming their paths.
+  Their squares overflow double precision, which caused most of the crashes (`OverflowError` in variance
+  propagation, the twin's process noise, Tikhonov, brownian motion) and all 20 timeouts (ODE steps). This is
+  a behaviour change: a problem stated in units that need such numbers must be rescaled. ±inf is still
+  accepted where an input allows it, e.g. an improper `quad` limit.
+  * **Open bounds.** The full suite then failed all 12 NIST MCMC cases. The harness wrote the support σ > 0
+    as `bounds: {"sigma": [0, 1e300]}`, because JSON has no infinity and the MCMC bounds took two numbers.
+    MCMC bounds now accept `null` for an open side, as optimization bounds already did; the harness uses
+    `[0, null]`. The cap's message points to `null`.
+* **Non-finite safety net.** `Engine.execute` adds a warning-level `finite_outputs` check, with the paths,
+  when a result holds inf or NaN, so such a value is never presented as an ordinary number. An algorithm
+  declares outputs whose NaN marks a missing value (`Out.nan_means_missing`): unmatched temporal-join rows,
+  rolling-window warm-up, empty resample bins, missing anomaly-series points, and NIS where no measurement
+  was taken. A scan of all 440 recorded inputs then flags 4 algorithms, each for a value that really is
+  undefined or infinite: the std and CI of a single replicate (`run_experiment`), MASE with a zero naive scale
+  (`rolling_origin_evaluation`), the condition number of a singular matrix (`tikhonov_regularization`), and
+  log|det| of a singular matrix (`matrix_properties`).
+* **Exact constant checks.** Five guards tested `std == 0` or `var == 0`, but `np.std([0.1] * 20)` is 1.4e-17,
+  so constant data passed them and failed later, e.g. with a `LinAlgError` in the correlation heatmap's
+  clustering. They now test `np.ptp == 0`: the heatmap, entropy measures, spatial autocorrelation, Sobol
+  output and the discovery lag score.
+* **Defects found.**
+  * Nash bargaining on a two-vertex frontier crashed: NumPy 2 no longer accepts `np.cross` on 2-vectors. It
+    also optimised over the whole line through the vertices rather than the segment; the frontier [[3, 1],
+    [3.5, 0.5]] gave (2, 2), which is off the frontier. It is now bounded to the segment and checked
+    against the analytic answers: (2, 2) on u1 + u2 = 4, (3, 1) with bargaining power 0.75, and the endpoint
+    (3, 1) for the short segment.
+  * `nonlinear_regression` returned an all-NaN parameter correlation for an exact fit, because the residual
+    variance (0) was divided out. The correlation now comes from the unscaled (J^T J)^-1. A test checks it
+    against an independent computation.
+  * `rolling_origin_evaluation` ranked models by MASE where it was defined and by MAE where it was not,
+    mixing scales in one ranking. It now ranks every model on one metric, reports which (`ranking_metric`),
+    and warns when MASE is undefined.
+  * The ODE guard stopped blow-ups with a terminal `solve_ivp` event. Near a blow-up the root-finder on the
+    dense interpolant can see no sign change and raise `ValueError: f(a) and f(b) must have different
+    signs` (ensemble assimilation with K = -1). The bound is now checked inside the guarded right-hand side,
+    and the event is gone.
+* **Clear messages for degenerate data:**
+  * a constant series in VAR or Granger tests;
+  * a single unit in DiD;
+  * a constant feature in robust covariance;
+  * fewer than 3 distinct x values in a scaling-law fit;
+  * edgeless graphs in community detection and stress tests (graphlet counts on such a graph now return
+    zeros);
+  * rank-0 matrices in truncated SVD;
+  * all-zero snapshots in DMD;
+  * non-increasing simulation times in SINDy validation;
+  * fewer than two distinct scales in scale-dependent parameters;
+  * an invalid seasonal order in ARIMA;
+  * a single duplicate-row group in supervised learning;
+  * inconsistent LQG dimensions;
+  * out-of-range sklearn hyperparameters, checked with sklearn's own constraints when the estimator is built.
+
+**Tests.** `tests/unit/test_degenerate_inputs.py` has 21 tests, each asserting the intended message. Of the
+first 20, run against the previous commit in a separate worktree, 19 fail. The 21st covers open MCMC bounds. The one that passes checks behaviour that must not
+change: an infinite integration limit still works. Several of the 19 failed because the old code *succeeded*
+rather than crashed, which is worse. For example, a hyperparameter grid containing `n_neighbors=-2` returned
+a result: scikit-learn scored the invalid candidate's fits as NaN and the search picked another. Further tests are in
+`tests/engines/test_game_theory.py` (bargaining), `test_control_systems.py` (LQG dimensions),
+`test_forecasting.py` (one ranking metric) and `test_statistical.py` (exact-fit correlation).

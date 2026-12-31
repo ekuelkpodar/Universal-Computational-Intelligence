@@ -52,6 +52,52 @@ from ucip.core.schemas import (
 )
 from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, array_summary, stable_hash, to_jsonable
 
+# Finite input numbers above this magnitude are rejected: their squares exceed double precision (1.8e308), so
+# variances, norms and ODE steps overflow, and no physical or statistical quantity needs them (rescale instead).
+MAX_INPUT_MAGNITUDE = 1e100
+
+
+def _huge_numbers(x: Any, path: str = "inputs", found: list[str] | None = None, limit: int = 5) -> list[str]:
+    found = [] if found is None else found
+    if len(found) >= limit:
+        return found
+    if isinstance(x, float):
+        if abs(x) > MAX_INPUT_MAGNITUDE and x == x and abs(x) != float("inf"):
+            found.append(path)
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            _huge_numbers(v, f"{path}.{k}", found, limit)
+    elif isinstance(x, (list, tuple)):
+        for i, v in enumerate(x):
+            _huge_numbers(v, f"{path}[{i}]", found, limit)
+            if len(found) >= limit:
+                break
+    return found
+
+
+def non_finite_paths(x: Any, path: str = "outputs", found: list[str] | None = None, limit: int = 5) -> list[str]:
+    """Paths of up to ``limit`` non-finite floats in a nested result (dicts, lists, NumPy arrays)."""
+    found = [] if found is None else found
+    if len(found) >= limit:
+        return found
+    if isinstance(x, (float, np.floating)):
+        if not np.isfinite(x):
+            found.append(path)
+    elif isinstance(x, np.ndarray):
+        if x.dtype.kind in "fc" and x.size and not np.all(np.isfinite(x)):
+            idx = np.argwhere(~np.isfinite(x))[0]
+            found.append(f"{path}[{']['.join(str(int(i)) for i in idx)}]")
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            non_finite_paths(v, f"{path}.{k}", found, limit)
+    elif isinstance(x, (list, tuple)):
+        for i, v in enumerate(x):
+            non_finite_paths(v, f"{path}[{i}]", found, limit)
+            if len(found) >= limit:
+                break
+    return found
+
+
 # Observation data that may hold NaN (a missing value) or inf. Inputs reject non-finite floats elsewhere; an
 # algorithm that takes Obs handles them itself (missing-value policies, or its own finite checks and messages).
 Obs = Annotated[float, AllowInfNan()]
@@ -79,6 +125,9 @@ class Out:
     checks: list[dict[str, Any]] = field(default_factory=list)
     visualizations: list[dict[str, Any]] = field(default_factory=list)
     artifacts: list[ComputationalArtifact] = field(default_factory=list)
+    # top-level output keys whose NaN entries are documented missing values (an unmatched join row, the first
+    # window-1 entries of a rolling mean): the non-finite safety net does not flag those
+    nan_means_missing: set[str] = field(default_factory=set)
 
     def check(self, name: str, passed: bool, detail: Any = None, severity: str = "error") -> Out:
         self.checks.append({"name": name, "passed": bool(passed), "detail": to_jsonable(detail), "severity": severity})
@@ -312,6 +361,12 @@ class Engine:
     # --------------------------------------------------------------- execution
     def validate_input(self, algorithm_id: str, payload: dict[str, Any]) -> BaseModel:
         spec = self._algo(algorithm_id)
+        huge = _huge_numbers(payload)
+        if huge:
+            raise InputValidationError(
+                f"invalid input for {self.id}.{algorithm_id}: numbers larger than {MAX_INPUT_MAGNITUDE:.0e} in "
+                f"magnitude at {', '.join(huge)} (rescale the problem; squares of such values overflow double "
+                "precision; for an open bound use null where the field allows it)")
         try:
             return spec.input_model.model_validate(payload)
         except ValidationError as exc:
@@ -402,6 +457,14 @@ class Engine:
             ctx.check_cancelled()
             draws_before = ctx.rng_audit["unseeded"]
             out = self.run(spec.id, model, ctx)
+            bad = non_finite_paths({k: v for k, v in out.outputs.items() if k not in out.nan_means_missing})
+            if bad:
+                # a safety net under every algorithm: an infinite or NaN number in a result is never reported as
+                # if it were an ordinary value (it can be legitimate, e.g. an infinite KL divergence, so warning)
+                out.check("finite_outputs", False, bad, severity="warning")
+                out.warnings.append(f"The result contains non-finite numbers (inf or NaN) at {', '.join(bad)}"
+                                    f"{' and elsewhere' if len(bad) == 5 else ''}; they are not ordinary "
+                                    "values (overflow, a degenerate input or an undefined quantity).")
             prov.unseeded_random_draws = ctx.rng_audit["unseeded"] - draws_before
             if prov.unseeded_random_draws:
                 out.warnings.append("No seed was given and the algorithm drew random numbers, so this result cannot be "

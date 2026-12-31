@@ -78,6 +78,9 @@ def fit_forecast(model: str, y: np.ndarray, h: int, m: int, level: float, *, ord
             from statsmodels.tsa.statespace.sarimax import SARIMAX
 
             so = tuple(seasonal_order) if seasonal_order else (0, 0, 0, 0)
+            if any(v < 0 for v in so) or (any(so[:3]) and so[3] < 2) or (not any(so[:3]) and so[3] == 1):
+                raise InputValidationError(f"seasonal_order (P, D, Q, s) = {so} is invalid: orders must be >= 0 and a "
+                                           "seasonal model needs a period s >= 2")
             d_total = order[1] + so[1]
             res = SARIMAX(y, exog=exog, order=tuple(order), seasonal_order=so,
                           trend="c" if d_total <= 1 else "n").fit(disp=False)  # constant on differenced series = drift
@@ -489,7 +492,10 @@ class ForecastingEngine(Engine):
             raise InputValidationError("series too short for max_lags")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            res = VAR(Y).fit(maxlags=p.max_lags, ic="aic")
+            flat = [k for k, col in zip(names, Y.T, strict=True) if np.ptp(col) == 0]
+        if flat:
+            raise InputValidationError(f"constant series cannot enter a VAR (singular covariance): {flat}")
+        res = VAR(Y).fit(maxlags=p.max_lags, ic="aic")
         lag = max(res.k_ar, 1)
         if res.k_ar == 0:
             with warnings.catch_warnings():
@@ -613,15 +619,24 @@ class ForecastingEngine(Engine):
                 met["conformal_coverage_on_later_origins"] = float(np.mean(np.abs(Yt[half:] - F[half:]) <= q))
                 met["model_coverage_on_later_origins"] = float(np.mean((Yt[half:] >= Lo[half:]) & (Yt[half:] <= Hi[half:])))
             summary[mm] = met
-        ranking = sorted(summary, key=lambda k: summary[k]["MASE"] if np.isfinite(summary[k]["MASE"]) else summary[k]["MAE"])
-        best_base = min((b for b in summary if b in BASELINES), key=lambda k: summary[k]["MASE"])
-        out = Out({"origins": origins, "horizon": h, "metrics": summary, "ranking_by_MASE": ranking,
+        # one metric for every model: MASE when it is defined for all of them, otherwise MAE (mixing the two
+        # compares numbers on different scales). MASE is undefined when the in-sample naive error is zero, e.g.
+        # a training window that is constant.
+        metric = "MASE" if all(np.isfinite(summary[k]["MASE"]) for k in summary) else "MAE"
+        ranking = sorted(summary, key=lambda k: summary[k][metric])
+        best_base = min((b for b in summary if b in BASELINES), key=lambda k: summary[k][metric])
+        out = Out({"origins": origins, "horizon": h, "metrics": summary, "ranking_metric": metric,
+                   "ranking_by_MASE": ranking if metric == "MASE" else None, "ranking": ranking,
                    "best_baseline": best_base, "level": p.level,
-                   "beats_best_baseline": {mm: bool(summary[mm]["MASE"] < summary[best_base]["MASE"])
+                   "beats_best_baseline": {mm: bool(summary[mm][metric] < summary[best_base][metric])
                                            for mm in p.models if mm not in BASELINES},
                    "leakage_free": all(leakage_checks),
                    "split_rule": "expanding window: training = y[:origin], test = y[origin:origin+horizon]"})
         out.check("no_temporal_leakage", all(leakage_checks), leakage_checks)
+        if metric == "MAE":
+            undefined = sorted(k for k in summary if not np.isfinite(summary[k]["MASE"]))
+            out.warnings.append(f"MASE is undefined for {', '.join(undefined)} (the in-sample naive error is zero in "
+                                "some training window, e.g. a constant stretch); models are ranked by MAE instead.")
         for mm in p.models:
             cov = summary[mm]["coverage"]
             out.check(f"coverage_{mm}", abs(cov - p.level) < 0.15, cov, severity="warning")

@@ -534,7 +534,7 @@ class SpatialEngine(Engine):
     def spatial_autocorrelation(self, p: AutocorrInputs, ctx) -> Out:
         """Global Moran's I and Geary's C with analytic and permutation inference."""
         x = as_array(p.values, "values", 1)
-        if np.std(x) == 0:
+        if np.ptp(x) == 0:  # exact: std of a repeated 0.1 is ~1e-17, not 0
             raise InputValidationError("values are constant")
         W = self._weights(p, x)
         if p.row_standardize:

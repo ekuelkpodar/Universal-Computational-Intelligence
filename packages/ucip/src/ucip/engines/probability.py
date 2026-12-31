@@ -5,10 +5,11 @@ exact inference in small discrete Bayesian networks."""
 from __future__ import annotations
 
 import itertools
+import math
 from typing import Literal
 
 import numpy as np
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 from scipy import optimize, stats
 from scipy.special import logsumexp
 
@@ -189,11 +190,18 @@ class MCMCInputs(Inputs):
     log_likelihood: str = Field(..., description="per-observation log-likelihood in parameters and data names; summed over rows")
     data: dict[str, list[float]] = Field({}, description="observation columns (equal length)")
     log_prior: str = Field("0", description="log prior density in the parameters (up to a constant)")
-    bounds: dict[str, tuple[float, float]] = Field({}, description="support of each parameter; outside -> log density -inf")
+    bounds: dict[str, tuple[float | None, float | None]] = Field(
+        {}, description="support of each parameter; outside -> log density -inf. null is an open side, e.g. "
+                        "[0, null] for a scale parameter (JSON has no infinity)")
     initial: dict[str, float] = Field(..., description="starting point")
     n_steps: int = Field(3000, ge=100, le=200_000)
     burn_in: int = Field(1000, ge=0)
     level: float = Field(0.95, gt=0, lt=1)
+
+    @field_validator("bounds")
+    @classmethod
+    def _open_sides(cls, v: dict) -> dict:
+        return {k: (-math.inf if lo is None else lo, math.inf if hi is None else hi) for k, (lo, hi) in v.items()}
 
 
 class EmceeInputs(MCMCInputs):

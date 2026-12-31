@@ -159,6 +159,7 @@ def _finish_observed(out: Out, scores_obs: np.ndarray, thr: float, labels, expla
     obs_idx = np.flatnonzero(mask)
     full = np.full(mask.size, np.nan)
     full[obs_idx] = scores_obs
+    out.nan_means_missing.add("scores")  # NaN marks a missing input point, documented above
     if mask.all():
         return _finish(out, scores_obs, thr, labels, explain_obs, x_full, tolerance=tolerance)
     lab_obs = None if labels is None else [labels[i] for i in obs_idx] if len(labels) == mask.size else labels
@@ -437,6 +438,9 @@ class AnomalyDetectionEngine(Engine):
 
             if X.shape[1] >= n // 2:
                 raise InputValidationError("robust covariance needs n > 2 * n_features")
+            if np.any(np.ptp(X, axis=0) == 0):
+                raise InputValidationError("a feature is constant: its covariance is singular, so robust "
+                                           "Mahalanobis distances are undefined (drop constant columns)")
             m = MinCovDet(random_state=seed).fit(X)
             return np.sqrt(m.mahalanobis(X))
         if method == "pca_reconstruction":

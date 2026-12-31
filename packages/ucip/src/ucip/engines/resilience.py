@@ -972,6 +972,8 @@ class ResilienceEngine(Engine):
         G = build_graph(p.graph, max_nodes=MAX_SIM_NODES)
         out = Out({})
         U = _undirected(G, out)
+        if U.number_of_edges() == nx.number_of_selfloops(U):
+            raise InputValidationError("the graph has no edges between distinct nodes: there is no network to stress")
         n = U.number_of_nodes()
         rng = ctx.rng()
         srcs = [_resolve(U, s) for s in p.sources]
@@ -1011,10 +1013,11 @@ class ResilienceEngine(Engine):
                     H.remove_edges_from([el[i] for i in rng.choice(len(el), int(round(sc.random_edge_failure_fraction * len(el))), replace=False)])
                 reps.append(metrics(H))
             keys = reps[0].keys()
-            mean = {k: float(np.mean([r[k] for r in reps])) for k in keys}
+            # a metric can be undefined (None) for a graph left without edges; average the defined values only
+            mean = {k: (float(np.mean(v)) if (v := [r[k] for r in reps if r[k] is not None]) else None) for k in keys}
             std = {k: float(np.std([r[k] for r in reps], ddof=1)) if len(reps) > 1 else 0.0 for k in keys}
             results.append({"scenario": sc.name, "mean": mean, "std": std, "replications": len(reps)})
-            rows.append([sc.name, *[round(mean[k], 4) for k in keys]])
+            rows.append([sc.name, *[round(mean[k], 4) if mean[k] is not None else None for k in keys]])
         out.outputs.update({"baseline": metrics(U), "scenarios": results})
         cols = ["scenario", *results[0]["mean"].keys()]
         out.visualizations.append(viz.table("Stress-test results", cols, rows))

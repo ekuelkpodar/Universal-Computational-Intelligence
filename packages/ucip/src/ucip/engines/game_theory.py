@@ -705,9 +705,12 @@ class GameTheoryEngine(Engine):
                     cons.append({"type": "ineq", "fun": lambda u, eq=eq: -(eq[:2] @ u + eq[2])})
             except Exception:  # noqa: BLE001 - degenerate (collinear) sets
                 cons = []
+        box = None
         if not cons:  # segment between two vertices
             a, b = V[0], V[-1]
-            cons = [{"type": "eq", "fun": lambda u: np.cross(b - a, u - a)}]
+            box = list(zip(np.minimum(a, b), np.maximum(a, b), strict=True))  # the segment, not the whole line
+            # 2-D cross product written out: np.cross no longer accepts 2-vectors
+            cons = [{"type": "eq", "fun": lambda u: (b - a)[0] * (u - a)[1] - (b - a)[1] * (u - a)[0]}]
         al = p.bargaining_power
 
         def neg(u):
@@ -716,11 +719,15 @@ class GameTheoryEngine(Engine):
 
         best = None
         for start in [V.mean(0), *V]:
-            r = optimize.minimize(neg, np.maximum(start, d + 1e-6), method="SLSQP", constraints=cons)
+            x0 = np.maximum(start, d + 1e-6)
+            if box is not None:
+                x0 = np.clip(x0, [lo for lo, _ in box], [hi for _, hi in box])
+            r = optimize.minimize(neg, x0, method="SLSQP", constraints=cons, bounds=box, options={"ftol": 1e-12, "maxiter": 500})
             if r.success and (best is None or r.fun < best.fun):
                 best = r
-        if best is None or np.any(best.x < d - 1e-9):
-            raise InputValidationError("no feasible point improving on the disagreement point")
+        if best is None or np.any(best.x - d <= 1e-9 * max(1.0, float(np.abs(V).max()))):
+            # the Nash solution needs a feasible point strictly better than the disagreement point for both players
+            raise InputValidationError("no feasible point improving on the disagreement point for both players")
         u = best.x
         out = Out({"model": "nash", "solution": u, "gains_over_disagreement": u - d, "nash_product": float(np.prod(u - d)),
                    "bargaining_power": al, "equilibrium_assumptions": ["Nash bargaining axioms", "Convex, compact feasible set"]})

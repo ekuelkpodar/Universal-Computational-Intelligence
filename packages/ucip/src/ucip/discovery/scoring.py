@@ -132,7 +132,7 @@ def residual_dependence(r: np.ndarray, *, limit: float = RESIDUAL_DEPENDENCE_LIM
             lags.append({"lag": k, "value": None, "reason": "too_few_pairs"})
             continue
         a, b = r[:-k], r[k:]
-        if np.std(a) == 0 or np.std(b) == 0:
+        if np.ptp(a) == 0 or np.ptp(b) == 0:  # exact: std of a repeated 0.1 is ~1e-17
             lags.append({"lag": k, "value": None, "reason": "zero_variance_lagged_slice"})
             continue
         lags.append({"lag": k, "value": float(np.corrcoef(a, b)[0, 1]), "reason": None})

@@ -155,6 +155,9 @@ def _check_names(names: list[str]) -> None:
 
 
 def _simulate(rhs, x0: np.ndarray, t: np.ndarray, scale: float) -> tuple[np.ndarray, bool]:
+    if t.size < 2 or not np.all(np.diff(t) > 0):
+        raise InputValidationError("simulation times must be strictly increasing")
+
     def blow(_t, y):
         return float(np.max(np.abs(y)) - 1e3 * scale)
 
@@ -811,6 +814,8 @@ class ScientificDiscoveryEngine(Engine):
         D = S[:n_fit].T  # features x time
         X1, X2 = D[:, :-1], D[:, 1:]
         U, s, Vh = np.linalg.svd(X1, full_matrices=False)
+        if s[0] == 0:
+            raise InputValidationError("the snapshots are all zero: there are no dynamics to decompose")
         r = p.rank or int(np.searchsorted(np.cumsum(s**2) / np.sum(s**2), p.energy) + 1)
         r = max(1, min(r, int(np.sum(s > s[0] * 1e-12))))
         Ur, sr, Vr = U[:, :r], s[:r], Vh[:r].conj().T

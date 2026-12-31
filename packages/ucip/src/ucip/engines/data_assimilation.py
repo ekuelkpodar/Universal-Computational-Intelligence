@@ -22,7 +22,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.odeguard import NonFiniteDerivative, blowup_event, guard
+from ucip.core.odeguard import NonFiniteDerivative, guard
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
@@ -1221,7 +1221,7 @@ class DataAssimilationEngine(Engine):
                 warnings.simplefilter("ignore")
                 try:
                     sol = integrate.solve_ivp(guard(rhs_ens), (t_a, t_b), E[:n].ravel(), args=(P,), method="LSODA",
-                                              rtol=1e-6, atol=1e-9, events=blowup_event())
+                                              rtol=1e-6, atol=1e-9)
                 except NonFiniteDerivative as exc:
                     raise InputValidationError(f"ODE integration failed between t={t_a} and t={t_b}: {exc}") from None
             if sol.status != 0 or not np.all(np.isfinite(sol.y[:, -1])):

@@ -160,3 +160,10 @@ def test_lqr_newton_refinement_on_badly_scaled_care(run):
     raw = run(E, "lqr", refine=False, **args).outputs
     assert raw["newton_refinement_steps"] == {"python_control": 0, "scipy": 0}
     assert np.linalg.norm(np.asarray(raw["S"]) - X) / np.linalg.norm(X) > 1e-10
+
+
+def test_lqg_rejects_inconsistent_dimensions(run):
+    base = dict(A=[[0, 1], [0, 0]], B=[[0], [1]], C=[[1, 0]], Q=[[1, 0], [0, 1]], R=[[1]], W=[[1, 0], [0, 1]], V=[[1]])
+    assert run("control_systems", "lqg", **base).outputs["stable"] is True
+    bad = run("control_systems", "lqg", expect_success=False, **{**base, "B": [[0]]})
+    assert bad.status.value == "failed" and "B is 1x1, expected 2x1" in bad.errors[0]
