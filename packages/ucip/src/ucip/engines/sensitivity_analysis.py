@@ -165,8 +165,13 @@ def _evaluator(p: _ModelInputs, ctx, self_id: str) -> tuple[Callable[[np.ndarray
             for k, v in zip(names, row, strict=True):
                 _set_path(inp, paths[k], float(v))
             res = engine.execute(EngineRequest(engine_id=m.engine_id, algorithm_id=m.algorithm_id, inputs=inp, seed=ctx.seed))
+            at = dict(zip(names, row.tolist(), strict=True))
             if res.status != ExecutionStatus.SUCCEEDED:
-                raise InputValidationError(f"engine model failed at sample {i} ({dict(zip(names, row.tolist(), strict=True))}): {res.errors}")
+                raise InputValidationError(f"engine model failed at sample {i} ({at}): {res.errors}")
+            if res.validation is not None and res.validation.state.value == "failed":
+                bad = [c["name"] for c in res.validation.checks if not c["passed"] and c.get("severity") == "error"]
+                raise InputValidationError(f"engine model's result failed its own validation at sample {i} ({at}): "
+                                           f"{bad}; sensitivity indices would rest on an untrusted value")
             v = _get_path(res.outputs, m.output_path)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or not np.isfinite(v):
                 raise InputValidationError(f"output_path must reference a finite scalar, got {v!r:.80}")

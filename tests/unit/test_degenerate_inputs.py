@@ -34,6 +34,11 @@ CASES = [
      "seasonal model needs a period s >= 2"),
     ("machine_learning", "supervised", dict(X=[[1.0, 2.0]] * 40, y=[float(i) for i in range(40)], task="regression",
                                             model="linear"), "all rows fall in one group"),
+    # a repeated state name made the CTL checker index past its state table (IndexError)
+    ("formal_verification", "ctl_check", dict(states=["a", "b", "a"], initial=["a"], transitions=[["a", "b"], ["b", "a"]],
+                                              labels={"p": ["a"]}, formula="AG p"), "duplicate state names: ['a']"),
+    ("formal_verification", "dtmc_reachability", dict(states=["a", "b", "b"], transitions=[["a", "b", 1.0], ["b", "b", 1.0]],
+                                                      initial="a", target=["b"]), "duplicate state names: ['b']"),
 ]
 
 

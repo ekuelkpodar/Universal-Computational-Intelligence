@@ -32,6 +32,7 @@ from ucip.core.schemas import (
     ExecutionStatus,
     ImplementationStatus,
     UncertaintyEstimate,
+    ValidationState,
 )
 from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.core.systems import ExperimentDefinition
@@ -92,6 +93,15 @@ def _metric_value(view: dict[str, Any], path: str) -> float | None:
     if isinstance(v, (int, float)) and math.isfinite(float(v)):
         return float(v)
     return None
+
+
+def _failed_validation(res) -> list[str]:
+    """Error-severity checks a succeeded child run failed: a result its own engine does not trust (a solver that
+    did not converge, say). Empty when the run is usable."""
+    if res.status != ExecutionStatus.SUCCEEDED or res.validation is None or \
+            res.validation.state != ValidationState.FAILED:
+        return []
+    return [c["name"] for c in res.validation.checks if not c["passed"] and c.get("severity") == "error"] or ["validation"]
 
 
 def _result_view(res) -> dict[str, Any]:
@@ -346,6 +356,9 @@ class RunExperimentInputs(Inputs):
     confidence: float = Field(0.95, gt=0.5, lt=1)
     report: bool = True
     include_git: bool = True
+    exclude_failed_validation: bool = Field(
+        True, description="leave a child run whose own validation failed (e.g. a solver that did not converge) out "
+                          "of the summaries, effects and comparisons; it is still listed in runs and invalid_runs")
 
 
 class DesignInputs(Inputs):
@@ -509,6 +522,7 @@ class ExperimentationEngine(Engine):
         rep_seeds = [int(s.generate_state(1)[0] % (2**31 - 1)) for s in ss.spawn(ex.repetitions)]
         rows: list[dict[str, Any]] = []
         failures: list[dict[str, Any]] = []
+        invalid_runs: list[dict[str, Any]] = []
         missing_metrics: set[str] = set()
         t0 = time.perf_counter()
         stopped_early = False
@@ -524,13 +538,21 @@ class ExperimentationEngine(Engine):
                 payload = self._inputs_for(ex.fixed_parameters, cfg)
                 res = self._child(ex.engine_id, ex.algorithm_id, payload, seed, ctx)
                 view = _result_view(res)
+                vstate = res.validation.state.value if res.validation else None
                 row: dict[str, Any] = {"config": ci, "repetition": rep, "seed": seed, **cfg, "status": res.status.value,
-                                       "execution_id": res.execution_id,
+                                       "validation": vstate, "execution_id": res.execution_id,
                                        "result_hash": stable_hash(res.outputs) if res.status == ExecutionStatus.SUCCEEDED else None}
+                bad = _failed_validation(res)
+                invalid = bool(bad)
+                if invalid:
+                    invalid_runs.append({"config": ci, "repetition": rep, "failed_checks": bad})
                 for m in ex.metrics:
                     v = _metric_value(view, m) if res.status == ExecutionStatus.SUCCEEDED else None
                     if v is None and res.status == ExecutionStatus.SUCCEEDED:
                         missing_metrics.add(m)
+                    if invalid and p.exclude_failed_validation:
+                        row[f"{m} (excluded)"] = v
+                        v = None
                     row[m] = v
                 if res.status != ExecutionStatus.SUCCEEDED:
                     failures.append({"config": ci, "repetition": rep, "errors": res.errors[:3]})
@@ -540,13 +562,21 @@ class ExperimentationEngine(Engine):
             if stopped_early:
                 break
         out = Out({"design_info": meta, "n_configurations": len(configs), "n_runs": len(rows), "n_failed": len(failures),
-                   "configurations": configs, "runs": rows, "failures": failures[:50]})
+                   "configurations": configs, "runs": rows, "failures": failures[:50],
+                   "n_failed_validation": len(invalid_runs), "invalid_runs": invalid_runs[:50]})
         if stopped_early:
             out.warnings.append(f"time budget {p.time_budget_s}s exhausted after {len(rows)} of {n_total} runs")
         if missing_metrics:
             out.warnings.append(f"metrics not found or not numeric in some runs: {sorted(missing_metrics)}")
         if failures:
             out.warnings.append(f"{len(failures)} child runs failed (see outputs.failures)")
+        if invalid_runs:
+            checks = sorted({c for r in invalid_runs for c in r["failed_checks"]})
+            out.warnings.append(
+                f"{len(invalid_runs)} child runs succeeded but failed their own validation ({', '.join(checks)}); "
+                + ("their metrics are left out of the summaries (see outputs.invalid_runs; "
+                   "exclude_failed_validation=false keeps them)." if p.exclude_failed_validation
+                   else "their metrics are INCLUDED in the summaries because exclude_failed_validation=false."))
         fnames = list(factors)
         # ---- aggregates per configuration
         summary = []
@@ -819,7 +849,7 @@ class ExperimentationEngine(Engine):
                                       sd, ctx)
                     runs += 1
                     v = _metric_value(_result_view(res), p.objective) if res.status == ExecutionStatus.SUCCEEDED else None
-                    if v is not None:
+                    if v is not None and not _failed_validation(res):  # an untrusted value must not steer the search
                         vals.append(v)
                 scores[a] = float(np.mean(vals)) if vals else None
             ranked = sorted([a for a in alive if scores[a] is not None], key=lambda a: sign * scores[a])
@@ -892,6 +922,9 @@ class ExperimentationEngine(Engine):
                 res = self._child(p.target_engine_id, p.target_algorithm_id, self._inputs_for(p.fixed_inputs, cfg), sd, ctx)
                 if res.status != ExecutionStatus.SUCCEEDED:
                     errs += res.errors[:1]
+                    continue
+                if bad := _failed_validation(res):
+                    errs.append(f"run failed its own validation ({', '.join(bad)}); objective not used")
                     continue
                 v = _metric_value(_result_view(res), p.objective)
                 if v is None:

@@ -1249,7 +1249,7 @@ workbench shows "stochastic (set a seed)" for them, and seedless requests are no
 `tests/unit/test_determinism_flags.py` repeats the scan, so a new algorithm cannot reintroduce the mismatch.
 Randomness reached only through helpers is still caught at run time by the unseeded-draw count.
 
-### Full suites at 8cfd669, bc96191, 9aaf82d, 892bc30, 654b0fb, the input-hardening commit, fe5b68b and the degenerate-data commit
+### Full suites at 8cfd669, bc96191, 9aaf82d, 892bc30, 654b0fb, the input-hardening commit, fe5b68b, the degenerate-data commit and its follow-up
 
 Both runs used PostgreSQL, on trees left unchanged during the run.
 * **8cfd669 (trace19):** every test passed (exit 0); the coverage check reported the 1 problem described
@@ -1270,7 +1270,10 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
 * **Degenerate-data commit.** trace26 failed the 12 NIST MCMC cases, as described in that section. trace27
   ran on the working tree before committing; only this ledger changed afterwards. Result: exit 0, with 1,331
   passed, 21 skipped (examples) and 1 xfailed (E5); 443 of 443 executed, 0 problems. The registry was
-  regenerated from trace27.
+  regenerated from trace27. CI on 98e21b8: all six jobs succeeded.
+* **Follow-up commit (duplicate states, untrusted child results; trace28).** Run on the working tree before
+  committing; only this ledger changed afterwards. Result: exit 0, with 1,334 passed, 21 skipped and 1 xfailed
+  (E5); 443 of 443 executed, 0 problems. The registry was regenerated from trace28.
 
 ### Material created by the non_negative clamp
 
@@ -1426,7 +1429,7 @@ Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5%
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b and the degenerate-data commit, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb, the input-hardening commit, fe5b68b, the degenerate-data commit and the follow-up commit after it, each on a tree left unchanged during the run: every registered algorithm executed, 0 problems, only E5 xfailed. The registry grew to 443 algorithms partway through this list; the runs from bc96191 on, recorded in the full-suite section, each report 443 of 443.
 
 ### Algorithms no test executed (5, now 0)
 
@@ -1639,3 +1642,41 @@ rather than crashed, which is worse. For example, a hyperparameter grid containi
 a result: scikit-learn scored the invalid candidate's fits as NaN and the search picked another. Further tests are in
 `tests/engines/test_game_theory.py` (bargaining), `test_control_systems.py` (LQG dimensions),
 `test_forecasting.py` (one ranking metric) and `test_statistical.py` (exact-fit correlation).
+
+### Fuzz re-runs after the degenerate-data commit, and two more defects
+
+**Re-runs on 98e21b8.** Both fuzz passes were run again in full:
+* first pass (4,892 cases: empty, short, ragged, NaN/inf): 0 internal crashes and 0 timeouts, down from 14
+  crashes;
+* degenerate pass (2,077 cases): 0 internal crashes and 0 timeouts, down from 70 and 20.
+
+Both passes call `run` directly, which bypasses `Engine.execute`'s safety net. The degenerate pass's 2
+non-finite results without a warning or check are Koopman EDMD on constant or zero snapshots. A Koopman
+eigenvalue of 0 has continuous-time counterpart log(0)/dt = -inf, which is correct; through `execute` it
+carries the `finite_outputs` warning.
+
+**String lists.** A third, small pass reversed, duplicated or equalised every list of strings: 54 cases in 18
+algorithms (ISO timestamps, state and node names, labels). One crash: `ctl_check` with a repeated state name
+indexed past its state table (`IndexError`). DTMC reachability also did not check for duplicates, while FSM
+and MDP did, each with its own check. The four formal-verification input models now share one validator:
+"duplicate state names: [...]". Reversed timestamps in `resample` gave correct, re-paired bins.
+
+**Untrusted child results were aggregated.** In the first pass's only remaining NaN-in, NaN-out case,
+`run_experiment` swept `quad` up to inf on x^2. That child run reported `quadpack_converged: false` and failed
+its own validation, yet the experiment recorded it as succeeded and averaged its meaningless value (-0.33)
+into the summary.
+* Each run row now records its validation state.
+* A succeeded run that failed validation is listed in `invalid_runs` with its failed error-level checks and
+  left out of summaries, effects and comparisons. The input `exclude_failed_validation` (default true)
+  controls this; a warning says whether such runs were excluded or kept.
+* The experiment engine's `successive_halving` and `hyperparameter_search` no longer let such a run's
+  objective steer the search.
+* Sensitivity analysis on an engine model stops with an input error naming the sample, rather than computing
+  indices from an untrusted value.
+* A test sweeps `quad` over [inf, 2, 3] and checks the exclusion, the 8/3 mean of the valid configuration,
+  the warning, and that `exclude_failed_validation=false` keeps the value and says so.
+
+**Open.** DAG workflows act on a step's validation only when the node sets `validation_required`, a
+documented opt-in that is off by default. A downstream node can therefore consume a result that failed
+validation. Changing the default would change a user-facing API, so it is recorded here rather than
+changed.
