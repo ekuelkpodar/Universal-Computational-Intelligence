@@ -21,12 +21,12 @@ from collections import defaultdict
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError, UnsafeExpressionError
-from ucip.core.schemas import ImplementationStatus
+from ucip.core.schemas import ImplementationStatus, Spec
 
 FORMALLY_DERIVED, PROBABILISTIC, CONJECTURE = "formally_derived", "probabilistic", "conjecture"
 # the solver gave no answer (timeout, resource limit or undecidable fragment): nothing was derived
@@ -527,7 +527,7 @@ class ConsistencyInputs(Inputs):
     timeout_ms: int = Field(10_000, ge=100, le=600_000)
 
 
-class BNVariable(BaseModel):
+class BNVariable(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(..., max_length=64)
     states: list[str] = Field(..., min_length=2, max_length=50)

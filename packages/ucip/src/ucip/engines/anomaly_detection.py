@@ -19,7 +19,7 @@ from pydantic import Field
 from scipy import stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput
@@ -202,7 +202,7 @@ def gesd(x: np.ndarray, max_outliers: int, alpha: float) -> tuple[list[int], lis
 
 # ============================================================================ inputs
 class StatInputs(Inputs):
-    data: list[float | None]
+    data: list[Obs | None]
     method: Literal["zscore", "modified_zscore", "iqr", "grubbs", "generalized_esd"] = "modified_zscore"
     threshold: float | None = Field(None, gt=0, description="z: 3, modified z: 3.5, IQR k: 1.5 (defaults)")
     alpha: float = Field(0.05, gt=0, lt=0.5)
@@ -212,7 +212,7 @@ class StatInputs(Inputs):
 
 
 class MultiInputs(Inputs):
-    data: list[list[float]]
+    data: list[list[Obs]]
     feature_names: list[str] | None = None
     method: Literal["isolation_forest", "lof", "one_class_svm", "robust_covariance", "pca_reconstruction", "ecod", "copod", "knn"] = "isolation_forest"
     contamination: float | None = Field(0.05, gt=0, le=0.5)
@@ -224,7 +224,7 @@ class MultiInputs(Inputs):
 
 
 class EnsembleInputs(Inputs):
-    data: list[list[float]]
+    data: list[list[Obs]]
     methods: list[Literal["isolation_forest", "lof", "robust_covariance", "pca_reconstruction", "ecod", "copod", "knn"]] = [
         "isolation_forest", "lof", "ecod", "robust_covariance"]
     contamination: float = Field(0.05, gt=0, le=0.5)
@@ -232,7 +232,7 @@ class EnsembleInputs(Inputs):
 
 
 class TSInputs(Inputs):
-    series: list[float | None]
+    series: list[Obs | None]
     method: Literal["rolling_robust_z", "stl_residual", "seasonal_hybrid_esd"] = "rolling_robust_z"
     window: int = Field(50, ge=5, le=100_000)
     period: int | None = Field(None, ge=2)
@@ -249,7 +249,7 @@ class TSInputs(Inputs):
 
 
 class ContextInputs(Inputs):
-    values: list[float]
+    values: list[Obs]
     contexts: list[str]
     threshold: float = Field(3.5, gt=0)
     min_group_size: int = Field(10, ge=3)
@@ -257,7 +257,7 @@ class ContextInputs(Inputs):
 
 
 class CollectiveInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     window: int = Field(50, ge=4, le=2000)
     top_k: int = Field(3, ge=1, le=100)
     labels: list[int] | None = None
@@ -271,7 +271,7 @@ class NetworkInputs(Inputs):
 
 
 class StreamInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     method: Literal["ewma", "cusum"] = "ewma"
     alpha: float = Field(0.05, gt=0, lt=1, description="EWMA smoothing")
     threshold: float = Field(4.0, gt=0, description="EWMA |z| alarm threshold")
@@ -285,7 +285,7 @@ class StreamInputs(Inputs):
 
 
 class CPInputs(Inputs):
-    series: list[float] | list[list[float]]
+    series: list[Obs] | list[list[Obs]]
     method: Literal["pelt", "binseg", "bottomup", "window", "dynp"] = "pelt"
     model: Literal["l2", "l1", "rbf", "normal", "ar"] = "l2"
     penalty: float | None = Field(None, gt=0, description="default: BIC-like 2 * sigma^2 * log(n) * d (l2) / scaled for others")
@@ -298,8 +298,8 @@ class CPInputs(Inputs):
 
 
 class DriftInputs(Inputs):
-    reference: list[list[float]] | list[float]
-    current: list[list[float]] | list[float]
+    reference: list[list[Obs]] | list[Obs]
+    current: list[list[Obs]] | list[Obs]
     feature_names: list[str] | None = None
     n_bins: int = Field(10, ge=2, le=100)
     n_permutations: int = Field(200, ge=0, le=5000)
@@ -308,7 +308,10 @@ class DriftInputs(Inputs):
 
 
 def _as_2d(x, name) -> np.ndarray:
-    a = np.asarray(x, dtype=float)
+    try:
+        a = np.asarray(x, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise InputValidationError(f"{name}: not a numeric array with rows of equal length ({exc})") from None
     if a.ndim == 1:
         a = a[:, None]
     if a.ndim != 2 or not np.all(np.isfinite(a)):

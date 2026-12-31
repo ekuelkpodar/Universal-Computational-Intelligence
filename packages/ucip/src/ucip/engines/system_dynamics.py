@@ -9,7 +9,7 @@ from typing import Any, Literal
 import networkx as nx
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import integrate
 
 from ucip.core import viz
@@ -17,7 +17,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.safexml import parse_xml
-from ucip.core.schemas import ImplementationStatus
+from ucip.core.schemas import ImplementationStatus, Spec
 from ucip.engines._shared import downsample
 
 RESERVED = {"t", "pi", "E", "e", "I", "oo", "inf"}
@@ -26,14 +26,14 @@ MAX_STEPS = 2_000_000
 
 
 # ============================================================================ schema
-class Stock(BaseModel):
+class Stock(Spec):
     name: str
     initial: float | str = Field(0.0, description="number or expression of parameters")
     non_negative: bool = Field(False, description="stop outflow-driven decrease below zero")
     units: str | None = None
 
 
-class Flow(BaseModel):
+class Flow(Spec):
     name: str
     rate: str = Field(..., description="safe expression of stocks, auxiliaries, flows, delays, parameters and t")
     source: str | None = Field(None, description="stock drained by the flow (None = cloud/source)")
@@ -41,13 +41,13 @@ class Flow(BaseModel):
     units: str | None = None
 
 
-class Auxiliary(BaseModel):
+class Auxiliary(Spec):
     name: str
     expression: str
     units: str | None = None
 
 
-class MaterialDelay(BaseModel):
+class MaterialDelay(Spec):
     name: str = Field(..., description="name of the delayed outflow (usable in expressions)")
     input: str = Field(..., description="inflow rate expression entering the delay")
     delay_time: float | str = Field(..., description="average delay (number or expression)")
@@ -57,7 +57,7 @@ class MaterialDelay(BaseModel):
     initialize_steady_state: bool = Field(True, description="initialise hidden stocks at input(t0) * T / order")
 
 
-class Lookup(BaseModel):
+class Lookup(Spec):
     """Graphical (table) function: clamped piecewise-linear interpolation through (x, y) points."""
 
     x: list[float] = Field(..., min_length=2, max_length=1000, description="strictly increasing")
@@ -71,7 +71,7 @@ class Lookup(BaseModel):
         return self
 
 
-class TimeSpec(BaseModel):
+class TimeSpec(Spec):
     start: float = 0.0
     stop: float = 100.0
     dt: float = Field(0.25, gt=0)
@@ -89,7 +89,7 @@ class TimeSpec(BaseModel):
         return self
 
 
-class StockFlowModel(BaseModel):
+class StockFlowModel(Spec):
     name: str = "model"
     stocks: list[Stock] = Field(..., min_length=1)
     flows: list[Flow] = []
@@ -388,7 +388,7 @@ class DominanceInputs(Inputs):
     n_output_points: int = Field(400, ge=10, le=5000)
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     name: str
     parameters: dict[str, float] = {}
     initial: dict[str, float] = {}

@@ -209,6 +209,8 @@ class InformationTheoryEngine(Engine):
         c = _conv(p.base)
         if p.probabilities is not None:
             pr = as_array(p.probabilities, "probabilities", 1)
+            if pr.size == 0:
+                raise InputValidationError("probabilities must not be empty")
             if pr.min() < 0 or abs(pr.sum() - 1) > 1e-6:
                 raise InputValidationError("probabilities must be non-negative and sum to 1")
             nz = pr[pr > 0]

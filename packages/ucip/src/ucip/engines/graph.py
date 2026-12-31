@@ -10,13 +10,13 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import sparse
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.systems import GraphInput, HypergraphDefinition
 from ucip.engines._shared.graph_caps import GraphCapabilitiesMixin
 from ucip.engines._shared.graphs import (  # noqa: F401 - re-exported for plugins that imported them from here
@@ -94,7 +94,7 @@ class ClusteringInputs(Inputs):
     use_weights: bool = False
 
 
-class CSRInput(BaseModel):
+class CSRInput(Spec):
     """A sparse adjacency in CSR form: row i's neighbours are indices[indptr[i]:indptr[i+1]]."""
 
     shape: tuple[int, int]

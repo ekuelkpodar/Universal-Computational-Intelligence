@@ -21,7 +21,7 @@ from pydantic import Field
 from scipy import integrate, optimize, stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ComputationalArtifact, ImplementationStatus
@@ -469,9 +469,9 @@ def _layout_positions(g: nx.Graph, layout: str, seed: int) -> dict[Any, tuple[fl
 
 
 def _edge_lines(edges: list[tuple[Any, Any]], pos: dict[Any, tuple[float, float]], z: dict[Any, float] | None = None):
-    xs: list[float | None] = []
-    ys: list[float | None] = []
-    zs: list[float | None] = []
+    xs: list[Obs | None] = []
+    ys: list[Obs | None] = []
+    zs: list[Obs | None] = []
     for u, v in edges:
         xs += [pos[u][0], pos[v][0], None]
         ys += [pos[u][1], pos[v][1], None]
@@ -495,15 +495,15 @@ class ValidateInputs(Inputs):
 
 
 class StatChartInputs(Inputs):
-    groups: dict[str, list[float]] = Field(..., min_length=1, description="group name -> numeric sample")
+    groups: dict[str, list[Obs]] = Field(..., min_length=1, description="group name -> numeric sample")
     chart: Literal["histogram", "box", "bar_mean_ci", "ecdf"] = "box"
     nbins: int = Field(30, ge=2, le=500)
     confidence: float = Field(0.95, gt=0.5, lt=1.0)
 
 
 class ScatterFitInputs(Inputs):
-    x: list[float] = Field(..., min_length=3)
-    y: list[float] = Field(..., min_length=3)
+    x: list[Obs] = Field(..., min_length=3)
+    y: list[Obs] = Field(..., min_length=3)
     xlabel: str = "x"
     ylabel: str = "y"
     fit: Literal["none", "linear"] = "linear"
@@ -511,7 +511,7 @@ class ScatterFitInputs(Inputs):
 
 class TimeSeriesInputs(Inputs):
     t: list[float] = Field(..., min_length=2)
-    series: dict[str, list[float]] = Field(..., min_length=1)
+    series: dict[str, list[Obs]] = Field(..., min_length=1)
     rolling_window: int = Field(0, ge=0, le=10000, description="0 = no rolling mean overlay")
     max_points: int = Field(2000, ge=10, le=MAX_TRACE_POINTS)
     xlabel: str = "t"
@@ -541,13 +541,13 @@ class MultilayerInputs(Inputs):
 
 
 class CorrelationInputs(Inputs):
-    data: dict[str, list[float]] = Field(..., min_length=2, description="column -> values (equal length)")
+    data: dict[str, list[Obs]] = Field(..., min_length=2, description="column -> values (equal length)")
     method: Literal["pearson", "spearman", "kendall"] = "pearson"
     cluster_order: bool = True
 
 
 class HeatmapInputs(Inputs):
-    z: list[list[float]] = Field(..., min_length=1)
+    z: list[list[Obs]] = Field(..., min_length=1)
     x_labels: list[str] | None = None
     y_labels: list[str] | None = None
     colorscale: Literal["Viridis", "RdBu", "Cividis", "Hot"] = "Viridis"
@@ -557,7 +557,7 @@ class HeatmapInputs(Inputs):
 class GeoInputs(Inputs):
     lat: list[float] = Field(..., min_length=1)
     lon: list[float] = Field(..., min_length=1)
-    values: list[float] | None = None
+    values: list[Obs] | None = None
     labels: list[str] | None = None
     projection: Literal["equirectangular", "natural earth", "mercator", "orthographic", "robinson"] = "natural earth"
 
@@ -610,18 +610,18 @@ class SankeyInputs(Inputs):
 
 class BandInputs(Inputs):
     x: list[float] = Field(..., min_length=2)
-    mean: list[float] | None = None
-    lower: list[float] | None = None
-    upper: list[float] | None = None
-    samples: list[list[float]] | None = Field(None, description="ensemble: n_samples × len(x)")
+    mean: list[Obs] | None = None
+    lower: list[Obs] | None = None
+    upper: list[Obs] | None = None
+    samples: list[list[Obs]] | None = Field(None, description="ensemble: n_samples × len(x)")
     levels: list[float] = Field([0.5, 0.9], description="central interval probabilities (from samples)")
-    observed_x: list[float] | None = None
-    observed_y: list[float] | None = None
+    observed_x: list[Obs] | None = None
+    observed_y: list[Obs] | None = None
 
 
 class AnimationInputs(Inputs):
     t: list[float] | None = Field(None, description="time grid for mode 'trace'")
-    series: dict[str, list[float]] = {}
+    series: dict[str, list[Obs]] = {}
     particle_frames: list[dict[str, list[float]]] = Field([], description="mode 'particles': [{x:[...], y:[...]}] per frame")
     mode: Literal["trace", "particles"] = "trace"
     n_frames: int = Field(50, ge=2, le=MAX_FRAMES)
@@ -632,7 +632,7 @@ class Scatter3DInputs(Inputs):
     x: list[float] = Field(..., min_length=1)
     y: list[float] = Field(..., min_length=1)
     z: list[float] = Field(..., min_length=1)
-    color: list[float] | None = None
+    color: list[Obs] | None = None
     labels: tuple[str, str, str] = ("x", "y", "z")
 
 

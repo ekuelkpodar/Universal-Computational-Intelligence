@@ -13,20 +13,20 @@ from typing import Any, Literal
 
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy import optimize, sparse, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array
 
 # --------------------------------------------------------------------------- shared model pieces
 
 
-class VarSpec(BaseModel):
+class VarSpec(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(..., max_length=40)
     lower: float | None = Field(0.0, description="lower bound (None = -inf). Default 0 for LP-style models")
@@ -283,7 +283,7 @@ class RobustLPInputs(Inputs):
     n_monte_carlo: int = Field(2000, ge=0, le=100_000, description="uniform scenarios used to estimate feasibility")
 
 
-class RandomVar(BaseModel):
+class RandomVar(Spec):
     model_config = ConfigDict(extra="forbid")
     dist: Literal["normal", "uniform", "lognormal", "exponential", "triangular", "poisson"]
     params: dict[str, float] = Field(..., description="normal{mu,sigma} uniform{low,high} lognormal{mu,sigma} "
@@ -558,6 +558,8 @@ class OptimizationEngine(Engine):
         else:
             raise InputValidationError("give either an 'objective' expression with 'variables', or matrix form 'c'")
         n = len(c)
+        if n == 0:
+            raise InputValidationError("the objective has no variables")
         if not sparse.issparse(A_ub):
             A_ub = np.asarray(A_ub, float).reshape(-1, n)
         if not sparse.issparse(A_eq):

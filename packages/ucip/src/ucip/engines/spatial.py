@@ -797,7 +797,10 @@ class SpatialEngine(Engine):
                                "cell_centers_x0y0": [x0 + dx / 2, y0 + dy / 2],
                                "aspect_convention": "degrees clockwise from north, downslope direction; NaN on flats"}
         if p.zones is not None:
-            Z = np.asarray(p.zones)
+            try:
+                Z = np.asarray(p.zones)
+            except (TypeError, ValueError):
+                raise InputValidationError("zones must be a rectangular grid") from None
             if Z.shape != A.shape:
                 raise InputValidationError("zones must match array shape")
             out["zonal_statistics"] = {str(int(z)): {"count": int((Z == z).sum()), "mean": float(A[Z == z].mean()),

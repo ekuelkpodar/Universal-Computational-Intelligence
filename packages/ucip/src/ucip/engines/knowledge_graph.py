@@ -10,13 +10,13 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.safexml import check_xml
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 
 UCIP_NS = "https://applied-insight.org/ucip#"
 DATA_NS = "https://applied-insight.org/ucip/data#"
@@ -211,7 +211,7 @@ _FORBIDDEN_SPARQL = re.compile(r"\b(INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|COPY|MO
 
 
 # ----------------------------------------------------------------------------- input models
-class Triple(BaseModel):
+class Triple(Spec):
     s: str = Field(..., max_length=2000)
     p: str = Field(..., max_length=2000)
     o: str | float | int | bool = Field(..., description="object IRI/CURIE/name, or literal value")
@@ -260,20 +260,20 @@ class OntologyInputs(GraphSource):
     use_ucip_ontology_if_empty: bool = True
 
 
-class PGNode(BaseModel):
+class PGNode(Spec):
     id: str = Field(..., max_length=500)
     labels: list[str] = []
     properties: dict[str, Any] = {}
 
 
-class PGEdge(BaseModel):
+class PGEdge(Spec):
     source: str
     target: str
     type: str = "RELATED_TO"
     properties: dict[str, Any] = {}
 
 
-class PGFilter(BaseModel):
+class PGFilter(Spec):
     var: str
     property: str
     op: Literal["=", "!=", "<", "<=", ">", ">=", "contains", "in"] = "="
@@ -288,7 +288,7 @@ class PropertyGraphInputs(Inputs):
     limit: int = Field(1000, ge=1, le=10_000)
 
 
-class Record(BaseModel):
+class Record(Spec):
     id: str
     name: str = Field(..., max_length=500)
     attributes: dict[str, Any] = {}
@@ -304,7 +304,7 @@ class EntityResolutionInputs(Inputs):
     ground_truth: dict[str, str] | None = Field(None, description="record id -> true cluster id; enables precision/recall")
 
 
-class RelationTrigger(BaseModel):
+class RelationTrigger(Spec):
     predicate: str
     triggers: list[str] = Field(..., min_length=1, max_length=50)
     subject_types: list[str] | None = None
@@ -333,7 +333,7 @@ class EmbeddingInputs(Inputs):
     top_k: int = Field(5, ge=1, le=100)
 
 
-class Document(BaseModel):
+class Document(Spec):
     id: str
     label: str = ""
     description: str = ""

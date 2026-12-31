@@ -796,6 +796,9 @@ class CausalEngine(Engine):
         import pandas as pd
         import statsmodels.formula.api as smf
 
+        lens = {k: len(p.data[k]) for k in (p.unit, p.time, p.outcome, p.group) if k in p.data}
+        if len(set(lens.values())) > 1:
+            raise InputValidationError(f"data columns must have equal length: {lens}")
         df = pd.DataFrame({k: p.data[k] for k in (p.unit, p.time, p.outcome, p.group) if k in p.data})
         if df.shape[1] != 4:
             raise InputValidationError(f"data needs columns {p.unit}, {p.time}, {p.outcome}, {p.group}")
@@ -843,6 +846,9 @@ class CausalEngine(Engine):
         units = list(p.outcomes)
         if p.treated_unit not in units:
             raise InputValidationError("treated_unit not in outcomes")
+        lens = {u: len(p.outcomes[u]) for u in units}
+        if len(set(lens.values())) > 1:
+            raise InputValidationError(f"every unit needs an outcome series of the same length: {lens}")
         Ymat = np.array([as_array(p.outcomes[u], u, 1) for u in units])
         Tn = Ymat.shape[1]
         if p.treatment_index >= Tn:

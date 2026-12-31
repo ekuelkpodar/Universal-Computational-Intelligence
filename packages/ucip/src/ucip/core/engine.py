@@ -20,10 +20,10 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import AllowInfNan, BaseModel, ConfigDict, ValidationError
 
 from ucip.core.errors import (
     AlgorithmNotFoundError,
@@ -52,11 +52,16 @@ from ucip.core.schemas import (
 )
 from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, array_summary, stable_hash, to_jsonable
 
+# Observation data that may hold NaN (a missing value) or inf. Inputs reject non-finite floats elsewhere; an
+# algorithm that takes Obs handles them itself (missing-value policies, or its own finite checks and messages).
+Obs = Annotated[float, AllowInfNan()]
+
 
 class Inputs(BaseModel):
     """Base class for algorithm input models. Unknown fields are rejected."""
 
-    model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=False)
+    # NaN/inf are rejected in every float field (see ucip.core.schemas.Spec); fields that give them a meaning opt in
+    model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=False, allow_inf_nan=False)
 
 
 class EmptyInputs(Inputs):

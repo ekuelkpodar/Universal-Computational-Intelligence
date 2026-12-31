@@ -11,7 +11,7 @@ from pydantic import Field
 from scipy import signal
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
@@ -21,7 +21,7 @@ Window = Literal["hann", "hamming", "blackman", "boxcar", "flattop", "tukey"]
 
 
 class _Sig(Inputs):
-    signal: list[float] = Field(..., min_length=4, description="uniformly sampled signal")
+    signal: list[Obs] = Field(..., min_length=4, description="uniformly sampled signal")
     sampling_rate: float = Field(1.0, gt=0, description="samples per second (Hz)")
     unit: str = Field("", max_length=40, description="physical unit of the signal values, e.g. 'mV'")
 
@@ -110,7 +110,7 @@ class PeakInputs(_Sig):
 
 
 class XCorrInputs(_Sig):
-    other: list[float] = Field(..., min_length=4, description="second signal (same sampling rate)")
+    other: list[Obs] = Field(..., min_length=4, description="second signal (same sampling rate)")
     max_lag_s: float | None = Field(None, gt=0)
 
 
@@ -124,7 +124,7 @@ class FeatureInputs(_Sig):
 
 class LombScargleInputs(Inputs):
     times: list[float] = Field(..., min_length=4, description="sample times in seconds; any spacing, any order")
-    values: list[float | None] = Field(..., min_length=4, description="sample values; null or NaN marks a missing "
+    values: list[Obs | None] = Field(..., min_length=4, description="sample values; null or NaN marks a missing "
                                        "sample, which is dropped (with its time)")
     f_min: float | None = Field(None, gt=0, description="lowest frequency in Hz (default 1 / time span)")
     f_max: float | None = Field(None, gt=0, description="highest frequency in Hz (default the mean-rate pseudo-Nyquist "

@@ -24,12 +24,12 @@ from fractions import Fraction
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 
 MAX_FORMULA = 10_000
 MAX_NODES = 5_000
@@ -624,7 +624,7 @@ class SATInputs(Inputs):
                                        "(only for solvers that can be interrupted: " + ", ".join(INTERRUPTIBLE_SAT) + ")")
 
 
-class DomainSpec(BaseModel):
+class DomainSpec(Spec):
     type: Literal["int", "real", "bool"] = "int"
     min: float = -100
     max: float = 100

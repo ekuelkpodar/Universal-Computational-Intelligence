@@ -19,9 +19,10 @@ from pydantic import Field
 from scipy import integrate, optimize, stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
+from ucip.core.odeguard import NonFiniteDerivative, blowup_event, guard
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
@@ -75,7 +76,7 @@ class SSMInputs(Inputs):
     R: Cov = Field(..., description="measurement-noise covariance")
     x0: list[float] = Field(..., description="prior mean of the state at the first observation time")
     P0: Cov = Field(..., description="prior covariance at the first observation time")
-    observations: list[list[float | None]] = Field(..., min_length=1, max_length=100_000,
+    observations: list[list[Obs | None]] = Field(..., min_length=1, max_length=100_000,
                                                    description="T x p observations (None = missing)")
     x_true: list[list[float]] | None = Field(None, description="optional true states (T x n) for RMSE / NEES")
 
@@ -387,7 +388,7 @@ class PFInputs(SSMInputs):
 
 
 class FusionMeasurement(Inputs):
-    value: list[float]
+    value: list[Obs]
     covariance: Cov
     observation_matrix: list[list[float]] | None = Field(None, description="H mapping the state to this sensor (default I)")
     name: str | None = None
@@ -405,7 +406,7 @@ class ThreeDVarInputs(Inputs):
     state_vars: list[str] = Field(..., min_length=1, max_length=2000)
     background: list[float]
     B: Cov
-    observations: list[float | None]
+    observations: list[Obs | None]
     R: Cov
     observation_matrix: list[list[float]] | None = None
     observation: dict[str, str] | None = None
@@ -429,7 +430,7 @@ class ODEAssimInputs(Inputs):
     x0_std: float | list[float]
     t0: float = 0.0
     t_obs: list[float] = Field(..., min_length=1, max_length=20_000)
-    observations: dict[str, list[float | None]] = Field(..., description="state name -> values at t_obs")
+    observations: dict[str, list[Obs | None]] = Field(..., description="state name -> values at t_obs")
     obs_std: float | dict[str, float] = Field(..., description="measurement noise std (scalar or per observed state)")
     process_noise_std: float | list[float] = Field(0.0, description="additive state noise std per unit time")
     n_ensemble: int = Field(100, ge=5, le=5000)
@@ -1218,9 +1219,12 @@ class DataAssimilationEngine(Engine):
                 P[i] = E[n + j]
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                sol = integrate.solve_ivp(rhs_ens, (t_a, t_b), E[:n].ravel(), args=(P,), method="LSODA",
-                                          rtol=1e-6, atol=1e-9)
-            if not sol.success or not np.all(np.isfinite(sol.y[:, -1])):
+                try:
+                    sol = integrate.solve_ivp(guard(rhs_ens), (t_a, t_b), E[:n].ravel(), args=(P,), method="LSODA",
+                                              rtol=1e-6, atol=1e-9, events=blowup_event())
+                except NonFiniteDerivative as exc:
+                    raise InputValidationError(f"ODE integration failed between t={t_a} and t={t_b}: {exc}") from None
+            if sol.status != 0 or not np.all(np.isfinite(sol.y[:, -1])):
                 raise InputValidationError(f"ODE integration failed between t={t_a} and t={t_b}: {sol.message}")
             En = E.copy()
             En[:n] = sol.y[:, -1].reshape(n, N)

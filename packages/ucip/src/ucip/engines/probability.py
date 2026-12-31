@@ -8,7 +8,7 @@ import itertools
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy import optimize, stats
 from scipy.special import logsumexp
 
@@ -16,7 +16,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
 CONTINUOUS = {
@@ -229,7 +229,7 @@ class ISInputs(Inputs):
     level: float = Field(0.95, gt=0, lt=1)
 
 
-class BNNode(BaseModel):
+class BNNode(Spec):
     model_config = ConfigDict(extra="forbid")
     states: list[str] = Field(..., min_length=2, max_length=50)
     parents: list[str] = []
@@ -736,7 +736,10 @@ class ProbabilityEngine(Engine):
                 if par not in nodes:
                     raise InputValidationError(f"{name}: unknown parent '{par}'")
             n_cfg = int(np.prod([len(nodes[q].states) for q in nd.parents])) if nd.parents else 1
-            cpt = np.asarray(nd.cpt, dtype=float)
+            try:
+                cpt = np.asarray(nd.cpt, dtype=float)
+            except (TypeError, ValueError):
+                raise InputValidationError(f"{name}: cpt must be a rectangular numeric table") from None
             if cpt.shape != (n_cfg, len(nd.states)):
                 raise InputValidationError(f"{name}: cpt must have shape ({n_cfg}, {len(nd.states)}), got {cpt.shape}")
             if np.any(cpt < 0) or not np.allclose(cpt.sum(1), 1, atol=1e-6):

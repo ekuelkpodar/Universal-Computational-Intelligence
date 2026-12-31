@@ -402,9 +402,12 @@ class GameTheoryEngine(Engine):
                assumptions=RATIONALITY)
     def n_player_pure_nash(self, p: NPlayerInputs, ctx) -> Out:
         """All pure-strategy Nash equilibria of a small n-player normal-form game."""
-        U = np.asarray(p.payoffs, dtype=float)
+        try:
+            U = np.asarray(p.payoffs, dtype=float)
+        except (TypeError, ValueError):
+            raise InputValidationError("payoffs must be a rectangular numeric array (n_players, s_1, ..., s_n)") from None
         n = U.shape[0]
-        if U.ndim != n + 1:
+        if U.size == 0 or U.ndim != n + 1:
             raise InputValidationError("payoffs must have shape (n_players, s_1, ..., s_n)")
         if U[0].size > 2_000_000:
             raise InputValidationError("too many strategy profiles")

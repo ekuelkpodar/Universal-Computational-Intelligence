@@ -14,27 +14,27 @@ from typing import Any, Literal
 
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import optimize, stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.engines._shared import as_array, downsample
 
 
 # ============================================================================= definition schema
-class Sensor(BaseModel):
+class Sensor(Spec):
     name: str = Field(..., pattern=r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
     expression: str = Field(..., max_length=500, description="observation h(x, p, u, t), e.g. 'x' or 'sqrt(x^2 + v^2)'")
     noise_std: float = Field(..., gt=0)
     unit: str | None = None
 
 
-class HealthThreshold(BaseModel):
+class HealthThreshold(Spec):
     name: str
     expression: str = Field(..., max_length=500, description="health indicator evaluated on the (estimated) state")
     min: float | None = None
@@ -42,14 +42,14 @@ class HealthThreshold(BaseModel):
     severity: Literal["info", "warning", "critical"] = "warning"
 
 
-class Asset(BaseModel):
+class Asset(Spec):
     id: str
     type: str = "asset"
     description: str = ""
     state_variables: list[str] = Field([], description="subset of the twin state variables belonging to this asset")
 
 
-class TwinDefinition(BaseModel):
+class TwinDefinition(Spec):
     """Versioned digital-twin definition (content-hashed)."""
 
     name: str = Field(..., max_length=200)
@@ -283,7 +283,7 @@ class VersionInputs(TwinInputs):
     other: TwinDefinition | None = Field(None, description="second definition to diff against")
 
 
-class Fault(BaseModel):
+class Fault(Spec):
     type: Literal["sensor_bias", "sensor_drift", "sensor_stuck", "parameter_step", "sensor_noise_increase"]
     target: str = Field(..., description="sensor name (sensor faults) or parameter name (parameter_step)")
     magnitude: float = 0.0
@@ -301,7 +301,7 @@ class StreamInputs(TwinInputs):
 
 class AssimilationInputs(TwinInputs):
     t: list[float] = Field(..., min_length=1, max_length=200_000)
-    measurements: dict[str, list[float | None]]
+    measurements: dict[str, list[Obs | None]]
     x0: dict[str, float] | None = Field(None, description="initial estimate (default: twin initial_state)")
     P0_std: dict[str, float] | float = Field(1.0, description="initial state std (scalar or per state)")
     max_step: float = Field(0.01, gt=0, description="RK4 step for prediction between samples")
@@ -329,7 +329,7 @@ class StepInputs(TwinInputs):
 
 class CalibrationInputs(TwinInputs):
     t: list[float] = Field(..., min_length=3, max_length=100_000)
-    measurements: dict[str, list[float | None]]
+    measurements: dict[str, list[Obs | None]]
     fit_parameters: list[str] = Field(..., min_length=1, max_length=20)
     bounds: dict[str, tuple[float, float]] = {}
     fit_initial_state: list[str] = []
@@ -339,7 +339,7 @@ class CalibrationInputs(TwinInputs):
 
 class MaintenanceInputs(Inputs):
     t: list[float] = Field(..., min_length=5, max_length=100_000)
-    health_indicator: list[float]
+    health_indicator: list[Obs]
     failure_threshold: float
     direction: Literal["decreasing", "increasing"] = "decreasing"
     models: list[Literal["linear", "exponential"]] = ["linear", "exponential"]
@@ -348,7 +348,7 @@ class MaintenanceInputs(Inputs):
     horizon_factor: float = Field(20.0, gt=1, description="search for threshold crossing up to this multiple of the observed span")
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     name: str
     parameters: dict[str, float] = {}
     inputs: dict[str, str] = {}

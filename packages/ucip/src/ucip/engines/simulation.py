@@ -11,7 +11,7 @@ import math
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import integrate, special, stats
 from scipy.stats import qmc
 
@@ -19,7 +19,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import downsample, ode_rhs
 
 MAX_LOG = 200_000
@@ -122,7 +122,7 @@ def _compile(exprs: dict[str, str], names: list[str]) -> dict[str, Any]:
 DISTS = Literal["normal", "uniform", "lognormal", "triangular", "exponential", "beta", "gamma", "constant"]
 
 
-class Distribution(BaseModel):
+class Distribution(Spec):
     dist: DISTS = "normal"
     mean: float | None = None
     std: float | None = Field(None, ge=0)
@@ -202,7 +202,7 @@ class ReplayInputs(Inputs):
     checkpoint_time: float | None = Field(None, ge=0, description="also report the system state at this time")
 
 
-class EventSpec(BaseModel):
+class EventSpec(Spec):
     expression: str = Field(..., description="zero-crossing function of t, states and parameters, e.g. 'x - 10'")
     terminal: bool = True
     direction: Literal[-1, 0, 1] = 0
@@ -256,7 +256,7 @@ class SweepInputs(Inputs):
     method: Literal["RK45", "LSODA", "DOP853", "BDF"] = "LSODA"
 
 
-class DiscreteEvent(BaseModel):
+class DiscreteEvent(Spec):
     updates: dict[str, str] = Field(..., description="state -> new value expression, e.g. {'x': 'x + dose'}")
     time: float | None = None
     start: float | None = None
@@ -285,7 +285,7 @@ class HybridInputs(Inputs):
     rtol: float = Field(1e-9, gt=0, lt=1)
 
 
-class SubModel(BaseModel):
+class SubModel(Spec):
     equations: dict[str, str]
     initial_conditions: dict[str, float]
 
@@ -433,12 +433,14 @@ class SimulationEngine(Engine):
         try:
             c, horizon, warmup = int(lg["servers"]), float(lg["horizon"]), float(lg["warmup"])
             cust = [(int(i), float(a), float(s)) for i, a, s in lg["customers"]]
-        except (KeyError, TypeError, ValueError) as exc:
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise InputValidationError(f"malformed event_log: {exc}") from None
         if lg.get("truncated"):
             raise InputValidationError("cannot replay a truncated event log")
         if len(cust) > MAX_LOG or c < 1:
             raise InputValidationError("event log too large or invalid server count")
+        if not horizon > 0 or warmup < 0 or warmup >= horizon:
+            raise InputValidationError("event_log needs horizon > 0 and 0 <= warmup < horizon")
         arr = [a for _, a, _ in cust]
         if any(b < a for a, b in zip(arr, arr[1:], strict=False)):
             raise InputValidationError("arrival times must be non-decreasing")
@@ -637,6 +639,9 @@ class SimulationEngine(Engine):
     def parameter_sweep(self, p: SweepInputs, ctx) -> Out:
         """Full-factorial parameter sweep of an ODE model with per-run summary metrics (final, max, argmax, mean)."""
         state = list(p.initial_conditions)
+        empty = [k for k, v in p.grid.items() if len(v) == 0]
+        if empty:
+            raise InputValidationError(f"grid entries need at least one value: {empty}")
         all_params = {**p.parameters, **{k: v[0] for k, v in p.grid.items() if k not in p.parameters}}
         names = ["t", *state, *all_params]
         if set(p.equations) != set(state):

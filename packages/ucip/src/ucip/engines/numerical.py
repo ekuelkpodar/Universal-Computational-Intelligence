@@ -48,8 +48,8 @@ class ODEInputs(Inputs):
 
 class QuadInputs(Inputs):
     expression: str = Field(..., description="integrand in variable x, e.g. 'exp(-x^2)'")
-    lower: float
-    upper: float
+    lower: float = Field(..., allow_inf_nan=True, description="lower limit; -inf for an improper integral")
+    upper: float = Field(..., allow_inf_nan=True, description="upper limit; inf for an improper integral")
     epsabs: float = 1e-10
     epsrel: float = 1e-10
 
@@ -271,6 +271,8 @@ class NumericalEngine(Engine):
     @algorithm("quad", inputs=QuadInputs, capabilities=["numerical_integration"], backend="scipy.integrate.quad (QUADPACK)")
     def quad(self, p: QuadInputs, ctx) -> Out:
         """Adaptive Gauss-Kronrod quadrature with error estimate."""
+        if np.isnan(p.lower) or np.isnan(p.upper):
+            raise InputValidationError("integration limits must be numbers (+-inf allowed for improper integrals)")
         fn = compile_numeric(parse_expression(p.expression, ["x"]), ["x"])
         val, err = integrate.quad(lambda x: float(fn(x)), p.lower, p.upper, epsabs=p.epsabs, epsrel=p.epsrel, limit=500)
         out = Out({"value": val, "abs_error_estimate": err})
@@ -329,6 +331,10 @@ class NumericalEngine(Engine):
         else:
             raise InputValidationError("provide A (dense) or coo (sparse)")
         b = as_array(p.b, "b", 1)
+        if b.shape != (A.shape[0],):
+            raise InputValidationError(f"b has {b.size} entries for {A.shape[0]} rows of A")
+        if p.method not in ("direct", "lsqr") and A.shape[0] != A.shape[1]:
+            raise InputValidationError(f"method '{p.method}' needs a square A (got {A.shape[0]} x {A.shape[1]})")
         info = 0
         if p.method == "direct":
             x = spla.spsolve(A.tocsc(), b) if A.shape[0] == A.shape[1] else spla.lsqr(A, b, atol=p.tol)[0]
@@ -497,6 +503,9 @@ class NumericalEngine(Engine):
         names = ["x", *p.variables, *p.parameters]
         fns = [compile_numeric(parse_expression(p.equations[v], names), names) for v in p.variables]
         bnames = [f"ya_{v}" for v in p.variables] + [f"yb_{v}" for v in p.variables] + list(p.parameters)
+        if len(p.boundary) != len(p.variables) + len(p.parameters):
+            raise InputValidationError(f"need {len(p.variables) + len(p.parameters)} boundary conditions (one per "
+                                       f"variable plus one per unknown parameter), got {len(p.boundary)}")
         bfns = [compile_numeric(parse_expression(b, bnames), bnames) for b in p.boundary]
         pv = list(p.parameters.values())
 

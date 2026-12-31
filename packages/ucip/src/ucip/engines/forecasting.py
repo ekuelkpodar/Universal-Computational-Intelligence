@@ -482,6 +482,8 @@ class ForecastingEngine(Engine):
         from statsmodels.tsa.api import VAR
 
         names = list(p.series)
+        if len({len(v) for v in p.series.values()}) > 1:
+            raise InputValidationError(f"series must have equal length: { {k: len(v) for k, v in p.series.items()} }")
         Y = np.column_stack([as_array(p.series[k], k, 1) for k in names])
         if len(Y) < 3 * p.max_lags + 10:
             raise InputValidationError("series too short for max_lags")
@@ -511,6 +513,8 @@ class ForecastingEngine(Engine):
     def hierarchical(self, p: HierInputs, ctx) -> Out:
         """Coherent forecasts for a total and its components (bottom-up and OLS projection)."""
         names = list(p.bottom)
+        if len({len(v) for v in p.bottom.values()}) > 1:
+            raise InputValidationError(f"bottom series must have equal length: { {k: len(v) for k, v in p.bottom.items()} }")
         B = np.column_stack([as_array(p.bottom[k], k, 1) for k in names])
         n, k = B.shape
         if p.holdout >= n - 4:

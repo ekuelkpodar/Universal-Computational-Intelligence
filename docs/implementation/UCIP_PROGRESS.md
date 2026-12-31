@@ -1249,7 +1249,7 @@ workbench shows "stochastic (set a seed)" for them, and seedless requests are no
 `tests/unit/test_determinism_flags.py` repeats the scan, so a new algorithm cannot reintroduce the mismatch.
 Randomness reached only through helpers is still caught at run time by the unseeded-draw count.
 
-### Full suites at 8cfd669, bc96191, 9aaf82d, 892bc30 and 654b0fb
+### Full suites at 8cfd669, bc96191, 9aaf82d, 892bc30, 654b0fb and the input-hardening commit
 
 Both runs used PostgreSQL, on trees left unchanged during the run.
 * **8cfd669 (trace19):** every test passed (exit 0); the coverage check reported the 1 problem described
@@ -1262,6 +1262,9 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
   registry was not regenerated from this trace; the next commit was run in full, and its trace was used.
 * **654b0fb (trace23):** every test passed (exit 0); 443 of 443 executed, 0 problems, only E5 xfailed. The
   registry was regenerated from this trace.
+* **Input-hardening commit (trace24, run on the working tree before committing; only this ledger changed
+  afterwards):** every test passed (exit 0); 443 of 443 executed, 0 problems, only E5 xfailed. The registry was
+  regenerated from this trace.
 
 ### Material created by the non_negative clamp
 
@@ -1417,7 +1420,7 @@ Note on the e331b11 run: `digital_twin.py` was edited for about a minute near 5%
 Regenerated with `scripts/check_coverage.py --write` from a full local run of the suite (CI environment, Python
 3.12, row-level-security tests on PostgreSQL), not edited by hand. Result: 442 of 442 algorithms executed by at
 least one test, 0 problems, one known failure (E5). The trace came from the working tree that became 37a6136, run
-before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d and 654b0fb (443 algorithms), each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
+before that commit's tolerance change, which touches no algorithm. Regenerated again from full runs at 84dc183, a9f5b44, edbee4c, 5057ac1, 315d39f, b1d87ed, e331b11, dc58e87, 81eb44a, bc96191, 9aaf82d, 654b0fb and the input-hardening commit (443 algorithms), each on a tree left unchanged during the run: 442 of 442 executed, 0 problems, only E5 xfailed.
 
 ### Algorithms no test executed (5, now 0)
 
@@ -1472,3 +1475,75 @@ The remaining audit hits were false positives:
 
 * symbolic `assumptions`, which a decorator applies;
 * `particle_filter.observation_noise`, a one-value Literal that documents the model.
+
+### Input hardening from a fuzz run over recorded inputs
+
+**Method.** A pytest plugin recorded the smallest successful inputs of 440 of the 443 algorithms while the
+engine and acceptance tests ran. A fuzzer then applied one change at a time to each input, 4,892 cases in all:
+* an empty list;
+* a list one element short;
+* a ragged matrix;
+* NaN or inf in a list;
+* NaN, inf, 0 or -1 in a scalar.
+
+It recorded internal exceptions (anything but a UCIP error), runs that took more than 30 s, and runs that
+succeeded but produced non-finite output. The harness is a local scratch tool and is not committed; the
+regression tests below are.
+
+**First run.**
+* 230 internal crashes in 80 algorithms, mostly `ValueError`, `OverflowError`, `KeyError`, `LinAlgError`,
+  `ZeroDivisionError` and `IndexError`.
+* 23 runs that did not finish, for example ODE solvers given `t_span=[0, inf]` or a parameter that sent the
+  solver into endless step reduction.
+* 84 runs given inf that "succeeded" with non-finite results.
+
+**Fixes.**
+* **Non-finite floats rejected at the boundary.** `Inputs` sets `allow_inf_nan=False`, and a new `Spec` base
+  does the same for the 51 nested specs in engines and discovery and for the system definitions in
+  `core.systems`.
+* **Opt-ins where NaN or inf has a meaning.** Observation data takes `Obs`: series, signals, observation
+  matrices and plot data whose engines treat NaN as missing or check values themselves with specific messages.
+  The `quad` limits accept ±inf for improper integrals but reject NaN.
+  `test_every_input_model_and_nested_spec_rejects_non_finite_floats` walks every registered input model, so
+  a new nested model cannot slip through.
+* **Undefined expressions.** `compile_numeric` rejects an expression that becomes `zoo` or `nan` after
+  substitution, such as `P/K` with `K = 0`. It previously crashed in the SymPy printer with
+  `KeyError: 'ComplexInfinity'` in system dynamics and the digital twin.
+* **ODE guard.** `ucip.core.odeguard` raises at once on a non-finite derivative and stops integration when the
+  state exceeds 1e100. It is used in the ensemble ODE assimilation and in POM sampling, where the four
+  timeouts now finish in under 9 s.
+* **Node ids.** Graph and temporal-network node ids are free-form, so the finite-float rule does not reach
+  them; NaN or inf ids are now rejected explicitly.
+* **Length, emptiness and raggedness checks** with clear messages in:
+  * agent-based batch runs;
+  * distribution drift;
+  * DiD and synthetic control;
+  * LQR and MPC;
+  * the POMDP;
+  * risk-sensitive decisions;
+  * VAR and hierarchical forecasting;
+  * n-player Nash;
+  * entropy;
+  * Bayesian linear-Gaussian inversion;
+  * BVP and linear solve;
+  * LP;
+  * Bayesian network CPTs;
+  * restoration ordering;
+  * SINDy and ensemble SINDy validation data;
+  * parameter sweeps;
+  * queue replay;
+  * raster zones;
+  * experiment design bounds.
+
+**Second run, same 4,892 cases.** 14 internal errors, 0 timeouts and 1 non-finite success remained. The
+queue-replay, parameter-sweep, raster and design-bounds cases among them were fixed after that run (not
+re-fuzzed; checked by direct calls). The rest raise informative library messages and are left as they are:
+* python-control dimension errors in LQG;
+* sklearn's own check of free-form estimator `params`;
+* a bargaining frontier with too few points;
+* a root bracket under a negative carrying capacity.
+
+The run_experiment case that succeeded with inf in a factor bound is not resolved.
+
+**Tests.** `tests/unit/test_non_finite_inputs.py` has 6 tests and `tests/unit/test_malformed_inputs.py` has
+13. Each malformed case asserts the intended message, so a rejection for an unrelated reason cannot pass.

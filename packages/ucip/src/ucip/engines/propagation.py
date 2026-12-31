@@ -12,13 +12,13 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, optimize, sparse, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.systems import GraphInput, MultilayerNetwork, TemporalNetwork
 from ucip.engines._shared import as_array, build_graph, downsample, graph_viz, is_weighted, motter_lai
 
@@ -331,7 +331,7 @@ class MultilayerEpidemicInputs(Inputs):
     runs: int = Field(30, ge=1, le=500)
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     name: str
     vaccinate_random: float = Field(0.0, ge=0, le=1)
     vaccinate_degree: float = Field(0.0, ge=0, le=1, description="fraction of highest-degree nodes immunised")

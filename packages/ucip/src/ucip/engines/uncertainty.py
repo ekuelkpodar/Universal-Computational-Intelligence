@@ -11,18 +11,18 @@ from typing import Literal
 import numpy as np
 import sympy as sp
 from numpy.polynomial import hermite_e, legendre
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy import stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array
 
 
-class Dist(BaseModel):
+class Dist(Spec):
     """Input distribution. Parameters by type: normal(mean, std); uniform(low, high); lognormal(mu, sigma of log);
     triangular(low, mode, high); beta(a, b, low=0, high=1); gamma(shape, scale); constant(value)."""
 

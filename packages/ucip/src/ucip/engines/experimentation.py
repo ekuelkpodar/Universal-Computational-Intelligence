@@ -256,6 +256,9 @@ def make_design(factors: dict[str, list[Any]], design: str, rng: np.random.Gener
         U = rng.random((n_samples, d))
     lo = np.array([factors[k][0] for k in names], float)
     hi = np.array([factors[k][1] for k in names], float)
+    bad = [k for k, a, b in zip(names, lo, hi, strict=True) if not (np.isfinite(a) and np.isfinite(b) and a < b)]
+    if bad:
+        raise InputValidationError(f"continuous factors need finite bounds [low, high] with low < high: {bad}")
     X = qmc.scale(U, lo, hi)
     meta["discrepancy_cd2"] = float(qmc.discrepancy(U))
     return [{k: float(x) for k, x in zip(names, row, strict=True)} for row in X], meta

@@ -10,7 +10,7 @@ from pydantic import Field
 from scipy import stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array
@@ -115,7 +115,7 @@ class TestInputs(Inputs):
 
 class RegressionInputs(Inputs):
     X: dict[str, list[float]] = Field(..., description="predictor name -> values")
-    y: list[float]
+    y: list[Obs]
     model: Literal["ols", "logistic", "glm"] = "ols"
     family: Literal["gaussian", "binomial", "poisson", "gamma"] = "gaussian"
     add_intercept: bool = True
@@ -148,7 +148,7 @@ class NonlinearRegressionInputs(Inputs):
     model: str = Field(..., max_length=2000, description="expression for y in the predictors and parameters, e.g. "
                        "'b1*(1 - exp(-b2*x))' (parsed by the safe expression parser, never eval)")
     X: dict[str, list[float]] = Field(..., min_length=1, max_length=20, description="predictor name -> values")
-    y: list[float] = Field(..., min_length=2, max_length=MAX_N)
+    y: list[Obs] = Field(..., min_length=2, max_length=MAX_N)
     start: dict[str, float] = Field(..., min_length=1, max_length=50, description="parameter name -> starting value")
     method: Literal["lm", "trf"] = Field("lm", description="lm: MINPACK Levenberg-Marquardt; trf: trust-region reflective")
     max_evaluations: int = Field(20_000, ge=10, le=1_000_000)
@@ -175,8 +175,8 @@ class PowerInputs(Inputs):
 
 
 class BootstrapInputs(Inputs):
-    x: list[float] = Field(..., min_length=3)
-    y: list[float] | None = Field(None, description="second sample (paired) for correlation / mean difference")
+    x: list[Obs] = Field(..., min_length=3)
+    y: list[Obs] | None = Field(None, description="second sample (paired) for correlation / mean difference")
     statistic: Literal["mean", "median", "std", "var", "trimmed_mean", "pearson_r", "mean_difference"] = "mean"
     method: Literal["percentile", "basic", "BCa"] = "BCa"
     n_resamples: int = Field(5000, ge=100, le=100_000)
@@ -190,14 +190,14 @@ class MultipleTestingInputs(Inputs):
 
 
 class FitInputs(Inputs):
-    x: list[float] = Field(..., min_length=5)
+    x: list[Obs] = Field(..., min_length=5)
     candidates: list[str] = Field(["norm", "lognorm", "expon", "gamma", "weibull_min"], min_length=1, max_length=14)
 
 
 class EffectInputs(Inputs):
-    x: list[float] | None = None
-    y: list[float] | None = None
-    groups: list[list[float]] | None = None
+    x: list[Obs] | None = None
+    y: list[Obs] | None = None
+    groups: list[list[Obs]] | None = None
 
 
 class StatisticalEngine(Engine):

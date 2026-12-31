@@ -12,14 +12,14 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, optimize, sparse, special, stats
 from scipy.sparse.csgraph import connected_components
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.systems import GraphInput
 from ucip.engines._shared import build_graph, motter_lai
 
@@ -188,7 +188,7 @@ class RedundancyInputs(Inputs):
     exact_connectivity_max_nodes: int = Field(2000, ge=10, le=20_000)
 
 
-class Block(BaseModel):
+class Block(Spec):
     type: Literal["component", "series", "parallel", "k_out_of_n"] = "component"
     name: str | None = None
     reliability: float | None = Field(None, ge=0, le=1, description="fixed probability of working")
@@ -233,7 +233,7 @@ class DependencyInputs(Inputs):
     top_k: int = Field(20, ge=1, le=1000)
 
 
-class StressScenario(BaseModel):
+class StressScenario(Spec):
     name: str
     remove_nodes: list[Any] = []
     remove_edges: list[tuple[Any, Any]] = []
@@ -1164,6 +1164,8 @@ class ResilienceEngine(Engine):
                     v["optimality_gap"] = res["exact"]["area"] - v["area"]  # >= 0: no schedule beats the optimum
         for s, v in res.items():
             out.check(f"{s}_restores_baseline", abs(v["curve"][-1] - base_perf) < 1e-9, float(v["curve"][-1]))
+        if not res:
+            raise InputValidationError("give at least one restoration strategy")
         steps = np.arange(len(next(iter(res.values()))["curve"]))
         out.visualizations.append(viz.line("Restoration curves", steps, {k: v["curve"] for k, v in res.items()}, "step", "performance", mode="lines+markers"))
         return out

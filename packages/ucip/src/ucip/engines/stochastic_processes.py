@@ -13,7 +13,7 @@ from typing import Any, Literal
 import networkx as nx
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, linalg, stats
 from scipy.special import logsumexp
 
@@ -21,7 +21,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.systems import GraphInput
 from ucip.engines._shared import as_array, downsample
 
@@ -198,7 +198,7 @@ class BirthDeathInputs(Inputs):
     n_grid: int = Field(200, ge=10, le=5000)
 
 
-class Reaction(BaseModel):
+class Reaction(Spec):
     reactants: dict[str, int] = {}
     products: dict[str, int] = {}
     rate: float = Field(..., ge=0)

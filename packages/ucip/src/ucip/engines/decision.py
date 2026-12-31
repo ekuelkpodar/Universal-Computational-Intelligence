@@ -10,13 +10,13 @@ from __future__ import annotations
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from scipy import optimize
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus
+from ucip.core.schemas import ImplementationStatus, Spec
 from ucip.engines._shared import as_array
 
 # Saaty random consistency index (n = 1..15)
@@ -197,12 +197,14 @@ class POMDPInputs(Inputs):
 
     @model_validator(mode="after")
     def _size(self):
+        if not self.transitions or not self.transitions[0]:
+            raise ValueError("transitions must be a non-empty A x S x S array")
         if len(self.transitions[0]) > 8:
             raise ValueError("POMDP solver restricted to <= 8 states (tiny problems)")
         return self
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str
     probability: float | None = Field(None, ge=0, le=1)
@@ -215,7 +217,7 @@ class ScenarioInputs(Inputs):
     regret_tolerance: float = Field(0.1, ge=0, description="satisficing: within this fraction of the scenario-best payoff")
 
 
-class Intervention(BaseModel):
+class Intervention(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str
     costs: list[float] = Field(..., max_length=500, description="cost per period, period 0 first")
@@ -513,6 +515,9 @@ class DecisionEngine(Engine):
     def risk_sensitive(self, p: RiskInputs, ctx) -> Out:
         """Expected value, variance, VaR, CVaR (expected shortfall) and certainty equivalents per action."""
         rows = {}
+        empty = [a for a, xs in p.outcomes.items() if len(xs) == 0]
+        if empty:
+            raise InputValidationError(f"actions with no outcomes: {empty}")
         for a, xs in p.outcomes.items():
             x = as_array(xs, f"outcomes[{a}]", 1)
             if p.probabilities and a in p.probabilities:

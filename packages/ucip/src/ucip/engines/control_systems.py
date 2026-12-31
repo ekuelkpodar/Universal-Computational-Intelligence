@@ -12,21 +12,21 @@ import warnings
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import linalg, optimize
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
 SAFETY_NOTE = "Simulation only: never connect these results directly to a real or safety-critical system."
 Matrix = list[list[float]]
 
 
-class SystemSpec(BaseModel):
+class SystemSpec(Spec):
     """An LTI system as a SISO transfer function (num/den, descending powers) or a state-space model (A, B, C, D)."""
 
     num: list[float] | None = Field(None, max_length=50)
@@ -854,6 +854,8 @@ class ControlSystemsEngine(Engine):
                              "newton_refinement_steps": {"python_control": steps_s, "scipy": steps_x}}
         if p.x0 is not None:
             x0 = as_array(p.x0, "x0", 1)
+            if x0.shape != (S.shape[0],):
+                raise InputValidationError(f"x0 has {x0.size} entries for {S.shape[0]} states")
             o["optimal_cost_from_x0"] = float(x0 @ S @ x0)
             if disc:
                 xs = [x0]
@@ -921,6 +923,8 @@ class ControlSystemsEngine(Engine):
             raise InputValidationError("Q must be n x n and R m x m")
         x0 = as_array(p.x0, "x0", 1)
         xr = as_array(p.x_ref, "x_ref", 1) if p.x_ref is not None else np.zeros(n)
+        if x0.shape != (n,) or xr.shape != (n,):
+            raise InputValidationError(f"x0 and x_ref need {n} entries (got {x0.size} and {xr.size})")
         ur = np.linalg.lstsq(B, (np.eye(n) - A) @ xr, rcond=None)[0]
         if np.linalg.norm((np.eye(n) - A) @ xr - B @ ur) > 1e-6 * max(1, np.linalg.norm(xr)):
             raise InputValidationError("x_ref is not an equilibrium reachable with constant input")

@@ -24,6 +24,17 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+
+class Spec(BaseModel):
+    """Base for nested input specifications (parameters, priors, sub-models, graphs).
+
+    Like the top-level algorithm inputs, NaN and infinite floats are rejected: a non-finite number in an input is
+    almost always a mistake, and it otherwise surfaces as an internal library error, a hang or a NaN result.
+    Fields where infinity or a missing-value NaN has a meaning opt in with ``Field(allow_inf_nan=True)``.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
 class ImplementationStatus(str, Enum):
     """Honest maturity label attached to every engine and algorithm."""
 

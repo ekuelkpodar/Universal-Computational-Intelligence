@@ -18,12 +18,12 @@ from __future__ import annotations
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.discovery.pom import Pattern, Prior, run_pom
 
 
@@ -39,7 +39,7 @@ class POMInputs(Inputs):
     accept_quantile: float = Field(0.05, gt=0, le=0.5)
 
 
-class Candidate(BaseModel):
+class Candidate(Spec):
     name: str
     error: float = Field(..., description="held-out error (lower is better)")
     complexity: float = Field(..., ge=0)

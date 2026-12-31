@@ -10,16 +10,16 @@ import math
 from typing import Any, Literal
 
 import networkx as nx
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
-from ucip.core.schemas import SCHEMA_VERSION, new_id, utcnow
+from ucip.core.schemas import SCHEMA_VERSION, Spec, new_id, utcnow
 
 
-class _Versioned(BaseModel):
+class _Versioned(Spec):
     schema_version: str = SCHEMA_VERSION
 
 
-class Quantity(BaseModel):
+class Quantity(Spec):
     value: float | list[float] | None = None
     unit: str | None = Field(None, description="UCUM / SI unit string, e.g. 'm/s'")
     uncertainty: float | None = None
@@ -102,7 +102,19 @@ class NetworkDefinition(_Versioned):
                    attributes=dict(g.graph))
 
 
-class GraphInput(BaseModel):
+def _check_node_ids(edges, nodes, what: str) -> None:
+    """Node ids are free-form (Any), so the finite-float rule does not reach them: a NaN id never equals itself
+    and breaks every lookup, and an infinite id is never meant."""
+    for e in edges or []:
+        for v in tuple(e)[:2]:
+            if isinstance(v, float) and not math.isfinite(v):
+                raise ValueError(f"{what}: node id {v!r} is not a usable node identifier")
+    for v in nodes or []:
+        if isinstance(v, float) and not math.isfinite(v):
+            raise ValueError(f"{what}: node id {v!r} is not a usable node identifier")
+
+
+class GraphInput(Spec):
     """Lightweight graph input used by engine algorithms: edge list with optional per-edge weights.
 
     Edges may mix ``[u, v]`` and ``[u, v, w]``; an edge without a weight counts as weight 1 in weighted
@@ -118,6 +130,11 @@ class GraphInput(BaseModel):
         None, description="{node_id: {attribute: scalar}}")
     edge_attributes: dict[str, dict[str, float | int | str | bool]] | None = Field(
         None, description="{'u|v': {attribute: scalar}}; 'weight' here is rejected (give it in the edge list)")
+
+    @model_validator(mode="after")
+    def _finite_node_ids(self):
+        _check_node_ids(self.edges, self.nodes, "graph")
+        return self
 
     def to_networkx(self) -> nx.Graph:
         g = nx.DiGraph() if self.directed else nx.Graph()
@@ -156,6 +173,11 @@ class TemporalNetwork(_Versioned):
     events: list[tuple[Any, Any, float]] = []
     directed: bool = False
     nodes: list[Any] | None = None
+
+    @model_validator(mode="after")
+    def _finite_node_ids(self):
+        _check_node_ids(self.events, self.nodes, "temporal network")
+        return self
 
     def snapshots(self, window: float, t0: float | None = None) -> list[tuple[float, nx.Graph]]:
         """Half-open windows [start + b*window, start + (b+1)*window). Events before ``start`` are not included."""

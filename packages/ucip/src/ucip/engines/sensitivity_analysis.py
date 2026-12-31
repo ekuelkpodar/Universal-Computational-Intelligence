@@ -10,13 +10,13 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 
 MAX_EXPR_EVALS = 20_000
 MAX_ENGINE_EVALS = 2_000
@@ -24,7 +24,7 @@ FAST_REPLICATES = 2
 FAST_SPREAD_TOL = 0.01  # replicate disagreement above which FAST indices are flagged (see docs/EXTERNAL_VALIDATION.md)
 
 
-class EngineModel(BaseModel):
+class EngineModel(Spec):
     """A model evaluated by running another registered UCIP engine algorithm once per sample."""
 
     model_config = ConfigDict(extra="forbid")

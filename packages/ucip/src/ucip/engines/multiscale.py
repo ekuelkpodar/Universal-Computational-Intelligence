@@ -16,14 +16,14 @@ from typing import Any, Literal
 import networkx as nx
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
 # ============================================================================= unit registry
@@ -117,7 +117,7 @@ def _dims_of(expr: sp.Expr, var_dims: dict[str, np.ndarray], where: str) -> np.n
 
 
 # ============================================================================= inputs
-class UnitExpression(BaseModel):
+class UnitExpression(Spec):
     expression: str = Field(..., max_length=2000, description="equation 'lhs = rhs' or expression whose terms must be homogeneous")
     variables: dict[str, str] = Field(..., description="symbol -> unit string")
 
@@ -128,7 +128,7 @@ class UnitCheckInputs(Inputs):
     units: list[str] = Field([], max_length=500, description="unit strings to analyse")
 
 
-class AggregationRule(BaseModel):
+class AggregationRule(Spec):
     quantity: str
     unit: str
     kind: Literal["extensive", "intensive"] = Field(..., description="extensive: summed; intensive: weighted mean")
@@ -200,12 +200,12 @@ class HMMInputs(Inputs):
                                     "Scale separation: micro relaxation faster than macro step"], min_length=1)
 
 
-class InterfaceVar(BaseModel):
+class InterfaceVar(Spec):
     unit: str
     expression: str | None = Field(None, description="for outputs: safe expression of the model inputs/parameters")
 
 
-class CoupledModel(BaseModel):
+class CoupledModel(Spec):
     name: str
     inputs: dict[str, str] = Field({}, description="input variable -> unit")
     outputs: dict[str, InterfaceVar]
@@ -213,7 +213,7 @@ class CoupledModel(BaseModel):
     scale: str | None = None
 
 
-class Coupling(BaseModel):
+class Coupling(Spec):
     source: str = Field(..., description="'model.output'")
     target: str = Field(..., description="'model.input'")
 

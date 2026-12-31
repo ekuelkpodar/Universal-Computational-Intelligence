@@ -15,14 +15,14 @@ from typing import Any, Literal
 
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, signal, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample, r2_score
 
 LABEL = "candidate"
@@ -305,7 +305,7 @@ class ConservationInputs(Inputs):
     max_candidates: int = Field(5, ge=1, le=20)
 
 
-class DimensionSpec(BaseModel):
+class DimensionSpec(Spec):
     dimensions: dict[str, float] | str = Field(..., description="{'L': 1, 'T': -2} or 'L/T^2' over base dims M L T K A N J")
 
 
@@ -339,7 +339,7 @@ class HiddenInputs(TrajectoryInputs):
     degree: int = Field(2, ge=1, le=3)
 
 
-class CandidateModel(BaseModel):
+class CandidateModel(Spec):
     name: str
     equations: dict[str, str]
     parameters: dict[str, float] = {}
@@ -510,6 +510,9 @@ class ScientificDiscoveryEngine(Engine):
         # ----- validation on held-out data
         if p.t_validation is not None and p.X_validation is not None:
             tv, Xv = as_array(p.t_validation, "t_validation", 1), as_array(p.X_validation, "X_validation", 2)
+            if Xv.shape[0] != tv.size or Xv.shape[1] != X.shape[1]:
+                raise InputValidationError(f"X_validation must be {tv.size} x {X.shape[1]} (one row per t_validation "
+                                           f"time, one column per state); got {Xv.shape[0]} x {Xv.shape[1]}")
             Xv_s, dXv = _derivative(Xv, tv, p.differentiation, p.savgol_window, p.savgol_polyorder)
             src = "independent trajectory"
         else:
@@ -642,6 +645,9 @@ class ScientificDiscoveryEngine(Engine):
                                "noise_levels": p.noise_levels, "member_specs": specs[:50]}
         if p.t_validation is not None and p.X_validation is not None:
             tv, Xv = as_array(p.t_validation, "t_validation", 1), as_array(p.X_validation, "X_validation", 2)
+            if Xv.shape[0] != tv.size or Xv.shape[1] != X.shape[1]:
+                raise InputValidationError(f"X_validation must be {tv.size} x {X.shape[1]} (one row per t_validation "
+                                           f"time, one column per state); got {Xv.shape[0]} x {Xv.shape[1]}")
             scale = float(np.max(np.abs(X)) + 1e-12)
 
             def fwd(Xi):
