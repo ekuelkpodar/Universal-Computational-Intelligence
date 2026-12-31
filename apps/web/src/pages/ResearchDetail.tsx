@@ -41,9 +41,6 @@ function HypothesisDetail({ id }: { id: string }) {
   const evidence = (h.evidence as Dict[]) ?? []
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/research" className="hover:text-accent">Research</Link> / hypothesis {id}
-      </div>
       <PageHeader title={<span className="flex items-center gap-2">Hypothesis <StatusBadge status={String(h.status)} /></span>} subtitle={String(h.statement)} />
       <div className="grid gap-3 xl:grid-cols-2">
         <Card title="Definition">
@@ -163,9 +160,6 @@ function ProjectDetail({ id }: { id: string }) {
 
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/research" className="hover:text-accent">Research</Link> / {id}
-      </div>
       <PageHeader
         title={<span className="flex items-center gap-2">Research project <StatusBadge status={status} /></span>}
         subtitle={String(doc.question)}

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
+import { UploadCloud } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { fmtBytes, fmtPct, fmtTime } from '../lib/format'
 import { useDatasets } from '../lib/queries'
 import type { Dataset } from '../lib/types'
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, Table, Td, Th, Tr, cx } from '../components/ui'
+import { Badge, Button, Card, cx, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, SearchInput, Select, Table, Td, Th, Tr } from '../components/ui'
 
 const FORMATS = ['', 'csv', 'tsv', 'json', 'parquet', 'xlsx', 'edgelist', 'graphml', 'gml', 'ttl', 'npy']
 
@@ -53,7 +54,7 @@ export default function Datasets() {
       />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-3">
-          <Input placeholder="Search datasets by name or description…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SearchInput placeholder="Search datasets by name or description…" value={search} onChange={setSearch} />
           {q.isLoading && <Loading />}
           <ErrorBox error={q.error} />
           {q.data && q.data.length === 0 && (
@@ -126,6 +127,7 @@ export default function Datasets() {
               </>
             ) : (
               <>
+                <UploadCloud className="mx-auto mb-1.5 size-6 text-muted" aria-hidden />
                 <div className="font-medium text-fg">Drop a file here or click to browse</div>
                 <div className="mt-1 text-muted">CSV · TSV · JSON · Parquet · Excel · edge lists · GraphML · Turtle</div>
               </>

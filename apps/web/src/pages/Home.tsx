@@ -1,3 +1,5 @@
+import type { LucideIcon } from 'lucide-react'
+import { navItemFor } from '../nav'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { get } from '../lib/api'
@@ -6,15 +8,15 @@ import type { Job, Overview as OverviewT } from '../lib/types'
 import { Badge, StatusBadge } from '../components/ui'
 
 /** Plain-language tasks, each pointing at the laboratory that does it. */
-const TASKS: { icon: string; title: string; text: string; example: string; to: string }[] = [
-  { icon: '∑', title: 'Work with equations', text: 'Simplify, differentiate, integrate, solve and plot.', example: 'd/dx of x² sin(x)', to: '/labs/math' },
-  { icon: '↻', title: 'Simulate a system', text: 'Run models over time: ODEs, queues, agents, epidemics.', example: 'A predator–prey model', to: '/labs/simulation' },
-  { icon: 'σ', title: 'Analyse data', text: 'Describe data, test hypotheses, fit regressions.', example: 'Is group A different from B?', to: '/labs/statistics' },
-  { icon: '→', title: 'Find cause and effect', text: 'Estimate treatment effects and discover causal graphs.', example: 'Did training raise pay?', to: '/labs/causal' },
-  { icon: '⌖', title: 'Optimise a decision', text: 'Linear, integer and nonlinear optimisation.', example: 'Cheapest production plan', to: '/labs/optimization' },
-  { icon: '⋈', title: 'Analyse a network', text: 'Centrality, communities, paths and spreading.', example: 'Who is most connected?', to: '/labs/network' },
-  { icon: '✧', title: 'Discover equations', text: 'Recover governing equations from measurements.', example: 'What law fits this data?', to: '/labs/discovery' },
-  { icon: '⇶', title: 'Chain steps together', text: 'Build a reusable workflow from several engines.', example: 'Fit → simulate → report', to: '/workflows' },
+const TASKS: { icon?: LucideIcon; title: string; text: string; example: string; to: string }[] = [
+  { title: 'Work with equations', text: 'Simplify, differentiate, integrate, solve and plot.', example: 'd/dx of x² sin(x)', to: '/labs/math' },
+  { title: 'Simulate a system', text: 'Run models over time: ODEs, queues, agents, epidemics.', example: 'A predator–prey model', to: '/labs/simulation' },
+  { title: 'Analyse data', text: 'Describe data, test hypotheses, fit regressions.', example: 'Is group A different from B?', to: '/labs/statistics' },
+  { title: 'Find cause and effect', text: 'Estimate treatment effects and discover causal graphs.', example: 'Did training raise pay?', to: '/labs/causal' },
+  { title: 'Optimise a decision', text: 'Linear, integer and nonlinear optimisation.', example: 'Cheapest production plan', to: '/labs/optimization' },
+  { title: 'Analyse a network', text: 'Centrality, communities, paths and spreading.', example: 'Who is most connected?', to: '/labs/network' },
+  { title: 'Discover equations', text: 'Recover governing equations from measurements.', example: 'What law fits this data?', to: '/labs/discovery' },
+  { title: 'Chain steps together', text: 'Build a reusable workflow from several engines.', example: 'Fit → simulate → report', to: '/workflows' },
 ]
 
 const STEPS: { n: number; title: string; text: string }[] = [
@@ -94,7 +96,12 @@ export default function Home() {
               to={t.to}
               className="group flex flex-col rounded-xl border border-line bg-panel p-4 transition hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-md"
             >
-              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-accent/12 font-mono text-xl text-accent">{t.icon}</div>
+              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-accent/12 text-accent">
+                {(() => {
+                  const Icon = t.icon ?? navItemFor(t.to)?.item.icon
+                  return Icon ? <Icon className="size-[18px]" aria-hidden /> : null
+                })()}
+              </div>
               <div className="text-sm font-semibold">{t.title}</div>
               <div className="mt-1 flex-1 text-[13px] leading-snug text-muted">{t.text}</div>
               <div className="mt-3 flex items-center justify-between text-xs">

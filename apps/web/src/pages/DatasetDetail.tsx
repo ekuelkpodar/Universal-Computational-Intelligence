@@ -544,12 +544,6 @@ export default function DatasetDetail() {
   if (!ds) return null
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/datasets" className="hover:text-accent">
-          Datasets
-        </Link>{' '}
-        / {ds.id}
-      </div>
       <PageHeader
         title={
           <span className="flex items-center gap-2">

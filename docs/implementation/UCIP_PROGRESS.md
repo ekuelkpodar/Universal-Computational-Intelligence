@@ -1755,3 +1755,27 @@ behaviour is not a defect: key order is part of the request.
 **Tests.** `tests/unit/test_input_key_order.py`: the reordered request is not served from the other's cache entry
 and gets its own input hash, and seeded Monte Carlo with the variables listed the other way round differs. The
 cache test fails on the old code (it ran: the old code returned a cache hit).
+
+### Workbench interface upgrade
+
+Requested: make the workbench easier to use and more professional. Interface-only; no API or engine changes.
+* **Design system** (`index.css`, `components/ui.tsx`): refined light/dark tokens, shadows, a visible
+  keyboard-focus style, reduced-motion support; buttons, inputs, cards, tables, tabs, dialogs, empty states and
+  page headers restyled once and inherited by every page. New `SearchInput` and `Segmented` controls.
+* **Shell** (`App.tsx`, `nav.ts`): consistent icon set (lucide-react, MIT, no dependencies; `npm audit`
+  0 vulnerabilities); foldable sidebar groups and an icon-rail mode (remembered); breadcrumbs; a connection
+  menu replacing the raw status badges; skip-to-content link; mobile drawer. Duplicate in-page breadcrumbs removed.
+* **Command palette** (`CommandPalette.tsx`): Ctrl/⌘+K or `/` searches pages, engines and all algorithms;
+  choosing an algorithm opens its run form. Sections are ordered by best match.
+* **Dashboard** rebuilt: four headline figures, a compact registry strip, quick actions, recent jobs with an
+  outcome bar, and subsystems as bars. This fixed a mislabel: the old list headed "Algorithms by maturity
+  label" counted engines by subsystem.
+* **Fixes found while checking:** content overflowed the screen at phone width on the Engines page,
+  Dashboard, two laboratories and Resources (grid items could not shrink); fixed with `min-w-0`, and a check
+  for horizontal overflow at 390 px was added to the route sweep.
+* **Checks run:** `npm run build` (strict tsc) clean; `npm test` 4 passed; `npm audit --audit-level=moderate`
+  0 vulnerabilities. A Playwright sweep of 28 routes in light and dark at 1440 px and at 390 px found no console
+  errors, uncaught exceptions, API responses of 400 or above, error-boundary renders or overflow. Palette
+  interaction scripted: "kaplan" + Enter opens `statistical?algorithm=kaplan_meier` on the Run tab. The sweep
+  script is a scratch tool, not committed. README screenshots regenerated from real runs (derivative and series,
+  Lotka–Volterra ODE, that ODE job's validation tab).

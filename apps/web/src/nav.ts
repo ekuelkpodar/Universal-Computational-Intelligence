@@ -1,62 +1,115 @@
+import {
+  Activity,
+  Boxes,
+  Copy,
+  Database,
+  FlaskConical,
+  FunctionSquare,
+  GitFork,
+  Home,
+  LayoutDashboard,
+  ListChecks,
+  Network,
+  Orbit,
+  Package,
+  Repeat,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sigma,
+  Sparkles,
+  Store,
+  Target,
+  Waves,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react'
+
 export interface NavItem {
   to: string
   label: string
-  icon: string
-  /** One plain-language line, shown as a tooltip. */
+  icon: LucideIcon
+  /** One plain-language line, shown as a tooltip and in search. */
   hint?: string
+  /** Extra words that should find this page in the command palette. */
+  keywords?: string
 }
 export interface NavGroup {
+  id: string
   label: string
   items: NavItem[]
 }
 
 export const NAV: NavGroup[] = [
   {
+    id: 'platform',
     label: 'Platform',
     items: [
-      { to: '/', label: 'Home', icon: '⌂', hint: 'What UCIP is and where to start' },
-      { to: '/dashboard', label: 'Dashboard', icon: '◳', hint: 'Live counts of engines, jobs, data and resources' },
-      { to: '/engines', label: 'Engine Explorer', icon: '⚙', hint: 'Browse and run any of the 40 engines' },
-      { to: '/jobs', label: 'Jobs', icon: '≡', hint: 'Every run, with results and provenance' },
-      { to: '/workflows', label: 'Workflow Builder', icon: '⇶', hint: 'Chain several engines into one reusable pipeline' },
+      { to: '/', label: 'Home', icon: Home, hint: 'What UCIP is and where to start', keywords: 'start welcome' },
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live counts of engines, jobs, data and resources', keywords: 'overview status' },
+      { to: '/engines', label: 'Engine Explorer', icon: Boxes, hint: 'Browse and run any of the 40 engines', keywords: 'algorithms catalog' },
+      { to: '/jobs', label: 'Jobs', icon: ListChecks, hint: 'Every run, with results and provenance', keywords: 'runs history results' },
+      { to: '/workflows', label: 'Workflow Builder', icon: Workflow, hint: 'Chain several engines into one reusable pipeline', keywords: 'pipeline dag' },
     ],
   },
   {
+    id: 'labs',
     label: 'Laboratories',
     items: [
-      { to: '/labs/math', label: 'Mathematical', icon: '∑', hint: 'Equations: simplify, solve, integrate, plot' },
-      { to: '/labs/network', label: 'Network', icon: '⋈', hint: 'Graphs, centrality and communities' },
-      { to: '/labs/simulation', label: 'Simulation', icon: '↻', hint: 'Models that evolve over time' },
-      { to: '/labs/statistics', label: 'Statistical', icon: 'σ', hint: 'Describe data and test hypotheses' },
-      { to: '/labs/causal', label: 'Causal', icon: '→', hint: 'Cause and effect from data' },
-      { to: '/labs/optimization', label: 'Optimization', icon: '⌖', hint: 'Find the best decision under constraints' },
-      { to: '/labs/complexity', label: 'Complexity', icon: '∿', hint: 'Chaos, tipping points and power laws' },
-      { to: '/labs/discovery', label: 'Discovery', icon: '✧', hint: 'Recover equations from measurements' },
-      { to: '/labs/digital-twin', label: 'Digital Twin', icon: '⧉', hint: 'Simulated twins: state estimation and monitoring' },
+      { to: '/labs/math', label: 'Mathematical', icon: FunctionSquare, hint: 'Equations: simplify, solve, integrate, plot', keywords: 'symbolic calculus ode' },
+      { to: '/labs/network', label: 'Network', icon: Network, hint: 'Graphs, centrality and communities', keywords: 'graph' },
+      { to: '/labs/simulation', label: 'Simulation', icon: Repeat, hint: 'Models that evolve over time', keywords: 'ode agents queue' },
+      { to: '/labs/statistics', label: 'Statistical', icon: Sigma, hint: 'Describe data and test hypotheses', keywords: 'regression test' },
+      { to: '/labs/causal', label: 'Causal', icon: GitFork, hint: 'Cause and effect from data', keywords: 'treatment effect dag' },
+      { to: '/labs/optimization', label: 'Optimization', icon: Target, hint: 'Find the best decision under constraints', keywords: 'linear programming' },
+      { to: '/labs/complexity', label: 'Complexity', icon: Waves, hint: 'Chaos, tipping points and power laws', keywords: 'entropy chaos' },
+      { to: '/labs/discovery', label: 'Discovery', icon: Sparkles, hint: 'Recover equations from measurements', keywords: 'sindy symbolic regression' },
+      { to: '/labs/digital-twin', label: 'Digital Twin', icon: Copy, hint: 'Simulated twins: state estimation and monitoring', keywords: 'kalman filter' },
     ],
   },
   {
+    id: 'knowledge',
     label: 'Knowledge & Research',
     items: [
-      { to: '/research', label: 'Research Workspace', icon: '⌕', hint: 'Bounded research projects with approval steps' },
-      { to: '/knowledge', label: 'Knowledge Graph', icon: '⬡', hint: 'Engines, data, jobs and findings as linked data' },
+      { to: '/research', label: 'Research Workspace', icon: Search, hint: 'Bounded research projects with approval steps', keywords: 'hypothesis' },
+      { to: '/knowledge', label: 'Knowledge Graph', icon: Orbit, hint: 'Engines, data, jobs and findings as linked data', keywords: 'rdf ontology sparql' },
     ],
   },
   {
+    id: 'registries',
     label: 'Registries',
     items: [
-      { to: '/datasets', label: 'Datasets', icon: '▦', hint: 'Upload and inspect data' },
-      { to: '/experiments', label: 'Experiments', icon: '⚗', hint: 'Group, compare and re-run related runs' },
-      { to: '/models', label: 'Models', icon: '◇', hint: 'Versioned models with metrics and model cards' },
-      { to: '/domains', label: 'Domain Marketplace', icon: '⊞', hint: 'Field-specific ontologies, data and workflows' },
+      { to: '/datasets', label: 'Datasets', icon: Database, hint: 'Upload and inspect data', keywords: 'upload csv data' },
+      { to: '/experiments', label: 'Experiments', icon: FlaskConical, hint: 'Group, compare and re-run related runs', keywords: 'compare' },
+      { to: '/models', label: 'Models', icon: Package, hint: 'Versioned models with metrics and model cards', keywords: 'registry' },
+      { to: '/domains', label: 'Domain Marketplace', icon: Store, hint: 'Field-specific ontologies, data and workflows', keywords: 'domains packs' },
     ],
   },
   {
+    id: 'ops',
     label: 'Operations',
     items: [
-      { to: '/resources', label: 'Resource Monitor', icon: '▤', hint: 'CPU, memory and worker load' },
-      { to: '/admin', label: 'Administration', icon: '⚿', hint: 'Engines, API keys, defaults and audit log' },
-      { to: '/settings', label: 'Settings', icon: '⚙', hint: 'Theme and API key (stored in this browser)' },
+      { to: '/resources', label: 'Resource Monitor', icon: Activity, hint: 'CPU, memory and worker load', keywords: 'cpu memory workers' },
+      { to: '/admin', label: 'Administration', icon: ShieldCheck, hint: 'Engines, API keys, defaults and audit log', keywords: 'keys audit' },
     ],
   },
 ]
+
+/** Shown pinned at the bottom of the sidebar rather than in a group. */
+export const NAV_FOOTER: NavItem[] = [
+  { to: '/settings', label: 'Settings', icon: Settings, hint: 'Theme and API key (stored in this browser)', keywords: 'theme api key preferences' },
+]
+
+export const ALL_NAV_ITEMS: NavItem[] = [...NAV.flatMap((g) => g.items), ...NAV_FOOTER]
+
+/** The page a path belongs to (longest matching prefix), for breadcrumbs. */
+export function navItemFor(pathname: string): { item: NavItem; group?: NavGroup } | undefined {
+  let best: { item: NavItem; group?: NavGroup } | undefined
+  const consider = (item: NavItem, group?: NavGroup) => {
+    const match = item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(item.to + '/')
+    if (match && (!best || item.to.length > best.item.to.length)) best = { item, group }
+  }
+  NAV.forEach((g) => g.items.forEach((it) => consider(it, g)))
+  NAV_FOOTER.forEach((it) => consider(it))
+  return best
+}

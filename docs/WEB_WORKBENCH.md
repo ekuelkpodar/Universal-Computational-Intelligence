@@ -8,6 +8,25 @@ ones are listed as "not registered on this server").
 
 Development, build and authentication instructions are in `apps/web/README.md`.
 
+## Layout and navigation
+
+* **Sidebar.** Pages are grouped (Platform, Laboratories, Knowledge & research, Registries,
+  Operations). Each group can be folded; the group holding the current page always stays open.
+  *Collapse* shrinks the sidebar to an icon rail. Both choices are remembered in this browser.
+  On small screens the sidebar opens as a drawer from the menu button.
+* **Top bar.** A breadcrumb shows where you are. The connection button shows whether the API is
+  reachable; clicking it shows the server version, engine count, isolation mode and access mode
+  (with a link to set an API key). The last button switches between light and dark themes.
+* **Search (command palette).** Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> or <kbd>/</kbd>, or
+  click the search box, to find any page, engine or algorithm by name, identifier, capability or
+  description (all words must match). <kbd>↑</kbd>/<kbd>↓</kbd> move, <kbd>Enter</kbd> opens,
+  <kbd>Esc</kbd> closes. Choosing an algorithm opens its engine on the *Run* tab with that algorithm
+  selected. With an empty query the palette lists recently opened items and common actions
+  (switch theme, new workflow, upload a dataset).
+* **Accessibility.** A *Skip to content* link is the first focusable element, keyboard focus is
+  always visible, icon-only buttons have labels, and animations are reduced when the operating
+  system asks for reduced motion.
+
 ## Shared building blocks
 
 | Component | Purpose | Endpoints |

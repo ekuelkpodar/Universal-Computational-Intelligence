@@ -3,22 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, post } from '../lib/api'
 import { fmtTime } from '../lib/format'
-import {
-  Badge,
-  Button,
-  Dialog,
-  EmptyState,
-  ErrorBox,
-  Field,
-  Input,
-  Loading,
-  PageHeader,
-  Table,
-  Td,
-  Textarea,
-  Th,
-  Tr,
-} from '../components/ui'
+import { Badge, Button, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, SearchInput, Table, Td, Textarea, Th, Tr } from '../components/ui'
 
 export interface ExperimentDoc {
   id: string
@@ -50,7 +35,7 @@ export default function Experiments() {
         }
       />
       <div className="mb-3 flex gap-2">
-        <Input className="w-72" placeholder="Search name, description, tags…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput className="w-72" placeholder="Search name, description, tags…" value={search} onChange={setSearch} />
         <span className="self-center text-xs text-muted">{q.data?.length ?? 0} experiments</span>
       </div>
       {q.isLoading && <Loading />}
