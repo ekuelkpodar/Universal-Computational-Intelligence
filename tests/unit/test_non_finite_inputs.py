@@ -72,3 +72,14 @@ def test_division_by_zero_after_substitution_is_a_validation_error():
              "parameters": {"r": 0.1, "K": 0}, "time": {"stop": 5, "dt": 0.5}}
     r = _execute("system_dynamics", "simulate", model=model)
     assert r.status.value == "failed" and "undefined for the given values" in r.errors[0], r.errors
+
+
+@pytest.mark.parametrize("expr,lower", [("1/x", 1), ("sin(x)", 0), ("x^2", 0)])
+def test_divergent_improper_integrals_are_not_reported_as_converged(expr, lower):
+    # QUADPACK returns a finite number for these (352.9 for 1/x on [1, inf)); its non-convergence used to go
+    # only to stderr as a Python warning while the result validated with a warning-level check
+    r = _execute("numerical", "quad", expression=expr, lower=lower, upper=float("inf"))
+    assert r.outputs["quadpack_converged"] is False and r.validation.state.value == "failed"
+    assert any("QUADPACK did not converge" in w for w in r.warnings)
+    ok = _execute("numerical", "quad", expression="exp(-x)", lower=0, upper=float("inf"))
+    assert ok.outputs["quadpack_converged"] is True and ok.validation.state.value == "passed"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Literal
 
 import numpy as np
@@ -274,8 +275,21 @@ class NumericalEngine(Engine):
         if np.isnan(p.lower) or np.isnan(p.upper):
             raise InputValidationError("integration limits must be numbers (+-inf allowed for improper integrals)")
         fn = compile_numeric(parse_expression(p.expression, ["x"]), ["x"])
-        val, err = integrate.quad(lambda x: float(fn(x)), p.lower, p.upper, epsabs=p.epsabs, epsrel=p.epsrel, limit=500)
-        out = Out({"value": val, "abs_error_estimate": err})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", integrate.IntegrationWarning)
+            res = integrate.quad(lambda x: float(fn(x)), p.lower, p.upper, epsabs=p.epsabs, epsrel=p.epsrel, limit=500,
+                                 full_output=1)
+        val, err = res[0], res[1]
+        # full_output returns a 4th item (QUADPACK's message) only when ier != 0: subdivision limit, roundoff, bad
+        # integrand, no convergence of the extrapolation, or "probably divergent". The value is then not an
+        # integral estimate (a divergent improper integral such as 1/x on [1, inf) still returns a finite number).
+        converged = len(res) == 3
+        out = Out({"value": val, "abs_error_estimate": err, "quadpack_converged": converged})
+        out.check("quadpack_converged", converged, None if converged else str(res[3]).strip().split("\n")[0])
+        if not converged:
+            msg = str(res[3]).strip().split("\n")[0]
+            out.warnings.append(f"QUADPACK did not converge ({msg}). The value is not a reliable estimate of the "
+                                "integral; an improper integral may diverge.")
         out.uncertainty.append(UncertaintyEstimate(quantity="integral", estimate=val, std=err, kind="tolerance",
                                                    source="numerical", method="QUADPACK QAGS",
                                                    interpretation="Absolute error estimate reported by QUADPACK."))

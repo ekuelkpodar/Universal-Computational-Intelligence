@@ -1543,7 +1543,15 @@ re-fuzzed; checked by direct calls). The rest raise informative library messages
 * a bargaining frontier with too few points;
 * a root bracket under a negative carrying capacity.
 
-The run_experiment case that succeeded with inf in a factor bound is not resolved.
+The run_experiment case that succeeded with inf in a factor bound came from `quad`, which accepts inf as an
+improper-integral limit; here it integrated x^2 to infinity. That led to a real defect, fixed in the next
+commit: QUADPACK non-convergence went only to stderr as a Python warning, so divergent improper integrals were
+reported with a finite value under a warning-level check. Examples are 1/x on [1, inf), which returned 352.9;
+sin x on [0, inf), which returned 2.3e7; and x^2 on [0, inf), which returned -0.33. `quad` now reads
+QUADPACK's status through `full_output`. A non-converged run reports `quadpack_converged: false`, fails
+validation and carries QUADPACK's message as a warning. Convergent integrals, including improper ones such as
+exp(-x) on [0, inf), are unchanged. A parametrized test covers all three divergent cases, and the 132 tests
+that use `quad` pass.
 
 **Tests.** `tests/unit/test_non_finite_inputs.py` has 6 tests and `tests/unit/test_malformed_inputs.py` has
 13. Each malformed case asserts the intended message, so a rejection for an unrelated reason cannot pass.
