@@ -51,7 +51,7 @@ from ucip.core.schemas import (
     new_id,
     utcnow,
 )
-from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, array_summary, stable_hash, to_jsonable
+from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, array_summary, ordered_hash, to_jsonable
 
 # Finite input numbers above this magnitude are rejected: their squares exceed double precision (1.8e308), so
 # variances, norms and ODE steps overflow, and no physical or statistical quantity needs them (rescale instead).
@@ -444,7 +444,7 @@ class Engine:
             engine_version=self.version,
             algorithm_id=spec.id,
             started_at=started,
-            input_hash=stable_hash(payload),
+            input_hash=ordered_hash(payload),  # key order can change a result
             parameters=to_jsonable(request.parameters),
             seed=ctx.seed,
             dataset_refs=list(request.dataset_refs),

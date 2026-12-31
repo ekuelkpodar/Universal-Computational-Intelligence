@@ -1283,6 +1283,9 @@ Both runs used PostgreSQL, on trees left unchanged during the run.
   before committing; only this ledger changed afterwards. Result: exit 0, with 1,344 passed, 21 skipped
   (examples only) and 1 xfailed (E5); 443 of 443 executed, 0 problems. The registry was regenerated from
   trace31.
+* **Key-order commit.** trace32, with PostgreSQL, on the tree as committed except this ledger entry: exit 0,
+  1,347 passed, 21 skipped (examples only), 1 xfailed (E5); 443 of 443 executed, 0 problems. Registry
+  regenerated from trace32.
 
 ### Material created by the non_negative clamp
 
@@ -1733,3 +1736,22 @@ differed between pool runs, though six runs cannot rule out rarer cases.
 **Tests.** `tests/unit/test_hash_seed_independence.py` runs each of the 9 algorithms in subprocesses under
 three hash seeds and requires one result; on the code before the fix, the first five fail. A parallel-repeat
 test runs k-means 16 times, 4 at once. It cannot fail falsely, but it can miss a regression.
+
+### Input key order: the cache and input hash ignored a difference that changes results
+
+**Finding.** The same 440 recorded inputs were run twice, the second time with the keys of every input object
+reversed (same seed). The outputs of 33 algorithms changed. In some, only the listing order followed (correlation
+variables, causal graph nodes). In others the numbers changed: a VAR's variable order sets its Cholesky ordering;
+Monte Carlo, Sobol, Morris, FAST and polynomial chaos assign seeded draws to variables in key order. The job cache
+key and the provenance `input_hash` both used `stable_hash`, which sorts keys. So a `{"y": .., "x": ..}` request
+was served the cached result computed for `{"x": .., "y": ..}`: on the old code, a cache hit returned
+`variables == ["x", "y"]` for the `y, x` request.
+
+**Fix.** New `ordered_hash` (keeps key order) is used for the request inputs and parameters in the cache key
+and for `input_hash`. Identical requests still hit the cache. A second pass found no algorithm that mutated its
+inputs or gave a different result when the same request was repeated in the same process. The 33-algorithm
+behaviour is not a defect: key order is part of the request.
+
+**Tests.** `tests/unit/test_input_key_order.py`: the reordered request is not served from the other's cache entry
+and gets its own input hash, and seeded Monte Carlo with the variables listed the other way round differs. The
+cache test fails on the old code (it ran: the old code returned a cache hit).

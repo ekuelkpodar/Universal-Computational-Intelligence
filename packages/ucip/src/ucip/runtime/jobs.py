@@ -37,7 +37,7 @@ from ucip.core.schemas import (
     new_id,
     utcnow,
 )
-from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, stable_hash, to_jsonable
+from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, ordered_hash, stable_hash, to_jsonable
 from ucip.runtime import leases, metrics
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
 from ucip.runtime.mp import worker_context
@@ -450,8 +450,9 @@ class JobManager:
                                       project_id=project_id)
         # the key covers what can change a result or who may see it: inputs, parameters, seed (None differs from 0),
         # implementation and dependency fingerprints, backend, precision, scientific policy and authorised scope
-        cache_key = stable_hash({"e": engine.id, "v": engine.version, "a": request.algorithm_id, "i": inputs, "p": params,
-                                 "s": request.seed, "id": identity})
+        # inputs and parameters hashed with their key order: algorithms read it (see ordered_hash)
+        cache_key = stable_hash({"e": engine.id, "v": engine.version, "a": request.algorithm_id, "i": ordered_hash(inputs),
+                                 "p": ordered_hash(params), "s": request.seed, "id": identity})
         job_id = new_id("job")
         job = {"id": job_id, "engine_id": request.engine_id, "algorithm_id": request.algorithm_id, "status": "queued",
                "progress": 0.0, "message": "queued", "request": request.model_dump(mode="json"), "owner": owner,

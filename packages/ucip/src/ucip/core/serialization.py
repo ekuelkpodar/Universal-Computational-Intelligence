@@ -116,3 +116,12 @@ def _clean_list(x: Any) -> Any:
 def stable_hash(obj: Any) -> str:
     payload = json.dumps(to_jsonable(obj), sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def ordered_hash(obj: Any) -> str:
+    """Like :func:`stable_hash` but keeps the order of object keys. Use it for request inputs: algorithms read
+    key order (the variable order of a VAR, which sets its Cholesky ordering; the order in which a Monte Carlo
+    assigns draws to variables), so {"x": .., "y": ..} and {"y": .., "x": ..} are different requests and must
+    not share a cache entry or an input hash."""
+    payload = json.dumps(to_jsonable(obj), sort_keys=False, separators=(",", ":"), default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
