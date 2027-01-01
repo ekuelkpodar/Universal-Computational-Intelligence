@@ -1840,3 +1840,15 @@ algorithm outranks its engine. Queries that name an engine or page ("graph", "st
 first. "lotka", "predator" and "epidemic" now find the labs that have those models.
 Checks: tsc, build, 4 unit tests, the 28-route sweep in both themes at 1440 and 390 px, and the scripted palette test
 all pass.
+
+### Keyboard behaviour of tabs and option switches
+
+Tab strips (`Tabs`) and option switches (`Segmented`, e.g. Grid/Table) now follow the WAI-ARIA tabs and radio-group
+patterns. Each row is one Tab stop; ←/→ (and ↑/↓), Home and End move focus and select; tabs and panels are linked
+through `aria-controls`/`aria-labelledby`. Previously every tab was its own Tab stop and arrow keys did nothing.
+Scripted in the browser on the Statistical engine page and the Engines view switch: each key moved focus and
+selection together, wrapped at the ends, and the selected tab's panel was visible and linked; no page errors.
+The arrow-key arithmetic (`lib/keyboard.ts`) and the palette ranking (`lib/search.ts`) moved out of the components
+into React-free modules with 7 new unit tests (web tests 4 → 11). Writing them exposed one defect, fixed: with no
+option selected, ← went to the second-to-last option instead of the last. With the "algorithm outranks its
+engine" rule removed, the ranking test fails; with it, it passes.

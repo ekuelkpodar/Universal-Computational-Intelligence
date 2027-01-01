@@ -5,40 +5,18 @@ import { ALL_NAV_ITEMS } from '../nav'
 import { useEngines } from '../lib/queries'
 import { loadJSON, saveJSON, settings, useTheme } from '../lib/settings'
 import { cx } from './ui'
+import { score, type Scored } from '../lib/search'
 
-interface Entry {
+interface Entry extends Scored {
   id: string
-  section: 'Recent' | 'Actions' | 'Pages' | 'Engines' | 'Algorithms'
   label: string
   detail?: string
   icon: LucideIcon
-  /** lower-cased text the query is matched against */
-  hay: string
   run: () => void
 }
 
 const RECENT_KEY = 'ucip.palette.recent'
-const SECTION_LIMIT: Record<Entry['section'], number> = { Recent: 5, Actions: 4, Pages: 8, Engines: 8, Algorithms: 12 }
-
-/**
- * Every query word must appear; earlier and label matches rank higher. On otherwise equal evidence with no label
- * match, an algorithm outranks its engine: "pagerank" should open the algorithm that computes it, not the engine
- * whose capability list merely mentions it.
- */
-function score(e: Entry, words: string[]): number {
-  if (words.length === 0) return 1
-  const label = e.label.toLowerCase()
-  let s = 0
-  let labelHit = false
-  for (const w of words) {
-    const i = e.hay.indexOf(w)
-    if (i < 0) return 0
-    if (label.includes(w)) labelHit = true
-    s += label.startsWith(w) ? 30 : label.includes(w) ? 15 : 5
-    s -= Math.min(i, 40) / 10
-  }
-  return s + (!labelHit && e.section === 'Algorithms' ? 5 : 0)
-}
+const SECTION_LIMIT: Record<Scored['section'], number> = { Recent: 5, Actions: 4, Pages: 8, Engines: 8, Algorithms: 12 }
 
 export function usePaletteShortcut(open: () => void) {
   useEffect(() => {

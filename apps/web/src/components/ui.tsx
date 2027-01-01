@@ -6,12 +6,14 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { navItemFor } from '../nav'
+import { rovingIndex } from '../lib/keyboard'
 import { Check, Copy, Inbox, Search, X, type LucideIcon } from 'lucide-react'
 import { errorText } from '../lib/api'
 
@@ -260,6 +262,19 @@ export function SearchInput({
   )
 }
 
+/**
+ * Arrow-key movement for a row of options (WAI-ARIA tabs and radio-group patterns): ←/→ (and ↑/↓), Home and End move
+ * focus to the neighbouring option and select it. The row is a single Tab stop: only the selected option has tabIndex 0.
+ */
+function rovingKeys<T>(e: ReactKeyboardEvent<HTMLElement>, ids: T[], cur: T, select: (v: T) => void) {
+  const j = rovingIndex(e.key, ids.indexOf(cur), ids.length)
+  if (j === null) return
+  e.preventDefault()
+  select(ids[j])
+  const buttons = e.currentTarget.querySelectorAll<HTMLElement>('[role=tab],[role=radio]')
+  buttons[j]?.focus()
+}
+
 /** A small set of mutually exclusive options, e.g. a Grid / Table view switch. */
 export function Segmented<T extends string>({
   value,
@@ -273,7 +288,12 @@ export function Segmented<T extends string>({
   label?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-panel-2 p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={(e) => rovingKeys(e, options.map((o) => o.value), value, onChange)}
+      className="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-panel-2 p-0.5"
+    >
       {options.map((o) => {
         const Icon = o.icon
         const on = o.value === value
@@ -283,6 +303,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cx(
               'inline-flex h-full cursor-pointer items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors',
@@ -341,6 +362,7 @@ export function Field({ label, hint, error, children, required, className }: { l
 interface TabsCtx {
   value: string
   set: (v: string) => void
+  base: string
 }
 const TabsContext = createContext<TabsCtx | null>(null)
 
@@ -360,23 +382,30 @@ export function Tabs({
   className?: string
 }) {
   const [inner, setInner] = useState(defaultValue ?? tabs.find((t) => !t.hidden)?.id ?? '')
+  const base = useId()
   const cur = value ?? inner
   const set = (v: string) => {
     setInner(v)
     onChange?.(v)
   }
+  const shown = tabs.filter((t) => !t.hidden)
   return (
-    <TabsContext.Provider value={{ value: cur, set }}>
+    <TabsContext.Provider value={{ value: cur, set, base }}>
       <div className={className}>
-        <div role="tablist" className="mb-4 flex flex-wrap gap-1 border-b border-line">
-          {tabs
-            .filter((t) => !t.hidden)
-            .map((t) => (
+        <div
+          role="tablist"
+          onKeyDown={(e) => rovingKeys(e, shown.map((t) => t.id), cur, set)}
+          className="mb-4 flex flex-wrap gap-1 border-b border-line"
+        >
+          {shown.map((t) => (
               <button
                 key={t.id}
+                id={`${base}-tab-${t.id}`}
                 role="tab"
                 type="button"
                 aria-selected={cur === t.id}
+                aria-controls={`${base}-panel-${t.id}`}
+                tabIndex={cur === t.id ? 0 : -1}
                 onClick={() => set(t.id)}
                 className={cx(
                   '-mb-px cursor-pointer rounded-t-md border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
@@ -403,7 +432,7 @@ export function TabPanel({ id, children, keep }: { id: string; children: ReactNo
   }, [active])
   if (!active && !(keep && seen)) return null
   return (
-    <div role="tabpanel" hidden={!active}>
+    <div role="tabpanel" id={ctx ? `${ctx.base}-panel-${id}` : undefined} aria-labelledby={ctx ? `${ctx.base}-tab-${id}` : undefined} hidden={!active}>
       {children}
     </div>
   )
