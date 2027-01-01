@@ -17,3 +17,6 @@ validation/reference_data/geodtest/cache/
 validation/reference_data/satlib/cache/
 validation/reference_data/nsw/cache/
 validation/reference_data/m4/cache/
+
+# resolved afresh by each uv run / release verification; not a committed lockfile
+uv.lock

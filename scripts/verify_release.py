@@ -98,7 +98,15 @@ def junit_counts(path: Path) -> tuple[dict, list]:
     return counts, skips
 
 
-def provenance() -> dict:
+def tree_state() -> dict:
+    """The working tree as it was when the run started: the revision tested plus any uncommitted paths."""
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout  # noqa: E731
+    changed = [line[3:] for line in git("status", "--porcelain").splitlines() if line.strip()]
+    return {"revision": git("rev-parse", "HEAD").strip(), "branch": git("rev-parse", "--abbrev-ref", "HEAD").strip(),
+            "uncommitted_changes": bool(changed), "uncommitted_paths": changed}
+
+
+def provenance(tree: dict) -> dict:
     freeze = subprocess.run([sys.executable, "-m", "pip", "freeze", "--all"], capture_output=True, text=True).stdout
     if not freeze.strip():
         freeze = subprocess.run(["uv", "pip", "freeze"], capture_output=True, text=True, cwd=ROOT).stdout
@@ -115,11 +123,10 @@ def provenance() -> dict:
                     if line.startswith("model name")), None)
     except OSError:
         pass
-    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()  # noqa: E731
     return {
         "generated_at": datetime.now(UTC).isoformat(),
-        "git": {"revision": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-                "uncommitted_changes": bool(git("status", "--porcelain"))},
+        # taken before any step ran: the run itself rewrites this directory and the coverage registry
+        "git": tree,
         "python": {"version": platform.python_version(), "implementation": platform.python_implementation()},
         "dependencies": {"pip_freeze_sha256": hashlib.sha256(freeze.encode()).hexdigest(),
                          "packages": sorted(_public_requirement(line) for line in freeze.splitlines()
@@ -174,7 +181,13 @@ def _public_requirement(line: str) -> str:
     return line
 
 
+def _paths(paths: list[str]) -> str:
+    return "none" if not paths else ", ".join(f"`{p}`" for p in paths[:10]) + (f" and {len(paths) - 10} more"
+                                                                                  if len(paths) > 10 else "")
+
+
 def main() -> int:
+    tree = tree_state()
     OUT.mkdir(parents=True, exist_ok=True)
     had_lock = (ROOT / "uv.lock").exists()
     work = Path(tempfile.mkdtemp(prefix="ucip-release-"))  # large raw outputs stay out of the repository
@@ -205,7 +218,7 @@ def main() -> int:
         "no_unexpected_skips": all(s["expected"] for s in skips),
         "required_evidence_present": not missing,
     }
-    prov = provenance()
+    prov = provenance(tree)
     prov["dependencies"]["uv_lock_sha256_resolved_during_run"] = lock_sha
     (OUT / "VERIFICATION.json").write_text(json.dumps({"steps": [{"name": n, **s} for n, s in steps], "gates": gates,
                                                        "missing_evidence": missing}, indent=1) + "\n")
@@ -216,8 +229,8 @@ def main() -> int:
     if bm.exists():
         bm.write_text(bm.read_text().rstrip() + "\n\n## Negative and mixed study results (from results files)\n\n"
                       + "\n".join(negative_results()) + "\n")
-    L = ["# Release verification", "", f"Revision `{prov['git']['revision']}` (uncommitted changes: "
-         f"{prov['git']['uncommitted_changes']}), {prov['generated_at']}.", "",
+    L = ["# Release verification", "", f"Revision `{prov['git']['revision']}` (uncommitted changes when the run started: "
+         f"{_paths(prov['git']['uncommitted_paths'])}), {prov['generated_at']}.", "",
          "| Step | Command | Exit | Seconds |", "|---|---|---|---|"]
     L += [f"| {n} | `{s['command']}` | {s['exit_code']} | {s['seconds']} |" for n, s in steps]
     L += ["", "## Test counts", "", *[f"- {k}: {v}" for k, v in counts.items()], "",
