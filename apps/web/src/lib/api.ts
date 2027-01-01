@@ -14,7 +14,7 @@ export class ApiError extends Error {
 
 function detailMessage(detail: unknown, fallback: string): string {
   if (detail == null) return fallback
-  if (typeof detail === 'string') return detail
+  if (typeof detail === 'string') return detail.trim() || fallback
   if (Array.isArray(detail)) {
     return detail
       .map((d) => {
@@ -102,6 +102,26 @@ export const del = <T,>(path: string) => api<T>(path, { method: 'DELETE' })
 export function eventsUrl(jobId: string): string {
   const key = settings.apiKey()
   return `${API_BASE}/jobs/${encodeURIComponent(jobId)}/events${key ? `?api_key=${encodeURIComponent(key)}` : ''}`
+}
+
+/** Statuses that mean the API did not answer (the proxy or gateway answered for it, or nothing did). */
+export const UNREACHABLE_STATUSES = [0, 502, 503, 504]
+
+/**
+ * A plain-language explanation of a failed request, for people rather than logs; null when the raw message is the
+ * best explanation (e.g. a validation error from the API). `settings` asks the UI to link to the Settings page.
+ */
+export function errorHelp(e: unknown): { title: string; hint: string; settings?: boolean } | null {
+  if (!(e instanceof ApiError)) return null
+  if (UNREACHABLE_STATUSES.includes(e.status))
+    return {
+      title: 'The UCIP server is not responding',
+      hint: 'It may be starting up: the hosted app sleeps when unused and takes a minute or two to wake. This page reloads its data by itself once the server answers.',
+    }
+  if (e.status === 401) return { title: 'An API key is needed', hint: 'Enter your API key under Settings. It is stored only in this browser.', settings: true }
+  if (e.status === 403) return { title: 'Not permitted', hint: "Your API key's role does not allow this action. Ask an administrator for a key with a suitable role.", settings: true }
+  if (e.status === 429) return { title: 'Too many requests', hint: 'The server is limiting requests from this key. Wait a moment and try again.' }
+  return null
 }
 
 export function errorText(e: unknown): string {

@@ -1,5 +1,6 @@
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Atom,
   BookOpenText,
@@ -390,7 +391,25 @@ function Keyed({ children }: { children: ReactNode }) {
   return <Fragment key={loc.pathname + loc.search}>{children}</Fragment>
 }
 
+/**
+ * When the API answers again after being unreachable (e.g. the hosted Space woke up), reload every request that
+ * failed meanwhile, so open pages fill in without a manual reload. Queries retry once and then stay failed otherwise.
+ */
+function useReloadFailedOnReconnect() {
+  const health = useHealth()
+  const qc = useQueryClient()
+  const wasDown = useRef(false)
+  useEffect(() => {
+    if (health.isError) wasDown.current = true
+    else if (health.isSuccess && wasDown.current) {
+      wasDown.current = false
+      void qc.refetchQueries({ predicate: (q) => q.state.status === 'error' })
+    }
+  }, [health.isError, health.isSuccess, health.dataUpdatedAt, qc])
+}
+
 export function App() {
+  useReloadFailedOnReconnect()
   const [menu, setMenu] = useState(false)
   const [palette, setPalette] = useState(false)
   const [rail, setRail] = useStoredBool('ucip.nav.rail', false)

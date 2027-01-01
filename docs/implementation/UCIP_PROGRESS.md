@@ -1852,3 +1852,19 @@ The arrow-key arithmetic (`lib/keyboard.ts`) and the palette ranking (`lib/searc
 into React-free modules with 7 new unit tests (web tests 4 → 11). Writing them exposed one defect, fixed: with no
 option selected, ← went to the second-to-last option instead of the last. With the "algorithm outranks its
 engine" rule removed, the ranking test fails; with it, it passes.
+
+### Workbench when the server is unreachable
+
+With the API stopped (as when the hosted Space sleeps and the proxy answers 502), the Engines page showed only
+"(HTTP 502)": an empty 502 body became an empty message. Failed requests retried once and then stayed failed, and
+health was polled every 30 s, so after the server came back the status dot turned green but the page stayed empty
+until a manual reload. Changes:
+* An empty error body now falls back to the status text ("502 Bad Gateway").
+* `errorHelp` gives a plain-language title and hint for unreachable (0, 502, 503, 504), 401 and 403 (with a link to
+  Settings) and 429; other errors keep the API's own message. The error box is announced (`role="alert"`).
+* Health is polled every 5 s while the server is unreachable (30 s otherwise), and when it answers again every
+  failed request is refetched.
+Checked in the browser: with the API stopped, /engines showed the new message; the API was then started without
+reloading the page, and 6 s later the page listed all 40 engines with the error gone. 401/403/429 could not be
+produced against the local development server (no authentication), so they are covered by unit tests only
+(`lib/errors.test.ts`, 3 tests; web tests 11 → 14).

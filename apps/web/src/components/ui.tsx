@@ -15,7 +15,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { navItemFor } from '../nav'
 import { rovingIndex } from '../lib/keyboard'
 import { Check, Copy, Inbox, Search, X, type LucideIcon } from 'lucide-react'
-import { errorText } from '../lib/api'
+import { errorHelp, errorText } from '../lib/api'
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
@@ -546,9 +546,21 @@ export function EmptyState({ title, children, action, icon: Icon = Inbox, pageTi
 
 export function ErrorBox({ error, title, className }: { error: unknown; title?: string; className?: string }) {
   if (!error) return null
+  const help = errorHelp(error)
   return (
-    <div className={cx('rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-xs text-danger', className)}>
-      {title && <div className="mb-0.5 font-semibold">{title}</div>}
+    <div role="alert" className={cx('rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-xs text-danger', className)}>
+      {(title || help) && <div className="mb-0.5 font-semibold">{title ?? help?.title}</div>}
+      {help && (
+        <div className="mb-1 leading-relaxed text-fg">
+          {title && <span className="font-medium">{help.title}. </span>}
+          {help.hint}{' '}
+          {help.settings && (
+            <Link to="/settings" className="font-medium text-accent underline underline-offset-2">
+              Open Settings
+            </Link>
+          )}
+        </div>
+      )}
       <div className="font-mono break-words whitespace-pre-wrap">{errorText(error)}</div>
     </div>
   )

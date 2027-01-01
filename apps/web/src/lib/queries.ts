@@ -9,7 +9,8 @@ export const queryClient = new QueryClient({
 })
 
 export function useHealth() {
-  return useQuery({ queryKey: ['health'], queryFn: () => get<Health>('/health'), refetchInterval: 30_000 })
+  // poll faster while the server is unreachable, so a waking server is noticed (and failed views reloaded) quickly
+  return useQuery({ queryKey: ['health'], queryFn: () => get<Health>('/health'), refetchInterval: (q) => (q.state.status === 'error' ? 5_000 : 30_000) })
 }
 
 /** Live engine registry (never hardcoded: engines are added continuously). */
