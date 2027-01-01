@@ -1,16 +1,17 @@
 {
- "generated_at": "2026-12-29T23:39:54.031724+00:00",
+ "generated_at": "2027-01-01T21:35:38.723596+00:00",
  "git": {
-  "revision": "8116d5057fc0f7a6559c68087d42738294284d23",
+  "revision": "3c4ea2ff098214098322d5f4aa3547e59a47e657",
   "branch": "claude/friendly-gauss-xs1tj0",
-  "uncommitted_changes": true
+  "uncommitted_changes": false,
+  "uncommitted_paths": []
  },
  "python": {
   "version": "3.12.3",
   "implementation": "CPython"
  },
  "dependencies": {
-  "pip_freeze_sha256": "cf0d9ec1a9facbf3e28f3d8eed18f81258e8b025751e7e8478b843880174c9e7",
+  "pip_freeze_sha256": "ef5c8b5ad25f94e667d71eb2488e21032dcf4dbe0b865e87587975442da1b17b",
   "packages": [
    "-e ucip (this repository, see git.revision)",
    "CacheControl==0.15.0",
@@ -209,8 +210,8 @@
    "z3-solver==5.5.0.0",
    "zipp==4.1.2"
   ],
-  "web_package_lock_sha256": "fe0efaa49722b2b0e68415a4c5ca61c030a8306374a049b2e660b3bb55b363ae",
-  "uv_lock_sha256_resolved_during_run": "72e71219df078e6f5191c53d648e25d2564708fd0fad3506d22a0e851313c13b"
+  "web_package_lock_sha256": "12e76adbe405333a1526a8c2bdcfe0f18ece7c06c8945c45975f0aad8f7724ea",
+  "uv_lock_sha256_resolved_during_run": "87807bc9c8efba8dbaf91759d47f0921f32f6877548b2d44afa107f110275d67"
  },
  "tools": {
   "node": "v22.23.5",

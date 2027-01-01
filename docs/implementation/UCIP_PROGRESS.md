@@ -1790,3 +1790,25 @@ record between the two writes. The product behaviour matches its documented cont
 the contract. The test now waits up to 10 s for publication and also checks the publication record (status
 `succeeded`, attempt 1). Evidence: with a 0.5 s delay injected before `publish_once`, the old test failed on SQLite and
 PostgreSQL and the new one passed; 20 undelayed runs of the new test passed on both.
+
+### Release verification regenerated at 3c4ea2f
+
+The committed release report described 8116d50 (29 December), which was 80-odd commits earlier. It was regenerated with
+`UCIP_TEST_DATABASE_URL=… uv run python scripts/verify_release.py` from a clean tree at 3c4ea2f: all ten steps exit 0;
+1347 passed, 0 failed, 0 errors, 21 skipped (all expected per the skip ledger), 1 xfailed (E5); 314 external-validation
+and 98 independent-replication tests passed; all 40 engine benchmark rows pass; coverage 443 of 443 algorithms executed,
+0 problems. All four gates pass.
+
+Two labelling defects were found and fixed first. (1) `provenance.json`'s `uncommitted_changes` was read after every
+step, when the run had already rewritten its own outputs, so it was always true. The tree is now recorded before the run,
+with the uncommitted paths; this report says "none". (2) The coverage step had the same problem (label
+`+uncommitted`); `check_coverage.py --revision` now takes the start state from `verify_release.py`. That fix landed
+after this run, so `coverage/REPORT.md` from this run still reads `3c4ea2f+uncommitted`: at that moment the only
+uncommitted files were the run's own outputs. `uv.lock`, which `uv run` resolves afresh, is now git-ignored.
+
+Process note: during this run I edited web sources for about ten minutes before noticing that the run reads them. The
+edits were stashed before the web step started (the full suite was still running); the only Python test that reads web
+sources reads `apps/web/src/lib/evidence.ts`, which was never edited. The stashed edits were applied only after the run.
+
+Not changed by this: no independent review or replication outside this environment; the Space has no persistent
+storage; E5 remains the one known failure. This is research software, not production-certified.
