@@ -416,9 +416,10 @@ export function Th({ children, className, onClick }: { children?: ReactNode; cla
     </th>
   )
 }
-export function Td({ children, className, mono, colSpan, title }: { children?: ReactNode; className?: string; mono?: boolean; colSpan?: number; title?: string }) {
+/** `num`: a number — monospace, never wrapped (1.0e-8 would otherwise break at the minus sign), aligned digits. */
+export function Td({ children, className, mono, num, colSpan, title }: { children?: ReactNode; className?: string; mono?: boolean; num?: boolean; colSpan?: number; title?: string }) {
   return (
-    <td colSpan={colSpan} title={title} className={cx('border-b border-line/70 px-3 py-1.5 align-top', mono && 'font-mono text-xs', className)}>
+    <td colSpan={colSpan} title={title} className={cx('border-b border-line/70 px-3 py-1.5 align-top', (mono || num) && 'font-mono text-xs', num && 'whitespace-nowrap tabular-nums', className)}>
       {children}
     </td>
   )

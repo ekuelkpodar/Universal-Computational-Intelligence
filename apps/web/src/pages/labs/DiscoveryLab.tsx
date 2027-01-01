@@ -473,7 +473,7 @@ function InvestigationView({ id }: { id: string }) {
                         ))}
                         {c.calibrated_equations && <Badge tone="info">calibrated</Badge>}
                       </Td>
-                      <Td mono>{fmtNum(c.complexity)}</Td>
+                      <Td num>{fmtNum(c.complexity)}</Td>
                       <Td mono>
                         <span title={perStateTitle(c.validation)}>{scoreText(c.validation)}</span>
                       </Td>

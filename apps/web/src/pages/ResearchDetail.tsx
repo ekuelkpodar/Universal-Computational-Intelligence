@@ -100,7 +100,7 @@ function HypothesisDetail({ id }: { id: string }) {
                 <Td><Badge tone={e.kind === 'supporting' ? 'ok' : e.kind === 'contradicting' ? 'danger' : 'warn'}>{String(e.kind)}</Badge></Td>
                 <Td className="text-xs">{String(e.description)}</Td>
                 <Td mono>{String(e.metric ?? '—')}</Td>
-                <Td mono>{fmtNum(e.value as number | undefined)}</Td>
+                <Td num>{fmtNum(e.value as number | undefined)}</Td>
                 <Td className="text-xs">{String(e.quality)}</Td>
                 <Td className="text-xs">{String(e.source)}</Td>
                 <Td>{e.execution_id ? <Link className="font-mono text-xs text-accent" to={`/jobs/${String(e.execution_id)}`}>{String(e.execution_id).slice(-8)}</Link> : '—'}</Td>

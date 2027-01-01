@@ -92,7 +92,7 @@ export function TimeSeriesExplorer({ runs }: { runs: { label: string; job: Job }
           </thead>
           <tbody>
             {Object.entries(cur?.s?.series ?? {}).map(([k, v]) => (
-              <tr key={k}><Td mono>{k}</Td><Td mono>{fmtNum(v[idx])}</Td></tr>
+              <tr key={k}><Td mono>{k}</Td><Td num>{fmtNum(v[idx])}</Td></tr>
             ))}
           </tbody>
         </Table>
