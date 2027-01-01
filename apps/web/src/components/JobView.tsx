@@ -6,7 +6,7 @@ import { fmtDuration, fmtNum, fmtTime } from '../lib/format'
 import { TERMINAL, type EngineResult, type Job, type UncertaintyEstimate } from '../lib/types'
 import { JsonBlock, JsonTree } from './JsonTree'
 import { VizGrid } from './VizRenderer'
-import { Badge, Button, Card, ErrorBox, KV, List, Loading, Mono, ProgressBar, StatusBadge, TabPanel, Table, Tabs, Td, Th, Notice } from './ui'
+import { Badge, Button, Card, ErrorBox, KV, List, Loading, Mono, ProgressBar, StatusBadge, TabPanel, Table, Tabs, Td, Th, Notice, ProblemBox } from './ui'
 
 function num(v: number | number[] | null | undefined): string {
   if (v === null || v === undefined) return '—'
@@ -212,12 +212,7 @@ export function JobView({ jobId, onFinished, compact }: { jobId: string; onFinis
           </div>
         )}
         <ErrorBox error={cancel.error} className="mt-2" />
-        {job.error && (
-          <div className="mt-2 rounded border border-danger/40 bg-danger/8 p-2">
-            <div className="text-xs font-semibold text-danger">Error</div>
-            <pre className="mt-1 max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap text-danger">{job.error}</pre>
-          </div>
-        )}
+        {job.error && <ProblemBox className="mt-2" message={job.error} />}
       </div>
 
       {terminal && r && (
@@ -236,10 +231,11 @@ export function JobView({ jobId, onFinished, compact }: { jobId: string; onFinis
           </TabPanel>
           <TabPanel id="summary">
             <div className="space-y-3">
-              {r.errors?.length > 0 && (
+              {/* the job's own error is already shown above the tabs */}
+              {r.errors?.filter((e) => e !== job.error).length > 0 && (
                 <Notice tone="warn">
                   <div className="mb-1 font-semibold text-danger">Errors</div>
-                  <List items={r.errors} />
+                  <List items={r.errors.filter((e) => e !== job.error)} />
                 </Notice>
               )}
               <ValidationTable validation={r.validation} />

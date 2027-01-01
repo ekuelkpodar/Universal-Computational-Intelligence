@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { get, post, splitProblems } from '../lib/api'
+import { get, post } from '../lib/api'
 import { useAlgorithm, useEngines } from '../lib/queries'
 import type { Dict, Job, JsonSchema } from '../lib/types'
 import { JobView } from './JobView'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
-import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, Field, Input, Loading, Notice, Select, StatusBadge, Textarea, cx } from './ui'
+import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, Field, Input, Loading, Notice, ProblemBox, Select, StatusBadge, Textarea, cx } from './ui'
 
 export interface RunAlgorithmProps {
   engineId?: string
@@ -320,7 +320,7 @@ export function RunAlgorithm({
             </span>
           )}
         </div>
-        {validate.data && !validate.data.valid && validate.data.error && <ValidationProblems message={validate.data.error} />}
+        {validate.data && !validate.data.valid && validate.data.error && <ProblemBox className="mt-2" title="Invalid input" message={validate.data.error} />}
         {validate.data && !validate.data.valid && JSON.stringify(payload()).includes('"$ref"') && (
           <div className="mt-1 text-xs text-warn">
             Note: the validate endpoint does not resolve dataset/node <code>$ref</code> references (execution does), so a type error on a referenced field may be spurious — try Run.
@@ -347,23 +347,6 @@ export function RunAlgorithm({
       )}
       {showJob && current && <JobView key={current} jobId={current} onFinished={onFinished} />}
       {!showJob && current && <Notice>Submitted job {current}</Notice>}
-    </div>
-  )
-}
-
-/** The server's validation verdict, one problem per line. */
-function ValidationProblems({ message }: { message: string }) {
-  const { heading, problems } = splitProblems(message)
-  return (
-    <div role="alert" className="mt-2 max-h-48 overflow-auto rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-xs text-danger">
-      <div className="font-semibold">{problems.length ? `${heading}:` : heading}</div>
-      {problems.length > 0 && (
-        <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono">
-          {problems.map((p, i) => (
-            <li key={i}>{p}</li>
-          ))}
-        </ul>
-      )}
     </div>
   )
 }

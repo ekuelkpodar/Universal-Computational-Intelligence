@@ -1882,3 +1882,7 @@ does not appear in the message; 3 web tests for the list split (web tests 14 →
 1350 passed, 1 failed, 21 skipped, 1 xfailed. The failure was an acceptance test that looked for Pydantic's
 location spelling `signal.2`; the message now says `signal[2]`, and the assertion was updated to match (it still
 checks that the null's position is named). That file and the new tests were rerun: 10 passed.
+The job page showed a failed job's error twice (above the tabs and again under "Errors") and began it with the
+Python class name. A shared `ProblemBox` (run form and job page) titles input-validation failures "Invalid input",
+lists the problems, and the "Errors" list leaves out the entry already shown above. Checked on a job submitted
+with `lower: "a"` and no `upper`.

@@ -15,7 +15,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { navItemFor } from '../nav'
 import { rovingIndex } from '../lib/keyboard'
 import { Check, Copy, Inbox, Search, X, type LucideIcon } from 'lucide-react'
-import { errorHelp, errorText } from '../lib/api'
+import { errorHelp, errorText, splitProblems } from '../lib/api'
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
@@ -562,6 +562,31 @@ export function ErrorBox({ error, title, className }: { error: unknown; title?: 
         </div>
       )}
       <div className="font-mono break-words whitespace-pre-wrap">{errorText(error)}</div>
+    </div>
+  )
+}
+
+/**
+ * An engine's error message, with input-validation problems listed one per line. "InputValidationError: " (the
+ * Python exception name the job record keeps) is shown as the title "Invalid input".
+ */
+export function ProblemBox({ message, title = 'Error', className }: { message: string; title?: string; className?: string }) {
+  const invalid = /^InputValidationError: /.test(message)
+  const split = splitProblems(message.replace(/^InputValidationError: /, ''))
+  const problems = split.problems
+  // "invalid input for numerical.quad" under an "Invalid input" title would say it twice
+  const heading = problems.length ? split.heading.replace(/^invalid input for (\S+)$/, 'Check these inputs to $1') : split.heading
+  return (
+    <div role="alert" className={cx('max-h-56 overflow-auto rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-xs text-danger', className)}>
+      <div className="font-semibold">{invalid || /^invalid input for /.test(split.heading) ? 'Invalid input' : title}</div>
+      <div className={cx('mt-0.5', problems.length === 0 && 'font-mono whitespace-pre-wrap break-words')}>{problems.length ? `${heading}:` : heading}</div>
+      {problems.length > 0 && (
+        <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono">
+          {problems.map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
