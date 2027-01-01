@@ -58,6 +58,26 @@ from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, array_summary, ordered_
 MAX_INPUT_MAGNITUDE = 1e100
 
 
+def format_validation_error(exc: ValidationError, limit: int = 20) -> str:
+    """One line per problem, "field.path: message", for people reading an error in the workbench or a log.
+
+    Pydantic's own text repeats the whole input after every problem (a large inline dataset would be copied into the
+    message once per error) and adds a documentation URL; neither helps someone fix the request.
+    """
+    errs = exc.errors(include_url=False, include_input=False, include_context=False)
+    parts = []
+    for e in errs[:limit]:
+        loc = "".join(f"[{p}]" if isinstance(p, int) else (f".{p}" if i else str(p)) for i, p in enumerate(e["loc"]))
+        msg = e["msg"]
+        for prefix in ("Value error, ", "Assertion failed, "):
+            if msg.startswith(prefix):
+                msg = msg[len(prefix):]
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    more = f"; and {len(errs) - limit} more" if len(errs) > limit else ""
+    head = f"{len(errs)} problems: " if len(errs) > 1 else ""
+    return head + "; ".join(parts) + more
+
+
 def _huge_numbers(x: Any, path: str = "inputs", found: list[str] | None = None, limit: int = 5) -> list[str]:
     found = [] if found is None else found
     if len(found) >= limit:
@@ -382,7 +402,7 @@ class Engine:
         try:
             return spec.input_model.model_validate(payload)
         except ValidationError as exc:
-            raise InputValidationError(f"invalid input for {self.id}.{algorithm_id}: {exc}") from exc
+            raise InputValidationError(f"invalid input for {self.id}.{algorithm_id}: {format_validation_error(exc)}") from exc
 
     def estimate_resources(self, algorithm_id: str, payload: dict[str, Any] | None = None) -> ResourceRequirements:
         spec = self._algo(algorithm_id)

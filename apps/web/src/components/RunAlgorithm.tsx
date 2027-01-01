@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { get, post } from '../lib/api'
+import { get, post, splitProblems } from '../lib/api'
 import { useAlgorithm, useEngines } from '../lib/queries'
 import type { Dict, Job, JsonSchema } from '../lib/types'
 import { JobView } from './JobView'
@@ -306,7 +306,7 @@ export function RunAlgorithm({
           <Button variant="primary" onClick={() => run.mutate()} loading={run.isPending} disabled={!alg || !schema || !!unavailable || needsApproval}>
             Run
           </Button>
-          {clientErrors > 0 && <span className="text-xs text-warn">{clientErrors} field issue(s) — the server will validate on submit</span>}
+          {clientErrors > 0 && <span className="text-xs text-warn">{clientErrors === 1 ? '1 field needs attention' : `${clientErrors} fields need attention`} — the server checks again on submit</span>}
           {unavailable && <span className="text-xs text-danger">This algorithm is not executable in this installation.</span>}
           {validate.data && (
             <span className={cx('text-xs', validate.data.valid ? 'text-ok' : 'text-danger')}>
@@ -320,9 +320,7 @@ export function RunAlgorithm({
             </span>
           )}
         </div>
-        {validate.data && !validate.data.valid && validate.data.error && (
-          <pre className="mt-2 max-h-48 overflow-auto rounded border border-danger/40 bg-danger/8 p-2 font-mono text-xs whitespace-pre-wrap text-danger">{validate.data.error}</pre>
-        )}
+        {validate.data && !validate.data.valid && validate.data.error && <ValidationProblems message={validate.data.error} />}
         {validate.data && !validate.data.valid && JSON.stringify(payload()).includes('"$ref"') && (
           <div className="mt-1 text-xs text-warn">
             Note: the validate endpoint does not resolve dataset/node <code>$ref</code> references (execution does), so a type error on a referenced field may be spurious — try Run.
@@ -349,6 +347,23 @@ export function RunAlgorithm({
       )}
       {showJob && current && <JobView key={current} jobId={current} onFinished={onFinished} />}
       {!showJob && current && <Notice>Submitted job {current}</Notice>}
+    </div>
+  )
+}
+
+/** The server's validation verdict, one problem per line. */
+function ValidationProblems({ message }: { message: string }) {
+  const { heading, problems } = splitProblems(message)
+  return (
+    <div role="alert" className="mt-2 max-h-48 overflow-auto rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-xs text-danger">
+      <div className="font-semibold">{problems.length ? `${heading}:` : heading}</div>
+      {problems.length > 0 && (
+        <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono">
+          {problems.map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

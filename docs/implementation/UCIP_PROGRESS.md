@@ -1868,3 +1868,17 @@ Checked in the browser: with the API stopped, /engines showed the new message; t
 reloading the page, and 6 s later the page listed all 40 engines with the error gone. 401/403/429 could not be
 produced against the local development server (no authentication), so they are covered by unit tests only
 (`lib/errors.test.ts`, 3 tests; web tests 11 → 14).
+
+### Readable input-validation messages
+
+Validating `numerical.quad` without bounds returned Pydantic's full text: for each problem the whole input was copied
+back (`input_value={...}`) plus a documentation URL. With a large inline dataset the message would repeat it once per
+error. `format_validation_error` (core/engine.py) now writes one "path: message" per problem (`points[1].x: Input
+should be a valid number`), a count when there are several, at most 20 listed ("and N more"), validator messages
+without Pydantic's "Value error, " prefix, and no input or URL. The API, SDK, CLI and MCP all receive this text.
+The workbench shows it as a heading and a list; the client-side count now reads "2 fields need attention".
+Tests: 4 new unit tests (`tests/unit/test_validation_messages.py`), including that a value from a 200-item input
+does not appear in the message; 3 web tests for the list split (web tests 14 → 17). Full suite with PostgreSQL:
+1350 passed, 1 failed, 21 skipped, 1 xfailed. The failure was an acceptance test that looked for Pydantic's
+location spelling `signal.2`; the message now says `signal[2]`, and the assertion was updated to match (it still
+checks that the null's position is named). That file and the new tests were rerun: 10 passed.

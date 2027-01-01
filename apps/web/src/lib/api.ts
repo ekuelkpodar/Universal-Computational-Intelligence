@@ -130,3 +130,14 @@ export function errorText(e: unknown): string {
   if (e instanceof Error) return e.message
   return String(e)
 }
+
+/**
+ * Splits the API's input-validation message ("invalid input for E.A: 2 problems: a: …; b: …") into a heading and one
+ * line per problem. Messages in any other shape come back as a single line.
+ */
+export function splitProblems(message: string): { heading: string; problems: string[] } {
+  const m = /^(invalid input for [\w.]+): (?:\d+ problems: )?([\s\S]*)$/.exec(message)
+  if (!m) return { heading: message, problems: [] }
+  const problems = m[2].split(/; (?=(?:[\w.[\]]+: )|and \d+ more$)/).filter(Boolean)
+  return { heading: m[1], problems }
+}

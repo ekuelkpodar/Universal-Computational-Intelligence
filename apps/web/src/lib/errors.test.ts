@@ -20,3 +20,25 @@ describe('plain-language request errors', () => {
     expect(errorText(new ApiError(422, 'lower must be < upper', null))).toBe('lower must be < upper (HTTP 422)')
   })
 })
+
+describe('validation message split', () => {
+  it('lists each problem under the heading', async () => {
+    const { splitProblems } = await import('./api')
+    expect(splitProblems('invalid input for numerical.quad: 2 problems: lower: Field required; upper: Field required')).toEqual({
+      heading: 'invalid input for numerical.quad',
+      problems: ['lower: Field required', 'upper: Field required'],
+    })
+    expect(splitProblems('invalid input for signal_processing.spectrum: signal[2]: Input should be a valid number').problems).toEqual([
+      'signal[2]: Input should be a valid number',
+    ])
+  })
+  it('keeps semicolons inside a message and the overflow note', async () => {
+    const { splitProblems } = await import('./api')
+    const r = splitProblems('invalid input for a.b: 3 problems: x: must be a; or b; y: bad; and 1 more')
+    expect(r.problems).toEqual(['x: must be a; or b', 'y: bad', 'and 1 more'])
+  })
+  it('passes other messages through', async () => {
+    const { splitProblems } = await import('./api')
+    expect(splitProblems('expression could not be parsed')).toEqual({ heading: 'expression could not be parsed', problems: [] })
+  })
+})

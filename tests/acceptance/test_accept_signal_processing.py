@@ -103,7 +103,7 @@ def test_missing_values_boundaries_and_degenerate_signals(run):
     r = run(E, "spectrum", expect_success=False, signal=[1.0, 2.0, float("nan"), 4.0, 5.0], sampling_rate=FS)
     assert r.status.value == "failed" and "NaN" in r.errors[0]
     r = run(E, "spectrum", expect_success=False, signal=[1.0, 2.0, None, 4.0, 5.0], sampling_rate=FS)
-    assert r.status.value == "failed" and "signal.2" in r.errors[0]
+    assert r.status.value == "failed" and "signal[2]" in r.errors[0]  # the null's position is named
     r = run(E, "spectrum", expect_success=False, signal=[1.0, 2.0, 3.0], sampling_rate=FS)
     assert "at least 4" in r.errors[0]
     r = run(E, "filter", expect_success=False, signal=np.zeros(100).tolist(), sampling_rate=FS, cutoff_hz=[FS / 2])
