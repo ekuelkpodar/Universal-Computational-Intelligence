@@ -607,6 +607,7 @@ function Builder() {
 
   return (
     <div className="flex h-[calc(100vh-5.5rem)] min-h-[560px] flex-col">
+      <h1 className="sr-only">Workflow Builder: {meta.name}</h1>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Link to="/workflows" className="text-xs text-muted hover:text-accent">
           Workflows /

@@ -66,7 +66,7 @@ function Node({ name, value, depth, defaultOpen }: { name?: string; value: unkno
       <button type="button" className="cursor-pointer text-left hover:text-accent" onClick={() => setOpen(!open)}>
         <span className="inline-block w-3 text-muted">{open ? '▾' : '▸'}</span>
         {name !== undefined && <span className="text-muted">{name}: </span>}
-        <span className="text-muted/80">{summary(value)}</span>
+        <span className="text-muted">{summary(value)}</span>
       </button>
       {open && (
         <div className="border-l border-line/60">

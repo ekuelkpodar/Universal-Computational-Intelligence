@@ -115,7 +115,7 @@ export default function Workflows() {
             ))}
           </div>
           <div className="mt-3 text-[11px] text-muted">
-            Domain workflows can be imported from the <Link to="/domains" className="text-accent">Domain Marketplace</Link>.
+            Domain workflows can be imported from the <Link to="/domains" className="text-accent underline underline-offset-2">Domain Marketplace</Link>.
           </div>
         </Card>
       </div>

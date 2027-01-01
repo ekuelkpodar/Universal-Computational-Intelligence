@@ -56,9 +56,9 @@ export const NAV: NavGroup[] = [
     id: 'labs',
     label: 'Laboratories',
     items: [
-      { to: '/labs/math', label: 'Mathematical', icon: FunctionSquare, hint: 'Equations: simplify, solve, integrate, plot', keywords: 'symbolic calculus ode' },
+      { to: '/labs/math', label: 'Mathematical', icon: FunctionSquare, hint: 'Equations: simplify, solve, integrate, plot', keywords: 'symbolic calculus ode lotka volterra predator prey' },
       { to: '/labs/network', label: 'Network', icon: Network, hint: 'Graphs, centrality and communities', keywords: 'graph' },
-      { to: '/labs/simulation', label: 'Simulation', icon: Repeat, hint: 'Models that evolve over time', keywords: 'ode agents queue' },
+      { to: '/labs/simulation', label: 'Simulation', icon: Repeat, hint: 'Models that evolve over time', keywords: 'ode agents queue sir epidemic predator prey' },
       { to: '/labs/statistics', label: 'Statistical', icon: Sigma, hint: 'Describe data and test hypotheses', keywords: 'regression test' },
       { to: '/labs/causal', label: 'Causal', icon: GitFork, hint: 'Cause and effect from data', keywords: 'treatment effect dag' },
       { to: '/labs/optimization', label: 'Optimization', icon: Target, hint: 'Find the best decision under constraints', keywords: 'linear programming' },

@@ -61,7 +61,7 @@ export default function Models() {
       />
       <div className="mb-3 flex flex-wrap gap-2">
         <SearchInput className="w-64" placeholder="Search…" value={search} onChange={setSearch} />
-        <Select className="w-48" value={kind} onChange={(e) => setKind(e.target.value)}>
+        <Select className="w-48" aria-label="Filter by kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">All kinds</option>
           {kinds.map((k) => (
             <option key={k}>{k}</option>

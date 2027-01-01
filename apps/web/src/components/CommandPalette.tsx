@@ -20,18 +20,24 @@ interface Entry {
 const RECENT_KEY = 'ucip.palette.recent'
 const SECTION_LIMIT: Record<Entry['section'], number> = { Recent: 5, Actions: 4, Pages: 8, Engines: 8, Algorithms: 12 }
 
-/** Every query word must appear; earlier and label matches rank higher. */
+/**
+ * Every query word must appear; earlier and label matches rank higher. On otherwise equal evidence with no label
+ * match, an algorithm outranks its engine: "pagerank" should open the algorithm that computes it, not the engine
+ * whose capability list merely mentions it.
+ */
 function score(e: Entry, words: string[]): number {
   if (words.length === 0) return 1
   const label = e.label.toLowerCase()
   let s = 0
+  let labelHit = false
   for (const w of words) {
     const i = e.hay.indexOf(w)
     if (i < 0) return 0
+    if (label.includes(w)) labelHit = true
     s += label.startsWith(w) ? 30 : label.includes(w) ? 15 : 5
     s -= Math.min(i, 40) / 10
   }
-  return s
+  return s + (!labelHit && e.section === 'Algorithms' ? 5 : 0)
 }
 
 export function usePaletteShortcut(open: () => void) {
@@ -60,11 +66,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
+  // Keyboard users return to where they were (the search button, or the field they pressed "/" from) on close.
+  const returnTo = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (open) {
+      returnTo.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
       setQ('')
       setActive(0)
       requestAnimationFrame(() => inputRef.current?.focus())
+    } else if (returnTo.current) {
+      const el = returnTo.current
+      returnTo.current = null
+      if (el.isConnected) el.focus({ preventScroll: true })
     }
   }, [open])
 
@@ -114,7 +127,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           label: a.name || a.id,
           detail: e.name,
           icon: Zap,
-          hay: `${a.name} ${a.id} ${e.name} ${a.description ?? ''}`.toLowerCase().replace(/_/g, ' '),
+          hay: `${a.name} ${a.id} ${(a.capabilities ?? []).join(' ')} ${e.name} ${a.description ?? ''}`.toLowerCase().replace(/_/g, ' '),
           run: go(`/engines/${e.id}?algorithm=${encodeURIComponent(a.id)}`, `${a.name || a.id} · ${e.name}`),
         })
     }

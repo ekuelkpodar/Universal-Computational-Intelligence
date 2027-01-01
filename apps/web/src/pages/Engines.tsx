@@ -84,7 +84,7 @@ export default function Engines() {
       <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
         <SearchInput className="lg:col-span-2" placeholder="Search engines, capabilities, algorithms…" value={f.q} onChange={(v) => set('q', v)} />
         {(['subsystem', 'domain', 'status', 'modality'] as const).map((k) => (
-          <Select key={k} value={f[k]} onChange={(e) => set(k, e.target.value)}>
+          <Select key={k} aria-label={`Filter by ${k}`} value={f[k]} onChange={(e) => set(k, e.target.value)}>
             <option value="">All {k === 'modality' ? 'modalities' : k === 'status' ? 'statuses' : `${k}s`}</option>
             {opts[k].map((o) => (
               <option key={o} value={o}>

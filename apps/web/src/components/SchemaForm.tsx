@@ -337,7 +337,7 @@ export function SchemaForm({ schema, value, onChange, onErrors, datasetRefs = tr
           const hint = (
             <>
               {desc && <span>{desc} </span>}
-              <span className="font-mono text-[10px] opacity-80">
+              <span className="font-mono text-[10px]">
                 {tl}
                 {n.nullable ? ' | null' : ''}
                 {s.minimum !== undefined ? ` · ≥${s.minimum}` : ''}

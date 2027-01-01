@@ -13,7 +13,8 @@
   --accent: #0e7490;
   --accent-fg: #ffffff;
   --danger: #b42318;
-  --warn: #a15c07;
+  --danger-fg: #ffffff;
+  --warn: #8f5106; /* 5.1:1 on its own 14% tint (badges), 6.3:1 on white */
   --ok: #067647;
   --info: #0369a1;
   --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
@@ -32,6 +33,7 @@
   --accent: #2aaccc;
   --accent-fg: #04141a;
   --danger: #f0716a;
+  --danger-fg: #1a0b0a; /* white on this red is 2.9:1 */
   --warn: #e3a64a;
   --ok: #4cc38a;
   --info: #5cb8f0;
@@ -52,6 +54,7 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
   --color-warn: var(--warn);
   --color-ok: var(--ok);
   --color-info: var(--info);

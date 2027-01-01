@@ -151,7 +151,7 @@ export default function NetworkLab() {
           <Card title="Analyse">
             <div className="space-y-2">
               <div className="flex gap-2">
-                <Select value={measure} onChange={(e) => setMeasure(e.target.value)}>
+                <Select aria-label="Centrality measure" value={measure} onChange={(e) => setMeasure(e.target.value)}>
                   {['degree', 'betweenness', 'closeness', 'eigenvector', 'pagerank', 'katz'].map((m) => <option key={m}>{m}</option>)}
                 </Select>
                 <Button variant="primary" disabled={!has('graph', 'centrality') || !graph.edges.length} loading={busy === 'cent'} onClick={() => void centrality()}>

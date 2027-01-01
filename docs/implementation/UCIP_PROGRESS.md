@@ -1812,3 +1812,31 @@ sources reads `apps/web/src/lib/evidence.ts`, which was never edited. The stashe
 
 Not changed by this: no independent review or replication outside this environment; the Space has no persistent
 storage; E5 remains the one known failure. This is research software, not production-certified.
+
+### Workbench accessibility audit
+
+An automated audit with axe-core 4.14.1 (WCAG 2.0 A/AA, 2.1 AA and best-practice rules; installed in a scratch
+directory, not a project dependency) over the 28 workbench routes, as first loaded at 1440 px, found 6 rules
+violated: colour contrast (198 elements), form controls without a label (36), selects without a name (35), skipped
+heading levels (17 pages), links distinguished by colour alone (2), pages without an h1 (2).
+Fixes:
+* Contrast: the sidebar group headings and JSON summaries used the muted colour at 80% (3.7:1 light, 4.3:1 dark);
+  now full strength (5.7:1, 6.0:1). Schema type hints lost an extra 80% opacity. Light `--warn` #a15c07 → #8f5106
+  (4.4:1 → 5.1:1 on its badge tint). Danger buttons in dark mode had white text on #f0716a (2.9:1); a new
+  `--danger-fg` gives 6.6:1.
+* Names: `Field` now gives its label an id, and `Input`, `Select` and `Textarea` inside it use it as
+  `aria-labelledby` unless given their own name. Filter selects (Engines, Jobs, Models), the centrality measure and
+  the expression box got `aria-label`. On phones the status button is only a dot; it now has a label with the state.
+* Structure: card titles are h2 under the page h1; the workflow builder has a visually hidden h1; the 404 page's
+  title is its h1. The two inline links are underlined.
+After the fixes: 0 violations on all 28 routes in light and dark, and in the open command palette, status menu and
+mobile drawer in both themes. An automated audit cannot find every problem; no screen-reader or manual keyboard
+review was done.
+
+Related: closing the command palette now returns keyboard focus to where it was (the search button, or the element
+"/" was pressed from) instead of dropping it to the page body. Searching "pagerank" or "betweenness" now puts the
+Centrality algorithm first: algorithm entries include their own capabilities, and on otherwise equal evidence an
+algorithm outranks its engine. Queries that name an engine or page ("graph", "statistical", "math") still rank it
+first. "lotka", "predator" and "epidemic" now find the labs that have those models.
+Checks: tsc, build, 4 unit tests, the 28-route sweep in both themes at 1440 and 390 px, and the scripted palette test
+all pass.

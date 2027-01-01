@@ -26,7 +26,7 @@ const variantCls: Record<Variant, string> = {
   secondary: 'bg-panel text-fg hover:bg-panel-2 border border-line-strong shadow-xs',
   outline: 'bg-transparent text-fg hover:bg-panel-2 border border-line-strong',
   ghost: 'bg-transparent text-muted hover:text-fg hover:bg-panel-2 border border-transparent',
-  danger: 'bg-danger text-white hover:brightness-110 border border-transparent shadow-xs',
+  danger: 'bg-danger text-danger-fg hover:brightness-110 border border-transparent shadow-xs',
 }
 
 export function Button({
@@ -85,7 +85,7 @@ export function Card({
       {(title || actions) && (
         <header className="flex min-h-11 items-center justify-between gap-2 border-b border-line px-4 py-2">
           <div className="min-w-0">
-            {title && <h3 className="truncate text-[13px] font-semibold">{title}</h3>}
+            {title && <h2 className="truncate text-[13px] font-semibold">{title}</h2>}
             {subtitle && <div className="truncate text-xs text-muted">{subtitle}</div>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
@@ -203,8 +203,20 @@ const fieldCls =
 /** base field classes; an explicit width in className replaces the default w-full */
 const fieldBase = (className?: string) => (/(^|\s)w-/.test(className ?? '') ? fieldCls.replace(/^w-full /, '') : fieldCls)
 
+/**
+ * A Field's label names the controls inside it for assistive technology: Input, Select and Textarea read the label's
+ * id from this context and use it as aria-labelledby unless they are given their own name.
+ */
+const FieldLabelCtx = createContext<string | undefined>(undefined)
+
+function useFieldName(rest: { id?: string; 'aria-label'?: string; 'aria-labelledby'?: string }) {
+  const labelId = useContext(FieldLabelCtx)
+  return rest['aria-label'] || rest['aria-labelledby'] || !labelId ? {} : { 'aria-labelledby': labelId }
+}
+
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...rest} className={cx(fieldBase(className), 'h-8', className)} />
+  const name = useFieldName(rest)
+  return <input {...name} {...rest} className={cx(fieldBase(className), 'h-8', className)} />
 }
 
 /** A search box with a leading icon and a clear button. */
@@ -287,12 +299,14 @@ export function Segmented<T extends string>({
 }
 
 export function Textarea({ className, mono, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { mono?: boolean }) {
-  return <textarea {...rest} className={cx(fieldBase(className), mono && 'font-mono text-xs', className)} />
+  const name = useFieldName(rest)
+  return <textarea {...name} {...rest} className={cx(fieldBase(className), mono && 'font-mono text-xs', className)} />
 }
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  const name = useFieldName(rest)
   return (
-    <select {...rest} className={cx(fieldBase(className), 'h-8 pr-6', className)}>
+    <select {...name} {...rest} className={cx(fieldBase(className), 'h-8 pr-6', className)}>
       {children}
     </select>
   )
@@ -309,13 +323,14 @@ export function Checkbox({ label, checked, onChange, disabled, title }: { label:
 }
 
 export function Field({ label, hint, error, children, required, className }: { label: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode; required?: boolean; className?: string }) {
+  const labelId = useId()
   return (
     <div className={cx('space-y-1', className)}>
-      <div className="flex items-baseline gap-1 text-xs font-medium text-fg">
+      <div id={labelId} className="flex items-baseline gap-1 text-xs font-medium text-fg">
         {label}
         {required && <span className="text-danger">*</span>}
       </div>
-      {children}
+      <FieldLabelCtx.Provider value={labelId}>{children}</FieldLabelCtx.Provider>
       {hint && !error && <div className="text-[11px] leading-snug text-muted">{hint}</div>}
       {error && <div className="text-[11px] text-danger">{error}</div>}
     </div>
@@ -485,13 +500,15 @@ export function Dialog({
 }
 
 /* --------------------------------------------------------- States & layout */
-export function EmptyState({ title, children, action, icon: Icon = Inbox }: { title: ReactNode; children?: ReactNode; action?: ReactNode; icon?: LucideIcon }) {
+/** `pageTitle`: the empty state is the whole page (404), so its title is the page's h1. */
+export function EmptyState({ title, children, action, icon: Icon = Inbox, pageTitle }: { title: ReactNode; children?: ReactNode; action?: ReactNode; icon?: LucideIcon; pageTitle?: boolean }) {
+  const Title = pageTitle ? 'h1' : 'div'
   return (
     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line-strong bg-panel/50 px-6 py-10 text-center">
       <div className="mb-3 grid size-10 place-items-center rounded-full bg-panel-2 text-muted">
         <Icon className="size-5" aria-hidden />
       </div>
-      <div className="text-[13px] font-semibold">{title}</div>
+      <Title className="text-[13px] font-semibold">{title}</Title>
       {children && <div className="mt-1 max-w-xl text-xs text-muted">{children}</div>}
       {action && <div className="mt-3">{action}</div>}
     </div>

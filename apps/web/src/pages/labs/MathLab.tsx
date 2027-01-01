@@ -86,7 +86,7 @@ function ExpressionWorkbench() {
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Card title="Expression" subtitle="SymPy syntax: ** for powers, exp, sin, log, sqrt, oo for infinity">
         <div className="space-y-2">
-          <Textarea mono rows={3} value={expr} onChange={(e) => setExpr(e.target.value)} spellCheck={false} />
+          <Textarea mono rows={3} aria-label="Expression" value={expr} onChange={(e) => setExpr(e.target.value)} spellCheck={false} />
           <div className="flex items-end gap-2">
             <Field label="Variable">
               <Input className="w-24 font-mono" value={v} onChange={(e) => setV(e.target.value)} />

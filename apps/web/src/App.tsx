@@ -160,7 +160,7 @@ function Sidebar({ onNavigate, rail, onToggleRail }: { onNavigate?: () => void; 
                   type="button"
                   onClick={() => toggle(g.id)}
                   aria-expanded={!isClosed}
-                  className="flex w-full cursor-pointer items-center justify-between rounded px-2.5 pt-1 pb-1 text-[11px] font-semibold tracking-[0.06em] text-muted/80 uppercase hover:text-fg"
+                  className="flex w-full cursor-pointer items-center justify-between rounded px-2.5 pt-1 pb-1 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase hover:text-fg"
                 >
                   {g.label}
                   <ChevronDown className={cx('size-3.5 transition-transform', isClosed && '-rotate-90')} aria-hidden />
@@ -276,6 +276,7 @@ function StatusMenu() {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-label={`Server status: ${label}${authWarn ? ' (authentication note)' : ''}`}
         className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 text-xs text-muted transition-colors hover:bg-panel-2 hover:text-fg"
       >
         <span className={cx('size-2 rounded-full', dot)} aria-hidden />
@@ -369,6 +370,7 @@ function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
 function NotFound() {
   return (
     <EmptyState
+      pageTitle
       icon={Compass}
       title="Page not found"
       action={

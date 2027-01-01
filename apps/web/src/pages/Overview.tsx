@@ -259,7 +259,7 @@ export default function Overview() {
                 {o.recent_findings.length === 0 ? (
                   <div className="text-xs leading-relaxed text-muted">
                     No hypotheses yet. Run an investigation in the{' '}
-                    <Link to="/labs/discovery" className="text-accent hover:underline">
+                    <Link to="/labs/discovery" className="text-accent underline underline-offset-2">
                       Discovery lab
                     </Link>{' '}
                     or start a research project.

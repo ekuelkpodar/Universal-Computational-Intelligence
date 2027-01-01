@@ -23,13 +23,13 @@ export default function Jobs() {
     <div>
       <PageHeader title="Jobs" subtitle="Every engine execution is a job: queued, run in an isolated worker, validated, and recorded with provenance." />
       <div className="mb-3 flex flex-wrap gap-2">
-        <Select className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <Select className="w-44" aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {STATUSES.map((s) => (
             <option key={s}>{s}</option>
           ))}
         </Select>
-        <Select className="w-56" value={engine} onChange={(e) => setEngine(e.target.value)}>
+        <Select className="w-56" aria-label="Filter by engine" value={engine} onChange={(e) => setEngine(e.target.value)}>
           <option value="">All engines</option>
           {engines.data?.map((e) => (
             <option key={e.id} value={e.id}>
