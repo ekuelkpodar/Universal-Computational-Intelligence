@@ -205,7 +205,8 @@ def main() -> int:
         ("catalog", sh("uv run ucip catalog")),
         ("web", sh("npm ci && npm run build && npm test", cwd=ROOT / "apps" / "web")),
         ("diff_check", sh("git diff --check")),
-        ("coverage", sh(f"uv run python scripts/check_coverage.py --trace {trace} --write")),
+        ("coverage", sh(f"uv run python scripts/check_coverage.py --trace {trace} --write --revision "
+                        f"{tree['revision']}{'+uncommitted' if tree['uncommitted_changes'] else ''}")),
     ]
     lock_sha = hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest() if (ROOT / "uv.lock").exists() else None
     if not had_lock and (ROOT / "uv.lock").exists():

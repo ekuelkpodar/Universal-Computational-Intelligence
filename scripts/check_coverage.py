@@ -23,22 +23,31 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "validation" / "coverage"
 
 
+def _current_revision() -> str | None:
+    try:
+        rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return rev + ("+uncommitted" if dirty else "")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--trace", required=True)
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--previous", default=str(OUT / "registry.json"))
+    ap.add_argument("--revision", help="revision the trace was recorded at (default: HEAD, +uncommitted if the tree "
+                                       "is dirty now). scripts/verify_release.py passes the state from before its run, "
+                                       "since by the time this step runs the run has rewritten its own outputs")
     a = ap.parse_args(argv)
     from ucip.core.registry import get_registry
     from ucip.coverage.registry import build, load_matrix, problems, report_md
 
     trace = json.loads(Path(a.trace).read_text())
-    try:
-        rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-        rev = rev + ("+uncommitted" if dirty else "")
-    except (OSError, subprocess.CalledProcessError):
-        rev = None
+    rev = a.revision
+    if rev is None:
+        rev = _current_revision()
     prev_path = Path(a.previous)
     previous = json.loads(prev_path.read_text()) if prev_path.exists() else None
     reg = build(trace, catalog=get_registry().describe_all(), matrix=load_matrix(), revision=rev, previous=previous)
