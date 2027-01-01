@@ -9,7 +9,7 @@ from typing import Any, Literal
 import networkx as nx
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import integrate
 
 from ucip.core import viz
@@ -17,8 +17,9 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.safexml import parse_xml
-from ucip.core.schemas import ImplementationStatus
+from ucip.core.schemas import ImplementationStatus, Spec
 from ucip.engines._shared import downsample
+from ucip.engines._shared.graphs import canonical_cycle
 
 RESERVED = {"t", "pi", "E", "e", "I", "oo", "inf"}
 MAX_VARS = 500
@@ -26,14 +27,14 @@ MAX_STEPS = 2_000_000
 
 
 # ============================================================================ schema
-class Stock(BaseModel):
+class Stock(Spec):
     name: str
     initial: float | str = Field(0.0, description="number or expression of parameters")
     non_negative: bool = Field(False, description="stop outflow-driven decrease below zero")
     units: str | None = None
 
 
-class Flow(BaseModel):
+class Flow(Spec):
     name: str
     rate: str = Field(..., description="safe expression of stocks, auxiliaries, flows, delays, parameters and t")
     source: str | None = Field(None, description="stock drained by the flow (None = cloud/source)")
@@ -41,13 +42,13 @@ class Flow(BaseModel):
     units: str | None = None
 
 
-class Auxiliary(BaseModel):
+class Auxiliary(Spec):
     name: str
     expression: str
     units: str | None = None
 
 
-class MaterialDelay(BaseModel):
+class MaterialDelay(Spec):
     name: str = Field(..., description="name of the delayed outflow (usable in expressions)")
     input: str = Field(..., description="inflow rate expression entering the delay")
     delay_time: float | str = Field(..., description="average delay (number or expression)")
@@ -57,7 +58,7 @@ class MaterialDelay(BaseModel):
     initialize_steady_state: bool = Field(True, description="initialise hidden stocks at input(t0) * T / order")
 
 
-class Lookup(BaseModel):
+class Lookup(Spec):
     """Graphical (table) function: clamped piecewise-linear interpolation through (x, y) points."""
 
     x: list[float] = Field(..., min_length=2, max_length=1000, description="strictly increasing")
@@ -71,14 +72,25 @@ class Lookup(BaseModel):
         return self
 
 
-class TimeSpec(BaseModel):
+class TimeSpec(Spec):
     start: float = 0.0
     stop: float = 100.0
     dt: float = Field(0.25, gt=0)
     save_every: int = Field(1, ge=1)
 
+    @model_validator(mode="after")
+    def _dt_tiles_horizon(self):
+        span = self.stop - self.start
+        steps = span / self.dt
+        if span > 0 and abs(steps - round(steps)) > 1e-9 * max(1.0, steps):
+            # A fixed-step run would end before (or after) time.stop; never truncate silently.
+            n = max(1, int(steps))
+            raise ValueError(f"time.dt = {self.dt} does not divide stop - start = {span} ({steps:.4g} steps); "
+                             f"use dt = {span / n:.6g} or {span / (n + 1):.6g}, or stop = {self.start + n * self.dt:.6g}")
+        return self
 
-class StockFlowModel(BaseModel):
+
+class StockFlowModel(Spec):
     name: str = "model"
     stocks: list[Stock] = Field(..., min_length=1)
     flows: list[Flow] = []
@@ -255,16 +267,24 @@ class CompiledModel:
                     self.y0[self.state.index(f"{d.name}__s{k}")] = inp0 * T0 / d.order
 
     def f(self, t: float, y: np.ndarray) -> np.ndarray:
+        return self._f(t, y)[0]
+
+    def _f(self, t: float, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Right-hand side and the rate the non_negative rule suppressed (material it creates per unit time)."""
         d = np.array(self.rhs_fn(t, *y), dtype=float)
+        sup = np.zeros_like(d)
         if self.nonneg.any():
-            d = np.where(self.nonneg & (y <= 0) & (d < 0), 0.0, d)
-        return d
+            hit = self.nonneg & (y <= 0) & (d < 0)
+            sup[hit] = -d[hit]
+            d = np.where(hit, 0.0, d)
+        return d, sup
 
     def simulate(self, method: str, ctx=None) -> tuple[np.ndarray, np.ndarray]:
         ts = self.m.time
         n = int(round((ts.stop - ts.start) / ts.dt))
         if n > MAX_STEPS:
             raise InputValidationError(f"too many time steps ({n})")
+        self.clamp_accounting = None
         if method == "rk45":
             t_eval = ts.start + ts.dt * np.arange(0, n + 1, ts.save_every)
             sol = integrate.solve_ivp(self.f, (ts.start, ts.stop), self.y0, method="RK45", t_eval=t_eval, rtol=1e-9, atol=1e-11)
@@ -274,23 +294,34 @@ class CompiledModel:
         y = self.y0.copy()
         T, Y = [ts.start], [y.copy()]
         h = ts.dt
+        # material the non_negative rule adds, per state: suppressed outflow (weighted as the integrator weights the
+        # rates) plus what the post-step clamp at zero adds back; the number of steps where either was active
+        suppressed, clamped, active = np.zeros(len(y)), np.zeros(len(y)), 0
         for k in range(n):
             if ctx is not None and k % 5000 == 0:
                 ctx.check_cancelled()
             t = ts.start + k * h
             if method == "euler":
-                y = y + h * self.f(t, y)
+                k1, s1 = self._f(t, y)
+                y = y + h * k1
+                sup = h * s1
             else:
-                k1 = self.f(t, y)
-                k2 = self.f(t + h / 2, y + h / 2 * k1)
-                k3 = self.f(t + h / 2, y + h / 2 * k2)
-                k4 = self.f(t + h, y + h * k3)
+                k1, s1 = self._f(t, y)
+                k2, s2 = self._f(t + h / 2, y + h / 2 * k1)
+                k3, s3 = self._f(t + h / 2, y + h / 2 * k2)
+                k4, s4 = self._f(t + h, y + h * k3)
                 y = y + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+                sup = h / 6 * (s1 + 2 * s2 + 2 * s3 + s4)
             if self.nonneg.any():
-                y = np.where(self.nonneg, np.maximum(y, 0.0), y)
+                add = np.where(self.nonneg, np.maximum(-y, 0.0), 0.0)
+                y = y + add
+                clamped += add
+                suppressed += sup
+                active += bool(add.any() or sup.any())
             if (k + 1) % ts.save_every == 0:
                 T.append(t + h)
                 Y.append(y.copy())
+        self.clamp_accounting = {"suppressed_outflow": suppressed, "added_by_clamp": clamped, "steps_active": active}
         return np.array(T), np.array(Y)
 
     def variables(self, T: np.ndarray, Y: np.ndarray) -> dict[str, np.ndarray]:
@@ -358,7 +389,7 @@ class DominanceInputs(Inputs):
     n_output_points: int = Field(400, ge=10, le=5000)
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     name: str
     parameters: dict[str, float] = {}
     initial: dict[str, float] = {}
@@ -428,6 +459,29 @@ class SystemDynamicsEngine(Engine):
                "final": {k: float(v[-1]) for k, v in vars_.items()},
                "equations": {s: str(cm.rhs_expr[s]) for s in cm.stocks}}
         out.check("finite_trajectories", bool(np.all(np.isfinite(Y))))
+        acc = getattr(cm, "clamp_accounting", None)
+        if cm.nonneg.any():
+            if acc is None:
+                res["non_negative_material_created"] = {"tracked": False, "reason": "not tracked for adaptive rk45; use "
+                                                        "euler or rk4, or check conservation_drift on a closed model"}
+            else:
+                names = cm.stocks + cm.hidden
+                per = acc["suppressed_outflow"] + acc["added_by_clamp"]
+                res["non_negative_material_created"] = {
+                    "tracked": True, "total": float(per.sum()), "steps_active": int(acc["steps_active"]),
+                    "per_stock": {nm: float(v) for nm, v in zip(names, per, strict=True) if v > 0},
+                    "suppressed_outflow": float(acc["suppressed_outflow"].sum()),
+                    "added_by_clamp": float(acc["added_by_clamp"].sum()),
+                    "definition": "material the non_negative rule adds relative to the model equations: outflow "
+                                  "suppressed at an empty stock (integrated with the method's weights) plus the amount "
+                                  "the clamp at zero adds after a step"}
+                if per.sum() > 0:
+                    out.warnings.append(f"The non_negative rule added {per.sum():.6g} units of material relative to the "
+                                        f"model equations over {acc['steps_active']} steps (stocks "
+                                        f"{sorted(res['non_negative_material_created']['per_stock'])}): flows out of "
+                                        "empty stocks are still reported at their equation values while the stock "
+                                        "does not fall; model the depletion explicitly (e.g. MIN(rate, stock/dt)) if "
+                                        "it matters")
         cloud = [f for f in cm.m.flows if f.source is None or f.target is None] + \
             [d for d in cm.m.delays if d.source is None or d.target is None]
         if not cloud:
@@ -506,6 +560,7 @@ class SystemDynamicsEngine(Engine):
         loops = []
         for cyc in nx.simple_cycles(G, length_bound=p.max_loop_length):
             ctx.check_cancelled()
+            cyc = canonical_cycle(cyc)
             edges = list(zip(cyc, cyc[1:] + cyc[:1], strict=True))
             signs = [G.edges[e]["sign"] for e in edges]
             prod = int(np.prod(signs))
@@ -591,6 +646,7 @@ class SystemDynamicsEngine(Engine):
         loops = []
         for cyc in nx.simple_cycles(G, length_bound=p.max_loop_length):
             ctx.check_cancelled()
+            cyc = canonical_cycle(cyc)
             edges = list(zip(cyc, cyc[1:] + cyc[:1], strict=True))
             score = np.prod([G.edges[e]["score"] for e in edges], axis=0)
             loops.append({"variables": cyc, "length": len(cyc), "score": score})

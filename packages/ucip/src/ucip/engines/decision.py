@@ -10,18 +10,27 @@ from __future__ import annotations
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from scipy import optimize
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus
+from ucip.core.schemas import ImplementationStatus, Spec
 from ucip.engines._shared import as_array
 
 # Saaty random consistency index (n = 1..15)
 SAATY_RI = {1: 0.0, 2: 0.0, 3: 0.58, 4: 0.90, 5: 1.12, 6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49,
             11: 1.51, 12: 1.48, 13: 1.56, 14: 1.57, 15: 1.59}
+
+
+def _names(given: list[str] | None, n: int, kind: str, prefix: str, start: int = 0) -> list[str]:
+    """User labels for n items (checked to be exactly n), or generated ones."""
+    if given is None:
+        return [f"{prefix}{i + start}" for i in range(n)]
+    if len(given) != n:
+        raise InputValidationError(f"{kind} has {len(given)} names for {n} {kind}")
+    return list(given)
 
 
 def _frame(objectives: list[str], constraints: list[str], assumptions: list[str], tradeoffs: list[str]) -> dict[str, Any]:
@@ -188,12 +197,14 @@ class POMDPInputs(Inputs):
 
     @model_validator(mode="after")
     def _size(self):
+        if not self.transitions or not self.transitions[0]:
+            raise ValueError("transitions must be a non-empty A x S x S array")
         if len(self.transitions[0]) > 8:
             raise ValueError("POMDP solver restricted to <= 8 states (tiny problems)")
         return self
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str
     probability: float | None = Field(None, ge=0, le=1)
@@ -206,7 +217,7 @@ class ScenarioInputs(Inputs):
     regret_tolerance: float = Field(0.1, ge=0, description="satisficing: within this fraction of the scenario-best payoff")
 
 
-class Intervention(BaseModel):
+class Intervention(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str
     costs: list[float] = Field(..., max_length=500, description="cost per period, period 0 first")
@@ -362,7 +373,7 @@ class DecisionEngine(Engine):
 
         wc, lam, ci, cr = analyze(p.criteria_matrix, "criteria_matrix")
         k = len(wc)
-        crits = p.criteria or [f"C{j + 1}" for j in range(k)]
+        crits = _names(p.criteria, k, "criteria", "C", 1)
         out = Out({"criteria": crits, "criteria_weights": wc, "lambda_max": lam, "consistency_index": ci,
                    "random_index": SAATY_RI.get(k, 1.59), "consistency_ratio": cr, "consistent": cr < p.cr_threshold,
                    "method": p.method})
@@ -380,7 +391,7 @@ class DecisionEngine(Engine):
             if len({len(x) for x in local}) != 1:
                 raise InputValidationError("all alternative matrices must have the same size")
             glob = L @ wc
-            alts = p.alternatives or [f"A{i + 1}" for i in range(L.shape[0])]
+            alts = _names(p.alternatives, L.shape[0], "alternatives", "A", 1)
             out.outputs.update({"alternatives": alts, "local_priorities": L, "alternative_consistency_ratios": crs,
                                 "global_priorities": glob, "ranking": [alts[i] for i in np.argsort(-glob)],
                                 "recommended": alts[int(np.argmax(glob))]})
@@ -475,8 +486,8 @@ class DecisionEngine(Engine):
         """Maximin, maximax, Hurwicz, minimax regret, Laplace (and EV if probabilities given)."""
         P = as_array(p.payoffs, "payoffs", 2)
         a, s = P.shape
-        acts = p.actions or [f"a{i + 1}" for i in range(a)]
-        sts = p.states or [f"s{j + 1}" for j in range(s)]
+        acts = _names(p.actions, a, "actions", "a", 1)
+        sts = _names(p.states, s, "states", "s", 1)
         regret = P.max(0) - P
         crit = {"maximin": P.min(1), "maximax": P.max(1),
                 "hurwicz": p.hurwicz_alpha * P.max(1) + (1 - p.hurwicz_alpha) * P.min(1),
@@ -504,6 +515,9 @@ class DecisionEngine(Engine):
     def risk_sensitive(self, p: RiskInputs, ctx) -> Out:
         """Expected value, variance, VaR, CVaR (expected shortfall) and certainty equivalents per action."""
         rows = {}
+        empty = [a for a, xs in p.outcomes.items() if len(xs) == 0]
+        if empty:
+            raise InputValidationError(f"actions with no outcomes: {empty}")
         for a, xs in p.outcomes.items():
             x = as_array(xs, f"outcomes[{a}]", 1)
             if p.probabilities and a in p.probabilities:
@@ -555,8 +569,8 @@ class DecisionEngine(Engine):
             raise InputValidationError("at most 5000 states")
         if np.any(P < -1e-12) or not np.allclose(P.sum(2), 1, atol=1e-8):
             raise InputValidationError("each transition row must be a probability distribution")
-        sts = p.states or [f"s{i}" for i in range(S)]
-        acts = p.actions or [f"a{i}" for i in range(A)]
+        sts = _names(p.states, S, "states", "s")
+        acts = _names(p.actions, A, "actions", "a")
         out: dict[str, Any] = {}
         V_vi = pol_vi = V_pi = pol_pi = None
         if p.method in ("value_iteration", "both"):
@@ -619,7 +633,8 @@ class DecisionEngine(Engine):
         if not np.allclose(T.sum(2), 1) or not np.allclose(Obs.sum(2), 1):
             raise InputValidationError("T and Obs rows must be probability distributions")
         b0 = as_array(p.initial_belief, "initial_belief", 1) if p.initial_belief else np.full(S, 1.0 / S)
-        acts = p.actions or [f"a{i}" for i in range(A)]
+        acts = _names(p.actions, A, "actions", "a")
+        snames = _names(p.states, S, "states", "s")
 
         def update(b, a, z):
             bp = Obs[a, :, z] * (b @ T[a])
@@ -708,9 +723,12 @@ class DecisionEngine(Engine):
             if len(q) != S or abs(q.sum() - 1) > 1e-6:
                 raise InputValidationError("query beliefs must be distributions over states")
             v, a = value(q)
-            queries.append({"belief": q.tolist(), "value_estimate": v, "action": acts[a]})
+            queries.append({"belief": q.tolist(), "belief_by_state": dict(zip(snames, q.tolist(), strict=True)),
+                            "value_estimate": v, "action": acts[a]})
         out = Out({"method": p.method, "solution_quality": "approximate", "belief_trajectory": track,
-                   "final_belief": b.tolist(), "observation_log_likelihood": loglik,
+                   "final_belief": b.tolist(), "states": snames,
+                   "final_belief_by_state": dict(zip(snames, b.tolist(), strict=True)),
+                   "most_likely_state": snames[int(np.argmax(b))], "observation_log_likelihood": loglik,
                    "policy_at_queries": queries, "n_alpha_vectors": int(len(alphas)),
                    "qmdp_upper_bound_values": [float((Qm @ np.asarray(q["belief"])).max()) for q in queries],
                    "approximation_note": ("PBVI value is a lower bound on the optimal value at grid beliefs; QMDP is an "
@@ -825,14 +843,14 @@ class DecisionEngine(Engine):
     # ------------------------------------------------------------------ sensitivity
     @algorithm("weight_sensitivity", inputs=SensitivityInputs, capabilities=["decision_sensitivity", "rank_reversal_analysis",
                "tornado_analysis"], backend="numpy (one-at-a-time perturbation, weight scans, Dirichlet Monte Carlo)",
-               deterministic=True, complexity="O(n * grid * cost(method) + n_mc * cost(method))",
+               deterministic=False, complexity="O(n * grid * cost(method) + n_mc * cost(method))",
                assumptions=["When one weight changes the others are rescaled proportionally"])
     def weight_sensitivity(self, p: SensitivityInputs, ctx) -> Out:
         """Tornado data, rank-reversal weight thresholds and rank acceptability indices."""
         X, w, t = _check_matrix(p.matrix, p.weights, p.criteria_types)
         m, n = X.shape
-        alts = p.alternatives or [f"A{i + 1}" for i in range(m)]
-        crits = p.criteria or [f"C{j + 1}" for j in range(n)]
+        alts = _names(p.alternatives, m, "alternatives", "A", 1)
+        crits = _names(p.criteria, n, "criteria", "C", 1)
         base = _score(p.method, X, w, t)
         top = int(np.argmax(base))
 

@@ -1,0 +1,47 @@
+{
+  "backend": "sqlite",
+  "cpus": 4,
+  "workers_per_replica": 2,
+  "replicas": 2,
+  "fair_False": {
+    "bulk": {
+      "jobs": 60,
+      "median_wait_s": 16.226948380470276,
+      "max_wait_s": 33.282333850860596,
+      "succeeded": 60
+    },
+    "interactive": {
+      "jobs": 6,
+      "median_wait_s": 35.250190019607544,
+      "max_wait_s": 36.34196901321411,
+      "succeeded": 6
+    },
+    "throughput_jobs_per_s": 1.7556042699027725,
+    "wall_s": 37.59389352798462
+  },
+  "fair_True": {
+    "bulk": {
+      "jobs": 60,
+      "median_wait_s": 19.882712483406067,
+      "max_wait_s": 36.33370304107666,
+      "succeeded": 60
+    },
+    "interactive": {
+      "jobs": 6,
+      "median_wait_s": 8.540167927742004,
+      "max_wait_s": 11.606429100036621,
+      "succeeded": 6
+    },
+    "throughput_jobs_per_s": 1.7590206339838712,
+    "wall_s": 37.52087879180908
+  },
+  "worker_loss": {
+    "jobs": 12,
+    "claimed_by_lost_worker": 6,
+    "requeued": 6,
+    "succeeded": 12,
+    "stale_writes_accepted": 0,
+    "published_exactly_once": true,
+    "max_attempts_seen": 2
+  }
+}

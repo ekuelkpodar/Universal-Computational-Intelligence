@@ -11,18 +11,18 @@ from typing import Literal
 import numpy as np
 import sympy as sp
 from numpy.polynomial import hermite_e, legendre
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy import stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array
 
 
-class Dist(BaseModel):
+class Dist(Spec):
     """Input distribution. Parameters by type: normal(mean, std); uniform(low, high); lognormal(mu, sigma of log);
     triangular(low, mode, high); beta(a, b, low=0, high=1); gamma(shape, scale); constant(value)."""
 
@@ -256,7 +256,7 @@ class UncertaintyEngine(Engine):
                  "Y = X1 X2 exact variance mu1^2 s2^2 + mu2^2 s1^2 + s1^2 s2^2 recovered by MC and PCE; PCE Sobol indices of a "
                  "linear model equal a_i^2 s_i^2 / Var(Y).")
 
-    @algorithm("monte_carlo_propagation", inputs=MCInputs, capabilities=["uncertainty_propagation", "monte_carlo", "prediction_intervals"],
+    @algorithm("monte_carlo_propagation", deterministic=False, inputs=MCInputs, capabilities=["uncertainty_propagation", "monte_carlo", "prediction_intervals"],
                backend="numpy sampling + Gaussian copula", complexity="O(N * cost(f))",
                assumptions=["Inputs are specified by their marginal distributions and (optionally) a correlation matrix"])
     def monte_carlo_propagation(self, p: MCInputs, ctx) -> Out:
@@ -366,7 +366,7 @@ class UncertaintyEngine(Engine):
                                                    interpretation="First-order standard uncertainty of Y."))
         return out
 
-    @algorithm("polynomial_chaos", inputs=PCEInputs, capabilities=["polynomial_chaos_expansion", "surrogate_model", "sobol_indices"],
+    @algorithm("polynomial_chaos", deterministic=False, inputs=PCEInputs, capabilities=["polynomial_chaos_expansion", "surrogate_model", "sobol_indices"],
                backend="numpy least-squares PCE (Hermite / Legendre)", complexity="O(N P^2), P = C(d+p, p)",
                assumptions=["Independent normal or uniform inputs", "Model is smooth enough for a total-degree polynomial surrogate"])
     def polynomial_chaos(self, p: PCEInputs, ctx) -> Out:
@@ -453,7 +453,7 @@ class UncertaintyEngine(Engine):
         out.visualizations.append(viz.bar("Sobol indices (PCE)", names, list(S1.values()), "S1"))
         return out
 
-    @algorithm("bootstrap_interval", inputs=BootInputs, capabilities=["bootstrap", "confidence_intervals"],
+    @algorithm("bootstrap_interval", deterministic=False, inputs=BootInputs, capabilities=["bootstrap", "confidence_intervals"],
                backend="numpy nonparametric bootstrap (percentile and basic)", complexity="O(B n)",
                assumptions=["i.i.d. observations"])
     def bootstrap_interval(self, p: BootInputs, ctx) -> Out:
@@ -512,7 +512,7 @@ class UncertaintyEngine(Engine):
             out.warnings.append("Fewer than 10 members: spread and quantiles are poorly estimated.")
         return out
 
-    @algorithm("aleatoric_epistemic", inputs=NestedInputs, capabilities=["aleatoric_epistemic_decomposition", "nested_monte_carlo"],
+    @algorithm("aleatoric_epistemic", deterministic=False, inputs=NestedInputs, capabilities=["aleatoric_epistemic_decomposition", "nested_monte_carlo"],
                backend="numpy nested (double-loop) Monte Carlo", complexity="O(n_outer * n_inner)",
                assumptions=["Epistemic and aleatoric inputs are independent"])
     def aleatoric_epistemic(self, p: NestedInputs, ctx) -> Out:
@@ -564,7 +564,7 @@ class UncertaintyEngine(Engine):
         out.visualizations.append(viz.bar("Variance decomposition", ["aleatoric", "epistemic"], [ale, epi], "variance"))
         return out
 
-    @algorithm("reliability", inputs=ReliabilityInputs, capabilities=["reliability_analysis", "probability_of_failure"],
+    @algorithm("reliability", deterministic=False, inputs=ReliabilityInputs, capabilities=["reliability_analysis", "probability_of_failure"],
                backend="numpy crude Monte Carlo + Wilson interval", complexity="O(N * cost(g))",
                assumptions=["Failure domain is {g(x) < 0}"])
     def reliability(self, p: ReliabilityInputs, ctx) -> Out:

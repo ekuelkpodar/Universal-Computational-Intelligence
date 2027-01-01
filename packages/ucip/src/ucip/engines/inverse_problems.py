@@ -15,14 +15,14 @@ import warnings
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy import integrate, optimize, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
 ILL_POSED = ("Inverse problems are generally ill-posed (Hadamard): existence, uniqueness or stability may fail; "
@@ -32,7 +32,7 @@ ILL_POSED = ("Inverse problems are generally ill-posed (Hadamard): existence, un
 # =========================================================================== ODE identification core
 
 
-class ParamSpec(BaseModel):
+class ParamSpec(Spec):
     model_config = ConfigDict(extra="forbid")
     initial: float = Field(..., description="starting value for the optimizer")
     lower: float | None = Field(None, description="lower bound (required for Bayesian inference)")
@@ -395,6 +395,8 @@ def _linear_diag(A):
 def _err(x, x_true):
     if x_true is None:
         return None
+    if np.shape(x_true) != np.shape(x):
+        raise InputValidationError(f"x_true has shape {np.shape(x_true)}; the solution has shape {np.shape(x)}")
     return float(np.linalg.norm(x - x_true) / max(np.linalg.norm(x_true), 1e-300))
 
 
@@ -865,6 +867,8 @@ class InverseProblemsEngine(Engine):
         U, s, Vt = np.linalg.svd(A, full_matrices=False)
         beta = U.T @ b
         r = diag["rank"]
+        if r == 0:
+            raise InputValidationError("A has numerical rank 0 (all singular values are zero): nothing to invert")
         b_perp = max(float(b @ b - beta @ beta), 0.0)
         res2 = np.array([float(np.sum(beta[k:] ** 2) + b_perp) for k in range(1, r + 1)])
         kmax_gcv = max(1, min(r, m - 1))  # GCV is undefined when k = m (zero residual and zero denominator)

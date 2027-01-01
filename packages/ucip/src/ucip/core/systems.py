@@ -6,19 +6,20 @@ rather than through one monolithic schema. All carry ``schema_version`` for migr
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
 
 import networkx as nx
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
-from ucip.core.schemas import SCHEMA_VERSION, new_id, utcnow
+from ucip.core.schemas import SCHEMA_VERSION, Spec, new_id, utcnow
 
 
-class _Versioned(BaseModel):
+class _Versioned(Spec):
     schema_version: str = SCHEMA_VERSION
 
 
-class Quantity(BaseModel):
+class Quantity(Spec):
     value: float | list[float] | None = None
     unit: str | None = Field(None, description="UCUM / SI unit string, e.g. 'm/s'")
     uncertainty: float | None = None
@@ -101,7 +102,19 @@ class NetworkDefinition(_Versioned):
                    attributes=dict(g.graph))
 
 
-class GraphInput(BaseModel):
+def _check_node_ids(edges, nodes, what: str) -> None:
+    """Node ids are free-form (Any), so the finite-float rule does not reach them: a NaN id never equals itself
+    and breaks every lookup, and an infinite id is never meant."""
+    for e in edges or []:
+        for v in tuple(e)[:2]:
+            if isinstance(v, float) and not math.isfinite(v):
+                raise ValueError(f"{what}: node id {v!r} is not a usable node identifier")
+    for v in nodes or []:
+        if isinstance(v, float) and not math.isfinite(v):
+            raise ValueError(f"{what}: node id {v!r} is not a usable node identifier")
+
+
+class GraphInput(Spec):
     """Lightweight graph input used by engine algorithms: edge list with optional per-edge weights.
 
     Edges may mix ``[u, v]`` and ``[u, v, w]``; an edge without a weight counts as weight 1 in weighted
@@ -117,6 +130,11 @@ class GraphInput(BaseModel):
         None, description="{node_id: {attribute: scalar}}")
     edge_attributes: dict[str, dict[str, float | int | str | bool]] | None = Field(
         None, description="{'u|v': {attribute: scalar}}; 'weight' here is rejected (give it in the edge list)")
+
+    @model_validator(mode="after")
+    def _finite_node_ids(self):
+        _check_node_ids(self.edges, self.nodes, "graph")
+        return self
 
     def to_networkx(self) -> nx.Graph:
         g = nx.DiGraph() if self.directed else nx.Graph()
@@ -156,21 +174,45 @@ class TemporalNetwork(_Versioned):
     directed: bool = False
     nodes: list[Any] | None = None
 
+    @model_validator(mode="after")
+    def _finite_node_ids(self):
+        _check_node_ids(self.events, self.nodes, "temporal network")
+        return self
+
     def snapshots(self, window: float, t0: float | None = None) -> list[tuple[float, nx.Graph]]:
+        """Half-open windows [start + b*window, start + (b+1)*window). Events before ``start`` are not included."""
         if not self.events:
             return []
         ts = [e[2] for e in self.events]
         start = min(ts) if t0 is None else t0
-        n_bins = int((max(ts) - start) // window) + 1
+        bins = [window_index(t, start, window) for t in ts]
+        n_bins = max(bins) + 1 if max(bins) >= 0 else 0
+        members: list[list[tuple[Any, Any]]] = [[] for _ in range(n_bins)]
+        for (u, v, _), b in zip(self.events, bins, strict=True):
+            if b >= 0:
+                members[b].append((u, v))
         out = []
         for b in range(n_bins):
             g = nx.DiGraph() if self.directed else nx.Graph()
             if self.nodes:
                 g.add_nodes_from(self.nodes)
-            lo, hi = start + b * window, start + (b + 1) * window
-            g.add_edges_from((u, v) for u, v, t in self.events if lo <= t < hi)
-            out.append((lo, g))
+            g.add_edges_from(members[b])
+            out.append((start + b * window, g))
         return out
+
+
+def window_index(t: float, start: float, window: float, rel_tol: float = 1e-9) -> int:
+    """Index b of the half-open window [start + b*window, start + (b+1)*window) containing t.
+
+    Window bounds written in decimal (0.1, 0.3, ...) are not exact in binary floating point: 3 * 0.1 exceeds 0.3 and
+    0.3 / 0.1 is 2.9999999999999996, so comparing against computed bounds puts an event at t = 0.3 into the window
+    that ends at 0.3. A quotient within ``rel_tol`` of an integer is taken to lie on that boundary, which belongs to
+    the later window. Returns a negative index for t < start."""
+    q = (t - start) / window
+    r = round(q)
+    if abs(q - r) <= rel_tol * max(1.0, abs(q)):
+        return int(r)
+    return int(math.floor(q))
 
 
 class MultilayerNetwork(_Versioned):

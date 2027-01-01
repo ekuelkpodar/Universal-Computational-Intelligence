@@ -122,3 +122,22 @@ def test_invalid_inputs(run):
     run(E, "response_surface", expect_success=False, expression="__import__('os')", values={"A": 1})
     run(E, "design_experiment", expect_success=False, factors={"A": [1, 0]}, design="latin_hypercube")
     assert get_path({"a": [{"b": 2}]}, "a.0.b") == 2
+
+
+def test_child_runs_that_fail_their_own_validation_are_left_out(run):
+    """x^2 integrated to infinity diverges: quad reports quadpack_converged=false and fails validation, while its
+    'value' is a meaningless finite number (-0.33). The experiment used to aggregate that number as a result."""
+    ex = {"name": "quad sweep", "engine_id": "numerical", "algorithm_id": "quad",
+          "factors": {"upper": [float("inf"), 2, 3]}, "fixed_parameters": {"expression": "x^2", "lower": 0},
+          "metrics": ["outputs.value"], "design": "sweep"}
+    r = run("experimentation", "run_experiment", experiment=ex, report=False)
+    o = r.outputs
+    assert o["n_failed_validation"] == 1
+    assert o["invalid_runs"] == [{"config": 0, "repetition": 0, "failed_checks": ["quadpack_converged"]}]
+    assert o["summary"][0]["outputs.value"]["n"] == 0
+    assert abs(o["summary"][1]["outputs.value"]["mean"] - 8 / 3) < 1e-9
+    assert o["runs"][0]["validation"] == "failed" and o["runs"][0]["outputs.value"] is None
+    assert any("failed their own validation (quadpack_converged)" in w for w in r.warnings)
+    kept = run("experimentation", "run_experiment", experiment=ex, report=False, exclude_failed_validation=False)
+    assert kept.outputs["summary"][0]["outputs.value"]["n"] == 1
+    assert any("INCLUDED in the summaries" in w for w in kept.warnings)

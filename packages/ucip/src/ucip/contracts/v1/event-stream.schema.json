@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ucip.local/contracts/v1/event-stream.schema.json",
+  "title": "UCIP event stream",
+  "version": "1.0.0",
+  "description": "Time-stamped graph events. Each event has an event time and an ingestion time; consumers must use only events ingested by their decision time (semantic rule checked by ucip.contracts.validate).",
+  "type": "object",
+  "required": [
+    "schema",
+    "stream_id",
+    "events",
+    "provenance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "ucip.event-stream/1"
+    },
+    "stream_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "source",
+        "synthetic"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "synthetic": {
+          "type": "boolean"
+        },
+        "license": {
+          "type": "string"
+        },
+        "generator": {
+          "type": "string"
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_time",
+          "ingest_time",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "event_time": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "ingest_time": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "edge_add",
+              "edge_remove",
+              "node_add",
+              "node_remove",
+              "observation"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "node": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "metric": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  }
+}

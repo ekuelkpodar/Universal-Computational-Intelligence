@@ -123,13 +123,13 @@ function Profile({ ds }: { ds: Dataset }) {
                 <Td mono>
                   {fmtNum(c.missing)} ({fmtPct(c.missing_frac)})
                 </Td>
-                <Td mono>{fmtNum(c.unique)}</Td>
-                <Td mono>{fmtNum(c.mean)}</Td>
-                <Td mono>{fmtNum(c.std)}</Td>
-                <Td mono>{fmtNum(c.min)}</Td>
-                <Td mono>{fmtNum(c.median)}</Td>
-                <Td mono>{fmtNum(c.max)}</Td>
-                <Td mono>{fmtNum(c.skew, 3)}</Td>
+                <Td num>{fmtNum(c.unique)}</Td>
+                <Td num>{fmtNum(c.mean)}</Td>
+                <Td num>{fmtNum(c.std)}</Td>
+                <Td num>{fmtNum(c.min)}</Td>
+                <Td num>{fmtNum(c.median)}</Td>
+                <Td num>{fmtNum(c.max)}</Td>
+                <Td num>{fmtNum(c.skew, 3)}</Td>
                 <Td mono>{c.outliers_iqr !== undefined ? fmtNum(c.outliers_iqr) : '—'}</Td>
                 <Td className="text-xs">{ds.units?.[c.name] ?? ds.schema?.find((s) => s.name === c.name)?.unit ?? '—'}</Td>
               </tr>
@@ -544,12 +544,6 @@ export default function DatasetDetail() {
   if (!ds) return null
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/datasets" className="hover:text-accent">
-          Datasets
-        </Link>{' '}
-        / {ds.id}
-      </div>
       <PageHeader
         title={
           <span className="flex items-center gap-2">

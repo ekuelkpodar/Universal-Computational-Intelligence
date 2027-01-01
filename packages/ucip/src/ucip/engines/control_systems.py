@@ -12,21 +12,21 @@ import warnings
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import linalg, optimize
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
 SAFETY_NOTE = "Simulation only: never connect these results directly to a real or safety-critical system."
 Matrix = list[list[float]]
 
 
-class SystemSpec(BaseModel):
+class SystemSpec(Spec):
     """An LTI system as a SISO transfer function (num/den, descending powers) or a state-space model (A, B, C, D)."""
 
     num: list[float] | None = Field(None, max_length=50)
@@ -243,6 +243,14 @@ class PIDInputs(Inputs):
     n_points: int = Field(2000, ge=50, le=100_000)
     setpoint: float = 1.0
     settling_band: float = Field(0.02, gt=0, lt=0.5)
+    u_min: float | None = Field(None, description="actuator lower limit (enables the time-stepped simulation)")
+    u_max: float | None = Field(None, description="actuator upper limit (enables the time-stepped simulation)")
+    anti_windup: Literal["none", "clamping", "back_calculation"] = Field(
+        "clamping", description="with actuator limits: 'clamping' stops integrating while saturated in the direction "
+                                "of the error; 'back_calculation' bleeds the integrator by (u_sat - u)/Tt")
+    tracking_time: float | None = Field(None, gt=0, description="back-calculation Tt (default Ti = kp/ki)")
+    disturbance: dict[str, float] | None = Field(None, description="input-disturbance step {'time': t0, 'magnitude': "
+                                                 "d} added to the plant input (enables the time-stepped simulation)")
 
 
 class PIDTuneInputs(Inputs):
@@ -592,6 +600,84 @@ class ControlSystemsEngine(Engine):
         L = C * plant
         return C, L, ct.feedback(L, 1)
 
+    def _pid_stepped(self, plant, p: PIDInputs) -> Out:
+        """Time-stepped loop for actuator limits and input disturbances (nonlinear): exact zero-order-hold plant,
+        forward-Euler integral, backward-Euler filtered derivative, saturation and anti-windup."""
+        import control as ct
+
+        lo = -np.inf if p.u_min is None else p.u_min
+        hi = np.inf if p.u_max is None else p.u_max
+        if not lo < hi:
+            raise InputValidationError("u_min must be below u_max")
+        dist = p.disturbance or {}
+        if p.disturbance is not None and set(dist) - {"time", "magnitude"}:
+            raise InputValidationError("disturbance takes 'time' and 'magnitude'")
+        ss = ct.ss(plant)
+        if np.any(np.asarray(ss.D) != 0):
+            raise InputValidationError("actuator limits need a strictly proper plant (no direct feedthrough)")
+        t = np.linspace(0, p.t_final, p.n_points)
+        dt = float(t[1] - t[0])
+        sd = ct.c2d(ss, dt, "zoh")
+        Ad, Bd, Cd = (np.asarray(m, float) for m in (sd.A, sd.B, sd.C))
+        Bd, Cd = Bd[:, 0], Cd[0, :]  # SISO: input column, output row
+        Tt = p.tracking_time or (p.kp / p.ki if p.ki else None)
+        if p.anti_windup == "back_calculation" and p.ki and not Tt:
+            raise InputValidationError("back_calculation needs tracking_time when kp is 0")
+        nf, n = p.derivative_filter, t.size
+        x = np.zeros(Ad.shape[0])
+        y, u, u_cmd, integ = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
+        i_term = D = 0.0
+        e_prev = 0.0  # before the step the error is 0, so the derivative sees the step: the same kick as the linear model
+        d_t0, d_mag = float(dist.get("time", 0.0)), float(dist.get("magnitude", 0.0))
+        sat_steps = 0
+        for k in range(n):
+            yk = float(Cd @ x)
+            e = p.setpoint - yk
+            if p.kd:
+                D = (D + p.kd * nf * (e - e_prev)) / (1 + nf * dt)
+            v = p.kp * e + i_term + D
+            uk = min(max(v, lo), hi)
+            sat = uk != v
+            sat_steps += sat
+            if p.ki:
+                if p.anti_windup == "none":
+                    i_term += p.ki * e * dt
+                elif p.anti_windup == "clamping":
+                    if not (sat and np.sign(e) == np.sign(v - uk)):  # stop integrating further into the limit
+                        i_term += p.ki * e * dt
+                else:
+                    i_term += (p.ki * e + (uk - v) / Tt) * dt
+            y[k], u[k], u_cmd[k], integ[k] = yk, uk, v, i_term
+            e_prev = e
+            dk = d_mag if t[k] >= d_t0 else 0.0
+            x = Ad @ x + Bd * (uk + dk)
+        e_all = p.setpoint - y
+        o: dict[str, Any] = {"t": t, "y": y, "u": u, "u_unsaturated": u_cmd, "integrator": integ,
+                             "simulation": "time-stepped (zero-order hold, dt = t_final / (n_points - 1))",
+                             "dt": dt, "actuator_limits": [p.u_min, p.u_max], "anti_windup": p.anti_windup,
+                             "saturated_fraction": sat_steps / n, "disturbance": p.disturbance,
+                             "ise": float(np.trapezoid(e_all**2, t)), "iae": float(np.trapezoid(np.abs(e_all), t)),
+                             "itae": float(np.trapezoid(t * np.abs(e_all), t)),
+                             "max_control_effort": float(np.max(np.abs(u))),
+                             "metrics": _step_metrics(t, y, p.setpoint, p.settling_band),
+                             "final_sample_error": float(abs(e_all[-1]))}
+        out = Out(o)
+        out.check("control_within_limits", bool(np.all((u >= lo - 1e-12) & (u <= hi + 1e-12))), [p.u_min, p.u_max])
+        out.check("finite_response", bool(np.all(np.isfinite(y))), None)
+        if sat_steps:
+            out.warnings.append(f"The actuator saturated for {100 * sat_steps / n:.1f}% of the run; closed-loop poles "
+                                "and linear margins do not describe the saturated loop.")
+        if p.anti_windup == "none" and sat_steps and p.ki:
+            out.warnings.append("No anti-windup: the integrator keeps growing while saturated, which typically causes "
+                                "large overshoot when the actuator leaves the limit.")
+        out.assumptions += ["Zero-order hold between samples: accuracy depends on dt relative to the loop dynamics.",
+                            SAFETY_NOTE]
+        td, yd, ud = downsample(t, y, u)
+        out.visualizations.append(viz.line("Closed-loop step response (time-stepped)", td,
+                                           {"y": yd, "setpoint": [p.setpoint] * len(td)}, "t", "y"))
+        out.visualizations.append(viz.line("Control effort (saturated)", td, {"u": ud}, "t", "u"))
+        return out
+
     @algorithm("pid_simulation", inputs=PIDInputs, capabilities=["pid_control", "closed_loop_simulation", "performance_metrics"],
                backend="python-control", requires=["control"],
                assumptions=["Unity negative feedback, setpoint step at t = 0, filtered derivative Kd N s/(s+N)", SAFETY_NOTE])
@@ -603,6 +689,8 @@ class ControlSystemsEngine(Engine):
         _siso(plant)
         if _is_discrete(plant):
             raise InputValidationError("pid_simulation expects a continuous-time plant")
+        if p.u_min is not None or p.u_max is not None or p.disturbance is not None:
+            return self._pid_stepped(plant, p)
         C, L, T = self._pid_loop(plant, p.kp, p.ki, p.kd, p.derivative_filter)
         cl_poles = np.asarray(T.poles())
         stable = _stable(cl_poles, False)
@@ -766,6 +854,8 @@ class ControlSystemsEngine(Engine):
                              "newton_refinement_steps": {"python_control": steps_s, "scipy": steps_x}}
         if p.x0 is not None:
             x0 = as_array(p.x0, "x0", 1)
+            if x0.shape != (S.shape[0],):
+                raise InputValidationError(f"x0 has {x0.size} entries for {S.shape[0]} states")
             o["optimal_cost_from_x0"] = float(x0 @ S @ x0)
             if disc:
                 xs = [x0]
@@ -797,6 +887,12 @@ class ControlSystemsEngine(Engine):
         A, B, C = as_array(p.A, "A", 2), as_array(p.B, "B", 2), as_array(p.C, "C", 2)
         Q, R, W, V = (as_array(m, nm, 2) for m, nm in ((p.Q, "Q"), (p.R, "R"), (p.W, "W"), (p.V, "V")))
         G = as_array(p.G, "G", 2) if p.G is not None else np.eye(A.shape[0])
+        n, m, q, g = A.shape[0], B.shape[1], C.shape[0], G.shape[1]
+        want = {"A": (A, (n, n)), "B": (B, (n, m)), "C": (C, (q, n)), "Q": (Q, (n, n)), "R": (R, (m, m)),
+                "G": (G, (n, g)), "W": (W, (g, g)), "V": (V, (q, q))}
+        bad = [f"{k} is {v.shape[0]}x{v.shape[1]}, expected {s[0]}x{s[1]}" for k, (v, s) in want.items() if v.shape != s]
+        if bad:
+            raise InputValidationError("inconsistent LQG dimensions: " + "; ".join(bad))
         K, _, Ec = ct.lqr(A, B, Q, R)
         L, P, Ee = ct.lqe(A, G, C, W, V)
         K, L = np.asarray(K), np.asarray(L)
@@ -833,6 +929,8 @@ class ControlSystemsEngine(Engine):
             raise InputValidationError("Q must be n x n and R m x m")
         x0 = as_array(p.x0, "x0", 1)
         xr = as_array(p.x_ref, "x_ref", 1) if p.x_ref is not None else np.zeros(n)
+        if x0.shape != (n,) or xr.shape != (n,):
+            raise InputValidationError(f"x0 and x_ref need {n} entries (got {x0.size} and {xr.size})")
         ur = np.linalg.lstsq(B, (np.eye(n) - A) @ xr, rcond=None)[0]
         if np.linalg.norm((np.eye(n) - A) @ xr - B @ ur) > 1e-6 * max(1, np.linalg.norm(xr)):
             raise InputValidationError("x_ref is not an equilibrium reachable with constant input")

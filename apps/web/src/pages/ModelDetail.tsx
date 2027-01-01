@@ -80,7 +80,7 @@ export default function ModelDetail() {
                     {Object.entries(m.metrics).map(([k, v]) => (
                       <Tr key={k}>
                         <Td className="text-muted">{k}</Td>
-                        <Td mono>{fmtNum(v, 6)}</Td>
+                        <Td num>{fmtNum(v, 6)}</Td>
                       </Tr>
                     ))}
                   </tbody>

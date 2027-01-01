@@ -209,6 +209,8 @@ class InformationTheoryEngine(Engine):
         c = _conv(p.base)
         if p.probabilities is not None:
             pr = as_array(p.probabilities, "probabilities", 1)
+            if pr.size == 0:
+                raise InputValidationError("probabilities must not be empty")
             if pr.min() < 0 or abs(pr.sum() - 1) > 1e-6:
                 raise InputValidationError("probabilities must be non-negative and sum to 1")
             nz = pr[pr > 0]
@@ -281,6 +283,10 @@ class InformationTheoryEngine(Engine):
                    "hellinger": float(np.sqrt(0.5 * np.sum((np.sqrt(P) - np.sqrt(Q)) ** 2)))})
         if not np.isfinite(out.outputs["kl_p_q"]):
             out.warnings.append("KL(p||q) is infinite: q assigns zero probability where p is positive.")
+        ignored = sorted({"discretize", "bins"} & p.model_fields_set)
+        if ignored:
+            out.warnings.append(f"{' and '.join(ignored)} do not apply here: p and q are already probability vectors, "
+                                "so they were ignored.")
         return out
 
     @algorithm("information_gain", inputs=GainInputs, capabilities=["information_gain", "feature_ranking"], backend="numpy")
@@ -305,7 +311,7 @@ class InformationTheoryEngine(Engine):
         out.visualizations.append(viz.bar("Information gain", [r["feature"] for r in rows], [r["information_gain"] for r in rows], _unit(p.base)))
         return out
 
-    @algorithm("mutual_information_ksg", inputs=KSGInputs, capabilities=["mutual_information", "continuous_estimators"],
+    @algorithm("mutual_information_ksg", deterministic=False, inputs=KSGInputs, capabilities=["mutual_information", "continuous_estimators"],
                backend="scipy.spatial.cKDTree (Kraskov-Stoegbauer-Grassberger estimator 1)", complexity="O(n log n)",
                assumptions=["Continuous variables with densities", "i.i.d. samples"],
                references=["Kraskov, Stoegbauer & Grassberger (2004) Phys. Rev. E 69, 066138"])
@@ -356,7 +362,7 @@ class InformationTheoryEngine(Engine):
         pval = float((1 + np.sum(null >= te)) / (1 + n_perm)) if n_perm else None
         return te, n_eff, null, pval
 
-    @algorithm("transfer_entropy", inputs=TEInputs, capabilities=["transfer_entropy", "information_flow", "permutation_test"],
+    @algorithm("transfer_entropy", deterministic=False, inputs=TEInputs, capabilities=["transfer_entropy", "information_flow", "permutation_test"],
                backend="numpy discrete plug-in estimator + surrogate test", complexity="O(n_perm * n log n)",
                assumptions=["Stationary series", "History lengths k, l capture the relevant memory"],
                references=["Schreiber (2000) Phys. Rev. Lett. 85, 461"])
@@ -385,7 +391,7 @@ class InformationTheoryEngine(Engine):
             out.visualizations.append(viz.histogram(f"Surrogate TE (observed = {te / c:.4g} {_unit(p.base)})", (null / c).tolist()))
         return out
 
-    @algorithm("transfer_entropy_network", inputs=NetworkInputs, capabilities=["information_transfer_network", "transfer_entropy",
+    @algorithm("transfer_entropy_network", deterministic=False, inputs=NetworkInputs, capabilities=["information_transfer_network", "transfer_entropy",
                "multiple_testing_correction"], backend="numpy pairwise TE + permutation tests + Benjamini-Hochberg",
                complexity="O(m^2 * n_perm * n log n)", long_running=True,
                assumptions=["Pairwise (bivariate) TE: indirect and common-driver links are not removed"])

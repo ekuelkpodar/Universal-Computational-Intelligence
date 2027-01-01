@@ -19,7 +19,7 @@ from pydantic import Field
 from scipy import stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.core.systems import GraphInput
@@ -37,7 +37,40 @@ def robust_z(x: np.ndarray, center: float | None = None, scale: float | None = N
     return (x - med) / mad
 
 
-def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | None) -> dict[str, Any] | None:
+def _runs(b: np.ndarray) -> list[tuple[int, int]]:
+    """Maximal runs of True as (start, end) with end inclusive."""
+    d = np.diff(np.concatenate([[0], b.astype(np.int8), [0]]))
+    return list(zip(np.flatnonzero(d == 1).tolist(), (np.flatnonzero(d == -1) - 1).tolist(), strict=True))
+
+
+def event_metrics(pred: np.ndarray, y: np.ndarray, tolerance: int = 0) -> dict[str, Any]:
+    """Event-level scores, in index order: an event is a maximal run of positive labels and is detected when at
+    least one alarm falls inside it or within ``tolerance`` samples after its end (delay = first alarm - event
+    start); an alarm run is false when it overlaps no such tolerance-extended event window."""
+    events, alarm_runs = _runs(y == 1), _runs(pred == 1)
+    windows = [(a, min(b + tolerance, len(pred) - 1)) for a, b in events]
+    per_event, delays = [], []
+    for (a, b), (_, bw) in zip(events, windows, strict=True):
+        hits = np.flatnonzero(pred[a:bw + 1])
+        delay = int(hits[0]) if hits.size else None
+        per_event.append({"start": a, "end": b, "detected": delay is not None, "delay": delay})
+        if delay is not None:
+            delays.append(delay)
+    false_runs = [r for r in alarm_runs if not any(r[0] <= b and a <= r[1] for a, b in windows)]
+    return {"n_events": len(events), "events_detected": len(delays),
+            "event_recall": len(delays) / len(events) if events else None,
+            "n_alarm_runs": len(alarm_runs), "false_alarm_runs": len(false_runs),
+            "event_precision": (len(alarm_runs) - len(false_runs)) / len(alarm_runs) if alarm_runs else None,
+            "mean_delay": float(np.mean(delays)) if delays else None,
+            "max_delay": int(max(delays)) if delays else None, "events": per_event[:200],
+            "tolerance": tolerance,
+            "definition": "event = maximal run of consecutive positive labels; detected if an alarm falls inside it "
+                          "or within `tolerance` samples after its end; delay counted in samples from the event start; "
+                          "false alarm run = alarm run overlapping no tolerance-extended event"}
+
+
+def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | None,
+            tolerance: int = 0) -> dict[str, Any] | None:
     if y is None:
         return None
     from sklearn.metrics import (
@@ -57,6 +90,7 @@ def metrics(scores: np.ndarray, pred: np.ndarray, y: list[int] | list[bool] | No
                            "n_true_anomalies": int(yt.sum()), "n_flagged": int(pred.sum()),
                            "confusion": {"tp": int(((yt == 1) & (pred == 1)).sum()), "fp": int(((yt == 0) & (pred == 1)).sum()),
                                          "fn": int(((yt == 1) & (pred == 0)).sum()), "tn": int(((yt == 0) & (pred == 0)).sum())}}
+    res["event_level"] = event_metrics(np.asarray(pred).astype(int), yt, tolerance)
     s = np.nan_to_num(scores, nan=-np.inf)
     if 0 < yt.sum() < len(yt) and np.all(np.isfinite(s)):
         res["roc_auc"] = float(roc_auc_score(yt, s))
@@ -77,12 +111,13 @@ def _alerts(idx: np.ndarray, scores: np.ndarray, explain, limit: int = 100) -> l
     return [{"index": int(i), "score": float(scores[i]), "explanation": explain(int(i))} for i in order]
 
 
-def _finish(out: Out, scores: np.ndarray, thr: float, labels: list | None, explain, x_plot: np.ndarray | None = None) -> Out:
+def _finish(out: Out, scores: np.ndarray, thr: float, labels: list | None, explain, x_plot: np.ndarray | None = None,
+            tolerance: int = 0) -> Out:
     pred = (scores > thr).astype(int)
     idx = np.flatnonzero(pred)
     out.outputs.update({"scores": scores, "threshold": thr, "labels": pred, "n_anomalies": int(pred.sum()),
                         "anomaly_indices": idx, "alerts": _alerts(idx, scores, explain)})
-    m = metrics(scores, pred, labels)
+    m = metrics(scores, pred, labels, tolerance=tolerance)
     if m is not None:
         out.outputs["metrics"] = m
     out.check("scores_finite", bool(np.all(np.isfinite(scores))), severity="warning")
@@ -95,6 +130,48 @@ def _finish(out: Out, scores: np.ndarray, thr: float, labels: list | None, expla
     fs = scores[np.isfinite(scores)]
     if len(fs):
         out.visualizations.append(viz.histogram("Anomaly scores", downsample(np.sort(fs), max_points=5000)[0].tolist(), 50))
+    return out
+
+
+Missing = Literal["reject", "skip"]
+MISSING_FIELD = Field("reject", description="NaN/null values: 'reject' refuses the input; 'skip' leaves them "
+                                            "unscored (never an alarm) and reports them in missing_indices")
+
+
+def _observed(values, name: str, policy: str) -> tuple[np.ndarray, np.ndarray]:
+    """(array with NaN for missing, observed mask). Infinity is never treated as missing."""
+    a = np.array([np.nan if v is None else v for v in values], dtype=float)
+    if a.ndim != 1:
+        raise InputValidationError(f"{name}: expected a 1-D array")
+    if np.any(np.isinf(a)):
+        raise InputValidationError(f"{name}: contains infinite values")
+    mask = np.isfinite(a)
+    if not mask.all() and policy == "reject":
+        raise InputValidationError(f"{name}: contains {int((~mask).sum())} missing (NaN/null) values; pass "
+                                   "missing='skip' to leave them unscored")
+    return a, mask
+
+
+def _finish_observed(out: Out, scores_obs: np.ndarray, thr: float, labels, explain_obs, x_full: np.ndarray,
+                     mask: np.ndarray, tolerance: int = 0) -> Out:
+    """_finish on the full series when only observed points were scored: missing points get NaN scores, are never
+    alarms and are excluded from label metrics."""
+    obs_idx = np.flatnonzero(mask)
+    full = np.full(mask.size, np.nan)
+    full[obs_idx] = scores_obs
+    out.nan_means_missing.add("scores")  # NaN marks a missing input point, documented above
+    if mask.all():
+        return _finish(out, scores_obs, thr, labels, explain_obs, x_full, tolerance=tolerance)
+    lab_obs = None if labels is None else [labels[i] for i in obs_idx] if len(labels) == mask.size else labels
+    _finish(out, scores_obs, thr, lab_obs, explain_obs, x_full[mask], tolerance=tolerance)
+    pred = np.zeros(mask.size, dtype=int)
+    pred[obs_idx] = out.outputs["labels"]
+    out.outputs.update({"scores": full, "labels": pred, "anomaly_indices": obs_idx[out.outputs["anomaly_indices"]],
+                        "missing_indices": np.flatnonzero(~mask), "n_missing": int((~mask).sum())})
+    for a in out.outputs["alerts"]:
+        a["index"] = int(obs_idx[a["index"]])
+    out.warnings.append(f"{int((~mask).sum())} missing values were not scored; scores and labels cover the "
+                        f"{int(mask.sum())} observed values.")
     return out
 
 
@@ -126,16 +203,17 @@ def gesd(x: np.ndarray, max_outliers: int, alpha: float) -> tuple[list[int], lis
 
 # ============================================================================ inputs
 class StatInputs(Inputs):
-    data: list[float]
+    data: list[Obs | None]
     method: Literal["zscore", "modified_zscore", "iqr", "grubbs", "generalized_esd"] = "modified_zscore"
     threshold: float | None = Field(None, gt=0, description="z: 3, modified z: 3.5, IQR k: 1.5 (defaults)")
     alpha: float = Field(0.05, gt=0, lt=0.5)
     max_outliers: int | None = Field(None, ge=1)
     labels: list[int] | None = None
+    missing: Missing = MISSING_FIELD
 
 
 class MultiInputs(Inputs):
-    data: list[list[float]]
+    data: list[list[Obs]]
     feature_names: list[str] | None = None
     method: Literal["isolation_forest", "lof", "one_class_svm", "robust_covariance", "pca_reconstruction", "ecod", "copod", "knn"] = "isolation_forest"
     contamination: float | None = Field(0.05, gt=0, le=0.5)
@@ -147,7 +225,7 @@ class MultiInputs(Inputs):
 
 
 class EnsembleInputs(Inputs):
-    data: list[list[float]]
+    data: list[list[Obs]]
     methods: list[Literal["isolation_forest", "lof", "robust_covariance", "pca_reconstruction", "ecod", "copod", "knn"]] = [
         "isolation_forest", "lof", "ecod", "robust_covariance"]
     contamination: float = Field(0.05, gt=0, le=0.5)
@@ -155,7 +233,7 @@ class EnsembleInputs(Inputs):
 
 
 class TSInputs(Inputs):
-    series: list[float]
+    series: list[Obs | None]
     method: Literal["rolling_robust_z", "stl_residual", "seasonal_hybrid_esd"] = "rolling_robust_z"
     window: int = Field(50, ge=5, le=100_000)
     period: int | None = Field(None, ge=2)
@@ -164,10 +242,15 @@ class TSInputs(Inputs):
     max_anomaly_fraction: float = Field(0.05, gt=0, le=0.49)
     alpha: float = Field(0.05, gt=0, lt=0.5)
     labels: list[int] | None = None
+    event_tolerance: int = Field(0, ge=0, le=100_000, description="event metrics: an alarm up to this many samples "
+                                                                    "after a labelled event still detects it")
+    missing: Missing = Field("reject", description="NaN/null values: 'reject' refuses the input; 'skip' (rolling_robust_z "
+                                                   "only) leaves them unscored and scores a point only when at least "
+                                                   "half of its trailing window is observed")
 
 
 class ContextInputs(Inputs):
-    values: list[float]
+    values: list[Obs]
     contexts: list[str]
     threshold: float = Field(3.5, gt=0)
     min_group_size: int = Field(10, ge=3)
@@ -175,7 +258,7 @@ class ContextInputs(Inputs):
 
 
 class CollectiveInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     window: int = Field(50, ge=4, le=2000)
     top_k: int = Field(3, ge=1, le=100)
     labels: list[int] | None = None
@@ -189,7 +272,7 @@ class NetworkInputs(Inputs):
 
 
 class StreamInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     method: Literal["ewma", "cusum"] = "ewma"
     alpha: float = Field(0.05, gt=0, lt=1, description="EWMA smoothing")
     threshold: float = Field(4.0, gt=0, description="EWMA |z| alarm threshold")
@@ -198,10 +281,12 @@ class StreamInputs(Inputs):
     warmup: int = Field(50, ge=2)
     true_change_point: int | None = None
     labels: list[int] | None = None
+    event_tolerance: int = Field(0, ge=0, le=100_000, description="event metrics: an alarm up to this many samples "
+                                                                    "after a labelled event still detects it")
 
 
 class CPInputs(Inputs):
-    series: list[float] | list[list[float]]
+    series: list[Obs] | list[list[Obs]]
     method: Literal["pelt", "binseg", "bottomup", "window", "dynp"] = "pelt"
     model: Literal["l2", "l1", "rbf", "normal", "ar"] = "l2"
     penalty: float | None = Field(None, gt=0, description="default: BIC-like 2 * sigma^2 * log(n) * d (l2) / scaled for others")
@@ -214,8 +299,8 @@ class CPInputs(Inputs):
 
 
 class DriftInputs(Inputs):
-    reference: list[list[float]] | list[float]
-    current: list[list[float]] | list[float]
+    reference: list[list[Obs]] | list[Obs]
+    current: list[list[Obs]] | list[Obs]
     feature_names: list[str] | None = None
     n_bins: int = Field(10, ge=2, le=100)
     n_permutations: int = Field(200, ge=0, le=5000)
@@ -224,7 +309,10 @@ class DriftInputs(Inputs):
 
 
 def _as_2d(x, name) -> np.ndarray:
-    a = np.asarray(x, dtype=float)
+    try:
+        a = np.asarray(x, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise InputValidationError(f"{name}: not a numeric array with rows of equal length ({exc})") from None
     if a.ndim == 1:
         a = a[:, None]
     if a.ndim != 2 or not np.all(np.isfinite(a)):
@@ -233,6 +321,14 @@ def _as_2d(x, name) -> np.ndarray:
 
 
 # ============================================================================ engine
+class StructuralChangeInputs(Inputs):
+    before: GraphInput
+    after: GraphInput
+    n_null: int = Field(220, ge=10, le=2000, description="null draws; Holm over m dimensions needs n_null >= m/alpha - 1")
+    alpha: float = Field(0.05, gt=0, lt=0.5, description="family-wise level (Holm across supported dimensions)")
+    dimensions: list[str] | None = Field(None, description="subset of supported dimensions; default all")
+
+
 class AnomalyDetectionEngine(Engine):
     id = "anomaly_detection"
     number = 34
@@ -261,9 +357,10 @@ class AnomalyDetectionEngine(Engine):
                references=["Iglewicz & Hoaglin 1993 (modified z)", "Grubbs 1969", "Rosner 1983 (generalized ESD)"])
     def statistical_outliers(self, p: StatInputs, ctx) -> Out:
         """Univariate outliers: z-score, modified z (median/MAD), Tukey IQR fences, iterative Grubbs or generalized ESD."""
-        x = as_array(p.data, "data", 1)
+        x_full, mask = _observed(p.data, "data", p.missing)
+        x = x_full[mask]
         if len(x) < 5:
-            raise InputValidationError("need at least 5 values")
+            raise InputValidationError("need at least 5 observed values")
         med = float(np.median(x))
         mad = MAD_SCALE * float(np.median(np.abs(x - med)))
         out = Out({"method": p.method, "median": med, "mad_scaled": mad, "mean": float(x.mean()), "std": float(x.std(ddof=1))})
@@ -314,7 +411,7 @@ class AnomalyDetectionEngine(Engine):
             rz = (x[i] - med) / mad if mad > 0 else float("nan")
             return f"value {x[i]:.4g} is {rz:+.2f} robust SDs from the median {med:.4g}"
 
-        return _finish(out, scores, thr, p.labels, explain, x)
+        return _finish_observed(out, scores, thr, p.labels, explain, x_full, mask)
 
     # ------------------------------------------------------------------ multivariate
     def _detector_scores(self, X: np.ndarray, method: str, contamination: float, n_neighbors: int, n_components, seed: int) -> np.ndarray:
@@ -341,6 +438,9 @@ class AnomalyDetectionEngine(Engine):
 
             if X.shape[1] >= n // 2:
                 raise InputValidationError("robust covariance needs n > 2 * n_features")
+            if np.any(np.ptp(X, axis=0) == 0):
+                raise InputValidationError("a feature is constant: its covariance is singular, so robust "
+                                           "Mahalanobis distances are undefined (drop constant columns)")
             m = MinCovDet(random_state=seed).fit(X)
             return np.sqrt(m.mahalanobis(X))
         if method == "pca_reconstruction":
@@ -367,7 +467,7 @@ class AnomalyDetectionEngine(Engine):
 
     @algorithm("multivariate_outliers", inputs=MultiInputs, capabilities=["isolation_forest", "local_outlier_factor", "one_class_svm",
                "robust_covariance", "pca_reconstruction", "ecod", "copod", "knn_outlier"],
-               backend="scikit-learn | pyod", requires=["sklearn", "pyod"], deterministic=True, complexity="IF O(n log n); LOF/kNN O(n^2) worst",
+               backend="scikit-learn | pyod", requires=["sklearn", "pyod"], deterministic=False, complexity="IF O(n log n); LOF/kNN O(n^2) worst",
                references=["Liu, Ting & Zhou 2008 (Isolation Forest)", "Breunig et al. 2000 (LOF)", "Li et al. 2022 (ECOD)", "Li et al. 2020 (COPOD)"])
     def multivariate_outliers(self, p: MultiInputs, ctx) -> Out:
         """Tabular outlier detection with scikit-learn/PyOD detectors; per-alert feature attributions via robust z."""
@@ -399,7 +499,7 @@ class AnomalyDetectionEngine(Engine):
                                                   color=pred.astype(int).tolist()))
         return _finish(out, scores, thr, p.labels, explain)
 
-    @algorithm("ensemble_outliers", inputs=EnsembleInputs, capabilities=["outlier_ensemble", "rank_aggregation"],
+    @algorithm("ensemble_outliers", deterministic=False, inputs=EnsembleInputs, capabilities=["outlier_ensemble", "rank_aggregation"],
                backend="scikit-learn + pyod", requires=["sklearn", "pyod"], complexity="sum of member costs",
                references=["Aggarwal & Sathe, Outlier Ensembles (2017)"])
     def ensemble_outliers(self, p: EnsembleInputs, ctx) -> Out:
@@ -435,28 +535,59 @@ class AnomalyDetectionEngine(Engine):
                references=["Cleveland et al. 1990 (STL)", "Hochenbaum, Vallis & Kejariwal 2017 (S-H-ESD)"])
     def time_series_anomalies(self, p: TSInputs, ctx) -> Out:
         """Temporal point anomalies: causal rolling robust z-scores, STL residual robust z-scores or seasonal-hybrid ESD."""
-        x = as_array(p.series, "series", 1)
+        x, observed = _observed(p.series, "series", p.missing)
         n = len(x)
         if n < 20 or n > 1_000_000:
             raise InputValidationError("series length must be 20..1e6")
+        gaps = not observed.all()
+        if gaps and p.method != "rolling_robust_z":
+            raise InputValidationError(f"{p.method} needs a gap-free series (STL cannot decompose across missing "
+                                       "values); use method='rolling_robust_z' with missing='skip', or impute first")
         out = Out({"method": p.method})
         if p.method == "rolling_robust_z":
             from numpy.lib.stride_tricks import sliding_window_view
 
             w = min(p.window, n - 1)
             W = sliding_window_view(x[:-1], w)  # trailing windows (causal): window ending at t-1 predicts t
-            med = np.median(W, 1)
-            mad = MAD_SCALE * np.median(np.abs(W - med[:, None]), 1)
-            mad = np.where(mad > 0, mad, np.maximum(W.std(1), 1e-12))
+            if gaps:
+                n_obs = np.isfinite(W).sum(1)
+                enough = n_obs >= max(3, (w + 1) // 2)
+                with np.errstate(all="ignore"), warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN windows are masked below
+                    med = np.nanmedian(W, 1)
+                    mad = MAD_SCALE * np.nanmedian(np.abs(W - med[:, None]), 1)
+                    sd = np.nanstd(W, 1)
+                mad = np.where(mad > 0, mad, np.maximum(np.nan_to_num(sd), 1e-12))
+            else:
+                med = np.median(W, 1)
+                mad = MAD_SCALE * np.median(np.abs(W - med[:, None]), 1)
+                mad = np.where(mad > 0, mad, np.maximum(W.std(1), 1e-12))
             z = np.zeros(n)
             z[w:] = (x[w:] - med) / mad
             scores = np.abs(z)
+            if gaps:
+                scored = np.zeros(n, bool)
+                scored[w:] = enough & observed[w:]
+                scored[:w] = observed[:w]  # warm-up points are observed but unscorable (score 0), as without gaps
+                z = np.where(scored, np.nan_to_num(z), 0.0)
+                scores = np.abs(z)
+                thin = int((observed[w:] & ~enough).sum())
+                out.outputs["unscored_thin_window"] = thin
+                if thin:
+                    out.warnings.append(f"{thin} observed points were not scored: fewer than half of their trailing "
+                                        "window was observed.")
             out.outputs["warmup"] = w
             out.assumptions.append("Causal (trailing) window: the first `window` points cannot be scored.")
             thr = p.threshold
 
             def explain(i):
                 return f"value {x[i]:.4g} deviates {z[i]:+.1f} robust SDs from the trailing-window median"
+
+            if gaps:
+                obs_idx = np.flatnonzero(observed)
+                return _finish_observed(out, scores[observed], thr, p.labels,
+                                        lambda k: explain(int(obs_idx[k])), x, observed,
+                                        tolerance=p.event_tolerance)
         else:
             from statsmodels.tsa.seasonal import STL
 
@@ -499,7 +630,7 @@ class AnomalyDetectionEngine(Engine):
 
             def explain(i):
                 return f"STL residual {resid[i]:.4g} ({z[i]:+.1f} robust SD) after removing trend {stl.trend[i]:.4g} and seasonal {stl.seasonal[i]:.4g}"
-        return _finish(out, scores, thr, p.labels, explain, x)
+        return _finish(out, scores, thr, p.labels, explain, x, tolerance=p.event_tolerance)
 
     # ------------------------------------------------------------------ contextual
     @algorithm("contextual_anomalies", inputs=ContextInputs, capabilities=["contextual_anomalies", "group_robust_z"],
@@ -605,6 +736,159 @@ class AnomalyDetectionEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ network
+    @algorithm("structural_change_report", inputs=StructuralChangeInputs,
+               capabilities=["structural_change_anomalies", "graph_change_detection", "anomaly_capability_matrix"],
+               backend="graph statistics against a degree-preserving null of the earlier snapshot",
+               complexity="O((n_null + 2) * cost of each statistic); n <= 3000", deterministic=False,
+               assumptions=["Null: the 'before' graph after as many random degree-preserving swaps as there were "
+                            "edge edits; a change is anomalous when it exceeds random rewiring of the same size",
+                            "Topology alone never supports causal or functional interpretations"],
+               references=["Maslov & Sneppen 2002", "Holm 1979"])
+    def structural_change_report(self, p: StructuralChangeInputs, ctx) -> Out:
+        """Which structural aspects changed more than random rewiring of the same size would change them? Returns the
+        anomaly capability matrix with, for each supported dimension: inputs, baseline, score, supporting changes,
+        uncertainty and limitations."""
+        from ucip.engines._shared.capabilities import ANOMALY_MATRIX, SUPPORTED
+        from ucip.engines._shared.graph_caps import _degree_preserving, _norm_lap_spectrum, _w1_sorted
+        from ucip.engines._shared.graphs import build_graph
+
+        B = build_graph(p.before, max_nodes=3000, name="before")
+        A = build_graph(p.after, max_nodes=3000, name="after")
+        if B.is_directed() or A.is_directed():
+            raise InputValidationError("structural_change_report is defined for undirected graphs")
+        B, A = nx.Graph(B), nx.Graph(A)
+        supported = [r["dimension"] for r in ANOMALY_MATRIX if r["status"] == SUPPORTED]
+        dims = p.dimensions or supported
+        bad = [d for d in dims if d not in supported]
+        if bad:
+            raise InputValidationError(f"not supported by this detector: {bad} (see the capability matrix)")
+        sB = _norm_lap_spectrum(B) if "spectra" in dims else None
+        btw_ref: dict[str, dict] = {}
+
+        def giant(G):
+            return max((len(c) for c in nx.connected_components(G)), default=0) / max(1, G.number_of_nodes())
+
+        def stat(G, d, ref):
+            if d == "connectivity":
+                return giant(G)
+            if d == "centrality":
+                common = [v for v in ref if v in G]
+                if len(common) < 3:
+                    return float("nan")
+                k = None if ref.number_of_nodes() <= 500 else 200
+
+                def btw(H):
+                    return nx.betweenness_centrality(H, k=k, seed=0) if k else nx.betweenness_centrality(H)
+
+                cache = btw_ref.setdefault("ref", btw(ref))
+                bg = btw(G)
+                rho = stats.spearmanr([cache[v] for v in common], [bg[v] for v in common]).statistic
+                return 1.0 - float(rho) if np.isfinite(rho) else 0.0
+            if d == "communities":
+                if G.number_of_edges() == 0:
+                    return 0.0
+                c = nx.community.greedy_modularity_communities(G)
+                return float(nx.community.modularity(G, c))
+            if d == "motifs":
+                return float(nx.transitivity(G))
+            if d == "symmetry":
+                from ucip.engines._shared.graph_caps import _wl_colors
+
+                cols, _, _ = _wl_colors(G, {}, 50)
+                return len(set(cols.values())) / max(1, G.number_of_nodes())
+            if d == "spectra":
+                return _w1_sorted(sB, _norm_lap_spectrum(G))
+            if d == "dependency":
+                return len(list(nx.articulation_points(G))) / max(1, G.number_of_nodes())
+            if d == "redundancy":
+                return len(list(nx.bridges(G))) / max(1, G.number_of_edges())
+            if d == "resilience":
+                H = G.copy()
+                k = max(1, int(round(0.05 * H.number_of_nodes())))
+                H.remove_nodes_from([v for v, _ in sorted(H.degree(), key=lambda x: -x[1])[:k]])
+                return giant(H) * H.number_of_nodes() / max(1, G.number_of_nodes())
+            if d == "geometry":
+                vals = [4 - G.degree(u) - G.degree(v) + 3 * len(set(G[u]) & set(G[v])) for u, v in G.edges()]
+                return float(np.mean(vals)) if vals else 0.0
+            if d == "hierarchy":
+                try:
+                    r = nx.degree_assortativity_coefficient(G)
+                except (ZeroDivisionError, ValueError):
+                    return 0.0
+                return float(r) if np.isfinite(r) else 0.0
+            raise AssertionError(d)
+
+        rng = ctx.rng()
+        added = [e for e in A.edges() if not B.has_edge(*e)]
+        removed = [e for e in B.edges() if not A.has_edge(*e)]
+        edits = len(added) + len(removed)
+        swaps = max(1, edits // 2)
+        nulls = []
+        for i in range(p.n_null):
+            ctx.check_cancelled()
+            ctx.progress(i / p.n_null, "null rewiring")
+            nulls.append(_degree_preserving(B, swaps, rng))
+        rows, pvals = [], []
+        nodes_added = sorted(str(v) for v in set(A) - set(B))
+        nodes_removed = sorted(str(v) for v in set(B) - set(A))
+        for d in dims:
+            ctx.check_cancelled()
+            b0, a0 = stat(B, d, B), stat(A, d, B)
+            null = np.array([stat(G, d, B) for G in nulls], float)
+            delta = a0 - b0
+            nd = null - b0
+            sd = float(np.nanstd(nd, ddof=1))
+            z = (delta - float(np.nanmean(nd))) / sd if sd > 0 else None
+            if edits == 0 and not (nodes_added or nodes_removed):
+                pv = 1.0  # identical snapshots: nothing changed, whatever random rewiring would do
+            elif d == "spectra":  # a distance: only more drift than random rewiring is anomalous (one-sided)
+                pv = float((1 + np.sum(nd >= delta)) / (1 + nd.size))
+            else:
+                pv = float((1 + np.sum(np.abs(nd - np.nanmean(nd)) >= abs(delta - np.nanmean(nd)))) / (1 + nd.size))
+            pvals.append(pv)
+            meta = next(r for r in ANOMALY_MATRIX if r["dimension"] == d)
+            rows.append({"dimension": d, "statistic": meta["statistic"], "before": b0, "after": a0, "change": delta,
+                         "baseline": {"kind": "degree-preserving rewiring of 'before'", "swaps": swaps,
+                                      "null_change_mean": float(np.nanmean(nd)), "null_change_sd": sd},
+                         "score_z": z, "p_value": pv,
+                         "uncertainty": {"null_draws": int(nd.size),
+                                         "p_value_resolution": 1.0 / (1 + nd.size)},
+                         "limitations": "statistic of topology only; " + (
+                             "rank change uses nodes present in both snapshots" if d == "centrality" else
+                             "size changes (added/removed nodes) are not in the null" if nodes_added or nodes_removed
+                             else "same node set")})
+        order = np.argsort(pvals)
+        m = len(pvals)
+        running = 0.0
+        for rank, i in enumerate(order):
+            running = max(running, min(1.0, (m - rank) * pvals[i]))
+            rows[i]["p_holm"] = running
+            rows[i]["anomalous"] = running <= p.alpha
+        matrix = [dict(r, detector=("this algorithm" if r["status"] == SUPPORTED else None)) for r in ANOMALY_MATRIX]
+        resolution = len(dims) / (1 + p.n_null)
+        out_res_ok = resolution <= p.alpha
+        out = Out({"dimensions": rows, "anomalous_dimensions": [r["dimension"] for r in rows if r["anomalous"]],
+                   "supporting_changes": {"edges_added": len(added), "edges_removed": len(removed),
+                                          "nodes_added": nodes_added[:200], "nodes_removed": nodes_removed[:200],
+                                          "examples_added": [[str(u), str(v)] for u, v in added[:20]],
+                                          "examples_removed": [[str(u), str(v)] for u, v in removed[:20]]},
+                   "capability_matrix": matrix, "alpha": p.alpha,
+                   "interpretation": "An anomalous dimension changed more than random rewiring of the same size would "
+                                     "change it. This is a description of structure; it does not establish why the "
+                                     "change happened or what it does to the system's function."})
+        out.outputs["holm_min_attainable_p"] = resolution
+        out.check("null_resolution_reaches_alpha", out_res_ok,
+                  {"min_attainable_holm_p": resolution, "alpha": p.alpha,
+                   "n_null_needed": int(math.ceil(len(dims) / p.alpha)) - 1}, severity="warning")
+        if not out_res_ok:
+            out.warnings.append(f"With {p.n_null} null draws and {len(dims)} dimensions no dimension can reach "
+                                f"alpha={p.alpha} after Holm; use n_null >= {int(math.ceil(len(dims) / p.alpha)) - 1}.")
+        if edits == 0:
+            out.warnings.append("No edge edits between snapshots.")
+        if nodes_added or nodes_removed:
+            out.warnings.append("Node sets differ; the null rewires the earlier node set only.")
+        return out
+
     @algorithm("network_anomalies", inputs=NetworkInputs, capabilities=["graph_anomalies", "oddball", "egonet_features"],
                backend="networkx + numpy", complexity="O(sum_i deg_i^2)", references=["Akoglu, McGlohon & Faloutsos 2010 (OddBall)"])
     def network_anomalies(self, p: NetworkInputs, ctx) -> Out:
@@ -701,7 +985,7 @@ class AnomalyDetectionEngine(Engine):
             out.outputs["detection_delay"] = (after[0] - p.true_change_point) if after else None
             out.outputs["false_alarms_before_change"] = len([a for a in alarms if a < p.true_change_point])
         out.assumptions.append("Reference statistics estimated from the warm-up segment, assumed anomaly-free.")
-        return _finish(out, scores, thr, p.labels, explain, x)
+        return _finish(out, scores, thr, p.labels, explain, x, tolerance=p.event_tolerance)
 
     # ------------------------------------------------------------------ change points
     @algorithm("change_points", inputs=CPInputs, capabilities=["change_point_detection", "pelt", "binary_segmentation", "regime_shift"],

@@ -5,10 +5,11 @@ exact inference in small discrete Bayesian networks."""
 from __future__ import annotations
 
 import itertools
+import math
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 from scipy import optimize, stats
 from scipy.special import logsumexp
 
@@ -16,7 +17,7 @@ from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
 CONTINUOUS = {
@@ -189,11 +190,18 @@ class MCMCInputs(Inputs):
     log_likelihood: str = Field(..., description="per-observation log-likelihood in parameters and data names; summed over rows")
     data: dict[str, list[float]] = Field({}, description="observation columns (equal length)")
     log_prior: str = Field("0", description="log prior density in the parameters (up to a constant)")
-    bounds: dict[str, tuple[float, float]] = Field({}, description="support of each parameter; outside -> log density -inf")
+    bounds: dict[str, tuple[float | None, float | None]] = Field(
+        {}, description="support of each parameter; outside -> log density -inf. null is an open side, e.g. "
+                        "[0, null] for a scale parameter (JSON has no infinity)")
     initial: dict[str, float] = Field(..., description="starting point")
     n_steps: int = Field(3000, ge=100, le=200_000)
     burn_in: int = Field(1000, ge=0)
     level: float = Field(0.95, gt=0, lt=1)
+
+    @field_validator("bounds")
+    @classmethod
+    def _open_sides(cls, v: dict) -> dict:
+        return {k: (-math.inf if lo is None else lo, math.inf if hi is None else hi) for k, (lo, hi) in v.items()}
 
 
 class EmceeInputs(MCMCInputs):
@@ -203,6 +211,11 @@ class EmceeInputs(MCMCInputs):
 class MHInputs(MCMCInputs):
     n_chains: int = Field(4, ge=2, le=64)
     proposal_scale: dict[str, float] = Field({}, description="initial random-walk std per parameter (adapted during burn-in)")
+    initial_spread: float | dict[str, float] | None = Field(
+        None, description="overdispersed starts: chain c starts at initial + spread * z_c, z_c ~ N(0, I) (redrawn up to "
+                          "100 times until the log density is finite); default: a small jitter of 0.1 proposal scales")
+    chain_initial: list[dict[str, float]] | None = Field(None, description="explicit starting point per chain (n_chains "
+                                                                          "entries); overrides initial_spread")
 
 
 class MCIntInputs(Inputs):
@@ -224,7 +237,7 @@ class ISInputs(Inputs):
     level: float = Field(0.95, gt=0, lt=1)
 
 
-class BNNode(BaseModel):
+class BNNode(Spec):
     model_config = ConfigDict(extra="forbid")
     states: list[str] = Field(..., min_length=2, max_length=50)
     parents: list[str] = []
@@ -236,6 +249,50 @@ class BNInputs(Inputs):
     query: list[str] = Field(..., min_length=1, max_length=4)
     evidence: dict[str, str] = {}
 
+
+
+PROBE_STARTS = 16
+PROBE_LOG_DENSITY_GAP = 5.0  # a mode within a factor e^5 of the best sampled density would carry visible mass
+
+
+def _probe_unvisited_modes(out: Out, logp, draws: np.ndarray, *, lp_max: float, bounds, rng) -> None:
+    """Look for high-density modes that no chain visited, without touching the draws.
+
+    R-hat and ESS compare chains with each other: when every chain starts in the same basin they agree and pass,
+    whatever lies elsewhere. After sampling (so the draws and every summary are unchanged), local optimisations
+    start from stratified points spread over a region several times wider than the draws. A local mode whose log density is
+    within PROBE_LOG_DENSITY_GAP of the best sampled value, outside the visited range widened by one posterior SD
+    in some coordinate, fails the warning check ``no_unvisited_mode_found``. Finding nothing proves nothing: the
+    probe can miss modes; it only turns some silent failures into reported ones."""
+    flat = draws.reshape(-1, draws.shape[-1])
+    mean, sd = flat.mean(0), flat.std(0) + 1e-12
+    lo_v, hi_v = flat.min(0) - sd, flat.max(0) + sd
+    half = 3.0 * np.abs(mean) + 10.0 * sd
+    lo_s, hi_s = mean - half, mean + half
+    for i, b in enumerate(bounds):
+        if b is not None:
+            lo_s[i], hi_s[i] = max(lo_s[i], b[0]), min(hi_s[i], b[1])
+    found = []
+    # stratified (Latin hypercube) starts: every 1/PROBE_STARTS slice of each coordinate's range gets one start
+    u = stats.qmc.LatinHypercube(d=flat.shape[1], seed=rng).random(PROBE_STARTS)
+    for x_start in lo_s + u * (hi_s - lo_s):
+        def neg(x):
+            v = logp(np.asarray(x, float)[None, :])[0]
+            return -v if np.isfinite(v) else 1e300
+
+        if neg(x_start) >= 1e300:
+            continue
+        r = optimize.minimize(neg, x_start, method="Nelder-Mead",
+                              options={"maxfev": 400, "xatol": 1e-6 * float(np.max(sd)), "fatol": 1e-9})
+        if -r.fun >= lp_max - PROBE_LOG_DENSITY_GAP and (np.any(r.x < lo_v) or np.any(r.x > hi_v)):
+            found.append({"location": r.x.tolist(), "log_density": float(-r.fun)})
+    out.outputs["unvisited_modes"] = found
+    out.check("no_unvisited_mode_found", not found, len(found), severity="warning")
+    if found:
+        out.warnings.append(f"a local mode with log density {found[0]['log_density']:.3g} (best sampled "
+                            f"{lp_max:.3g}) lies at {np.round(found[0]['location'], 4).tolist()}, outside the region "
+                            "the chains visited: the chains have not explored the posterior; start chains in each "
+                            "mode or use a sampler that moves between modes, and treat these summaries as local")
 
 class ProbabilityEngine(Engine):
     id = "probability"
@@ -262,7 +319,7 @@ class ProbabilityEngine(Engine):
                  "External: the 6 NIST StRD MCMC datasets (docs/EXTERNAL_VALIDATION.md).")
 
     # ------------------------------------------------------------ distributions
-    @algorithm("distribution", inputs=DistInputs, capabilities=["probability_distributions", "random_sampling", "quantiles"],
+    @algorithm("distribution", deterministic=False, inputs=DistInputs, capabilities=["probability_distributions", "random_sampling", "quantiles"],
                backend="scipy.stats", complexity="O(n)")
     def distribution(self, p: DistInputs, ctx) -> Out:
         """pdf/pmf, cdf, ppf, sf, moments, intervals and seeded sampling for whitelisted distributions."""
@@ -383,7 +440,7 @@ class ProbabilityEngine(Engine):
         return out
 
     @algorithm("posterior_predictive_check", inputs=PPCInputs, capabilities=["posterior_predictive_check", "model_checking"],
-               backend="numpy (simulation from conjugate posterior)", deterministic=True, complexity="O(R n)")
+               backend="numpy (simulation from conjugate posterior)", deterministic=False, complexity="O(R n)")
     def posterior_predictive_check(self, p: PPCInputs, ctx) -> Out:
         """Posterior predictive p-value of a test statistic for a conjugate model."""
         post = self._posterior(p)
@@ -428,7 +485,7 @@ class ProbabilityEngine(Engine):
             raise InputValidationError("log density is not finite at the initial point")
         return logp, x0
 
-    @algorithm("mcmc_emcee", inputs=EmceeInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
+    @algorithm("mcmc_emcee", deterministic=False, inputs=EmceeInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
                backend="emcee affine-invariant ensemble sampler", requires=["emcee"], long_running=True,
                complexity="O(n_steps * n_walkers * n_obs)",
                assumptions=["Posterior is proper", "Chains reach stationarity after burn-in (check R-hat, ESS, tau)"])
@@ -486,7 +543,7 @@ class ProbabilityEngine(Engine):
             out.warnings.append("Chain is shorter than 50 autocorrelation times; the tau estimate (and ESS) may be unreliable.")
             out.check("chain_longer_than_50_tau", False, {"n_kept": n_kept, "tau": tau}, severity="warning")
 
-    @algorithm("metropolis_hastings", inputs=MHInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
+    @algorithm("metropolis_hastings", deterministic=False, inputs=MHInputs, capabilities=["mcmc", "bayesian_inference", "posterior_sampling"],
                backend="numpy random-walk Metropolis (adaptive during burn-in)", long_running=True,
                complexity="O(n_steps * n_chains * n_obs)",
                assumptions=["Posterior is proper", "Chains reach stationarity after burn-in"])
@@ -499,10 +556,41 @@ class ProbabilityEngine(Engine):
         d, m = len(p.parameters), p.n_chains
         sd0 = np.array([p.proposal_scale.get(k, max(abs(p.initial[k]) * 0.1, 0.1)) for k in p.parameters])
         L = np.diag(sd0)
-        x = x0 + 0.1 * sd0 * rng.standard_normal((m, d))
-        lp = logp(x)
-        bad = ~np.isfinite(lp)
-        x[bad], lp[bad] = x0, logp(x0[None, :])[0]
+        if p.chain_initial is not None:
+            if len(p.chain_initial) != m:
+                raise InputValidationError(f"chain_initial needs one starting point per chain ({m})")
+            miss = [k for c in p.chain_initial for k in p.parameters if k not in c]
+            if miss:
+                raise InputValidationError(f"chain_initial entries miss parameters {sorted(set(miss))}")
+            x = np.array([[c[k] for k in p.parameters] for c in p.chain_initial], dtype=float)
+            lp = logp(x)
+            if not np.all(np.isfinite(lp)):
+                raise InputValidationError(f"log density is not finite at chain_initial {np.flatnonzero(~np.isfinite(lp)).tolist()}")
+            start_kind = "explicit"
+        elif p.initial_spread is not None:
+            spread = np.array([p.initial_spread.get(k, 0.0) if isinstance(p.initial_spread, dict) else p.initial_spread
+                               for k in p.parameters], dtype=float)
+            if np.any(spread < 0) or not np.all(np.isfinite(spread)):
+                raise InputValidationError("initial_spread must be finite and non-negative")
+            x = x0 + spread * rng.standard_normal((m, d))
+            lp = logp(x)
+            for _ in range(100):
+                bad = ~np.isfinite(lp)
+                if not bad.any():
+                    break
+                x[bad] = x0 + spread * rng.standard_normal((int(bad.sum()), d))
+                lp[bad] = logp(x[bad])
+            bad = ~np.isfinite(lp)
+            if bad.any():
+                raise InputValidationError(f"no finite log density within initial_spread for chains {np.flatnonzero(bad).tolist()}")
+            start_kind = "overdispersed"
+        else:
+            x = x0 + 0.1 * sd0 * rng.standard_normal((m, d))
+            lp = logp(x)
+            bad = ~np.isfinite(lp)
+            x[bad], lp[bad] = x0, logp(x0[None, :])[0]
+            start_kind = "jittered"
+        starts = x.copy()
         keep = p.n_steps - p.burn_in
         draws = np.empty((m, keep, d))
         acc_total, acc_win, lam = 0, 0, 2.38 / np.sqrt(d)
@@ -539,16 +627,27 @@ class ProbabilityEngine(Engine):
         summ = _summarize(samples, chains, p.level, out, "random-walk Metropolis")
         out.outputs.update({"parameters": summ, "acceptance_rate": float(acc), "n_chains": m, "n_steps": p.n_steps,
                             "burn_in": p.burn_in, "n_samples": int(keep * m), "final_proposal_scale": float(lam),
+                            "chain_starts": {"kind": start_kind,
+                                             "points": [dict(zip(p.parameters, map(float, r), strict=True)) for r in starts]},
                             "log_density_evaluations": logp.nevals,
                             "samples": {k: downsample(v, max_points=5000)[0] for k, v in samples.items()}})
         self._diag_checks(out, summ, acc, keep)
+        if start_kind == "jittered":
+            out.assumptions.append("All chains started next to the same point, so split-R-hat can only detect drift within that "
+                                "region, not chains stuck in different modes; set initial_spread or chain_initial for "
+                                "overdispersed starts.")
+        n_evals = logp.nevals
+        _probe_unvisited_modes(out, logp, draws, lp_max=float(np.max(logp(draws.reshape(-1, d)[:: max(1, keep * m // 4000)]))),
+                               bounds=[p.bounds.get(k) for k in p.parameters], rng=rng)
+        out.outputs["mode_probe_log_density_evaluations"] = logp.nevals - n_evals
+        out.outputs["log_density_evaluations"] = n_evals
         for k in p.parameters[:4]:
             out.visualizations.append(viz.line(f"Trace of {k}", list(range(keep))[:5000],
                                                {f"chain {c}": chains[k][c][:5000].tolist() for c in range(min(m, 4))}, "step", k))
         return out
 
     # ----------------------------------------------------------- Monte Carlo
-    @algorithm("monte_carlo_integration", inputs=MCIntInputs, capabilities=["monte_carlo_integration", "quasi_monte_carlo"],
+    @algorithm("monte_carlo_integration", deterministic=False, inputs=MCIntInputs, capabilities=["monte_carlo_integration", "quasi_monte_carlo"],
                backend="numpy / scipy.stats.qmc (scrambled Sobol)", complexity="O(N)",
                assumptions=["Integrand has finite variance on the domain"])
     def monte_carlo_integration(self, p: MCIntInputs, ctx) -> Out:
@@ -594,7 +693,7 @@ class ProbabilityEngine(Engine):
                                                    method=method, interpretation="CLT-based interval for the Monte Carlo estimator."))
         return out
 
-    @algorithm("importance_sampling", inputs=ISInputs, capabilities=["importance_sampling", "monte_carlo_integration"],
+    @algorithm("importance_sampling", deterministic=False, inputs=ISInputs, capabilities=["importance_sampling", "monte_carlo_integration"],
                backend="numpy (Gaussian / Student-t proposal)", complexity="O(N d)",
                assumptions=["Proposal has heavier tails than |f| (finite variance of weights)"])
     def importance_sampling(self, p: ISInputs, ctx) -> Out:
@@ -645,7 +744,10 @@ class ProbabilityEngine(Engine):
                 if par not in nodes:
                     raise InputValidationError(f"{name}: unknown parent '{par}'")
             n_cfg = int(np.prod([len(nodes[q].states) for q in nd.parents])) if nd.parents else 1
-            cpt = np.asarray(nd.cpt, dtype=float)
+            try:
+                cpt = np.asarray(nd.cpt, dtype=float)
+            except (TypeError, ValueError):
+                raise InputValidationError(f"{name}: cpt must be a rectangular numeric table") from None
             if cpt.shape != (n_cfg, len(nd.states)):
                 raise InputValidationError(f"{name}: cpt must have shape ({n_cfg}, {len(nd.states)}), got {cpt.shape}")
             if np.any(cpt < 0) or not np.allclose(cpt.sum(1), 1, atol=1e-6):

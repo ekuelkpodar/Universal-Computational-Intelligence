@@ -12,13 +12,13 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, optimize, sparse, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.systems import GraphInput, MultilayerNetwork, TemporalNetwork
 from ucip.engines._shared import as_array, build_graph, downsample, graph_viz, is_weighted, motter_lai
 
@@ -331,7 +331,7 @@ class MultilayerEpidemicInputs(Inputs):
     runs: int = Field(30, ge=1, le=500)
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     name: str
     vaccinate_random: float = Field(0.0, ge=0, le=1)
     vaccinate_degree: float = Field(0.0, ge=0, le=1, description="fraction of highest-degree nodes immunised")
@@ -353,6 +353,8 @@ class InterventionInputs(Inputs):
     n_initial: int = Field(3, ge=1)
     runs: int = Field(40, ge=1, le=500)
     scenarios: list[Scenario] = Field(..., min_length=1, max_length=20)
+    major_outbreak_threshold: float = Field(0.05, gt=0, lt=1, description="attack rate above which a run counts as "
+                                            "a major outbreak")
 
 
 # ============================================================================ engine
@@ -635,7 +637,11 @@ class PropagationEngine(Engine):
                 k += 1
             sizes[r], steps[r] = active.sum(), k
             act += active
-        return self._cascade_out("Linear threshold", G, nodes, sizes, act / p.runs, steps, n)
+        out = self._cascade_out("Linear threshold", G, nodes, sizes, act / p.runs, steps, n)
+        if "probability" in p.model_fields_set:
+            out.warnings.append("probability is the independent-cascade activation probability; the linear threshold "
+                                "model uses uniform random thresholds and edge influence instead, so it was ignored.")
+        return out
 
     @algorithm("complex_contagion", inputs=ComplexContagionInputs, capabilities=["complex_contagion", "threshold_model",
                "global_cascades"], backend="numpy", deterministic=False, complexity="O(runs * steps * m)",
@@ -1260,7 +1266,13 @@ class PropagationEngine(Engine):
             rows.append({"scenario": sc.name, "attack_rate_mean": float(attack.mean()), "attack_rate_ci95": [float(attack.mean() - 1.96 * se),
                          float(attack.mean() + 1.96 * se)], "peak_prevalence_mean": float(peak.mean()), "peak_time_mean": float(peak_t.mean()),
                          "nodes_immunised": int(round((sc.vaccinate_degree + sc.vaccinate_random) * n)),
-                         "mean_isolated": float(np.mean(isolated)) if isolated else 0.0, "_attack": attack})
+                         "mean_isolated": float(np.mean(isolated)) if isolated else 0.0,
+                         # outcomes are typically bimodal (early extinction vs major outbreak): the mean alone hides that
+                         "attack_rate_quantiles": {q: float(np.quantile(attack, v)) for q, v in
+                                                   (("p05", 0.05), ("p25", 0.25), ("p50", 0.5), ("p75", 0.75),
+                                                    ("p95", 0.95))},
+                         "major_outbreak_probability": float(np.mean(attack > p.major_outbreak_threshold)),
+                         "attack_rates": attack.tolist(), "_attack": attack})
             bands[sc.name] = prev_all.mean(0)
         base = rows[0]
         for row in rows:

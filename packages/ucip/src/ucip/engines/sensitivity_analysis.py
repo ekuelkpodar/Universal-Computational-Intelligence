@@ -10,13 +10,13 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 
 MAX_EXPR_EVALS = 20_000
 MAX_ENGINE_EVALS = 2_000
@@ -24,7 +24,7 @@ FAST_REPLICATES = 2
 FAST_SPREAD_TOL = 0.01  # replicate disagreement above which FAST indices are flagged (see docs/EXTERNAL_VALIDATION.md)
 
 
-class EngineModel(BaseModel):
+class EngineModel(Spec):
     """A model evaluated by running another registered UCIP engine algorithm once per sample."""
 
     model_config = ConfigDict(extra="forbid")
@@ -36,10 +36,33 @@ class EngineModel(BaseModel):
     output_path: str = Field(..., description="dot path into the result outputs to a scalar, e.g. 'value' or 'y.x.-1'")
 
 
+_DEPENDENCE_FIELDS = frozenset({"correlation", "correlations", "correlation_matrix", "covariance", "cov", "copula",
+                                "dependence", "rank_correlation"})
+_DISTRIBUTION_FIELDS = frozenset({"distributions", "distribution", "dists", "marginals", "input_distributions"})
+
+
 class _ModelInputs(Inputs):
     parameters: dict[str, tuple[float, float]] = Field(..., description="parameter -> [lower, upper] (uniform)")
     expression: str | None = Field(None, description="model output as a safe expression of the parameters")
     engine_model: EngineModel | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _unsupported_input_models(cls, data):
+        # Say plainly what is not supported, instead of a generic "extra inputs are not permitted".
+        if isinstance(data, dict):
+            dep = sorted(k for k in data if k in _DEPENDENCE_FIELDS)
+            dist = sorted(k for k in data if k in _DISTRIBUTION_FIELDS)
+            if dep or dist:
+                raise ValueError(
+                    f"unsupported input model ({', '.join(dep + dist)}): these indices assume independent inputs, "
+                    "uniform over 'parameters' bounds. Dependent inputs (correlation, copula) and non-uniform "
+                    "marginals are not supported here: with dependence, Sobol, Morris and FAST indices lose their "
+                    "variance-decomposition meaning. For a non-uniform but independent input, reparameterise: use "
+                    "a uniform parameter u in [0, 1] and write its quantile function into the expression. To "
+                    "propagate dependent or non-uniform inputs (without indices), use "
+                    "uncertainty.monte_carlo_propagation.")
+        return data
 
     @model_validator(mode="after")
     def _one_model(self):
@@ -142,8 +165,13 @@ def _evaluator(p: _ModelInputs, ctx, self_id: str) -> tuple[Callable[[np.ndarray
             for k, v in zip(names, row, strict=True):
                 _set_path(inp, paths[k], float(v))
             res = engine.execute(EngineRequest(engine_id=m.engine_id, algorithm_id=m.algorithm_id, inputs=inp, seed=ctx.seed))
+            at = dict(zip(names, row.tolist(), strict=True))
             if res.status != ExecutionStatus.SUCCEEDED:
-                raise InputValidationError(f"engine model failed at sample {i} ({dict(zip(names, row.tolist(), strict=True))}): {res.errors}")
+                raise InputValidationError(f"engine model failed at sample {i} ({at}): {res.errors}")
+            if res.validation is not None and res.validation.state.value == "failed":
+                bad = [c["name"] for c in res.validation.checks if not c["passed"] and c.get("severity") == "error"]
+                raise InputValidationError(f"engine model's result failed its own validation at sample {i} ({at}): "
+                                           f"{bad}; sensitivity indices would rest on an untrusted value")
             v = _get_path(res.outputs, m.output_path)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or not np.isfinite(v):
                 raise InputValidationError(f"output_path must reference a finite scalar, got {v!r:.80}")
@@ -191,7 +219,7 @@ class SensitivityAnalysisEngine(Engine):
         if n > cap:
             raise InputValidationError(f"{n} model evaluations requested exceeds the cap of {cap} for {kind} models")
 
-    @algorithm("sobol", inputs=SobolInputs, capabilities=["global_sensitivity_analysis", "sobol_indices", "interaction_effects",
+    @algorithm("sobol", deterministic=False, inputs=SobolInputs, capabilities=["global_sensitivity_analysis", "sobol_indices", "interaction_effects",
                "parameter_ranking"], backend="SALib (Saltelli/Sobol sampling + Jansen/Saltelli estimators)", requires=["SALib"],
                complexity="N (2d + 2) model evaluations (N (d + 2) without second order)",
                references=["Saltelli et al. (2010) Comput. Phys. Commun. 181, 259"])
@@ -208,7 +236,7 @@ class SensitivityAnalysisEngine(Engine):
         seed = int(ctx.rng().integers(2**31 - 1))
         X = sobol_sa.sample(prob, p.n_base, calc_second_order=p.second_order, seed=seed)
         Y = f(X)
-        if np.var(Y) == 0:
+        if np.ptp(Y) == 0:  # exact: var of a repeated 0.1 is ~1e-34, not 0
             raise InputValidationError("model output is constant over the parameter space; indices undefined")
         S = sobol_an.analyze(prob, Y, calc_second_order=p.second_order, num_resamples=p.num_resamples,
                              conf_level=p.conf_level, seed=seed)
@@ -243,7 +271,7 @@ class SensitivityAnalysisEngine(Engine):
         out.visualizations.append(fig)
         return out
 
-    @algorithm("morris", inputs=MorrisInputs, capabilities=["screening", "elementary_effects", "parameter_ranking"],
+    @algorithm("morris", deterministic=False, inputs=MorrisInputs, capabilities=["screening", "elementary_effects", "parameter_ranking"],
                backend="SALib Morris (trajectory design)", requires=["SALib"], complexity="r (d + 1) model evaluations",
                references=["Campolongo, Cariboni & Saltelli (2007) Environ. Model. Softw. 22, 1509"])
     def morris(self, p: MorrisInputs, ctx) -> Out:
@@ -272,7 +300,7 @@ class SensitivityAnalysisEngine(Engine):
         out.warnings.append("Morris is a screening method: it ranks parameters but does not apportion output variance.")
         return out
 
-    @algorithm("fast", inputs=FASTInputs, capabilities=["global_sensitivity_analysis", "fast"], backend="SALib extended FAST",
+    @algorithm("fast", deterministic=False, inputs=FASTInputs, capabilities=["global_sensitivity_analysis", "fast"], backend="SALib extended FAST",
                requires=["SALib"], complexity="2 N d model evaluations (two random-phase replicates)",
                references=["Saltelli, Tarantola & Chan (1999) Technometrics 41, 39"])
     def fast(self, p: FASTInputs, ctx) -> Out:

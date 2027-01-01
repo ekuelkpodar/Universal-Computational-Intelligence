@@ -81,3 +81,17 @@ def graph_viz(title: str, G: nx.Graph, groups: dict[Any, Any] | None = None, val
 
 def edge_list(G: nx.Graph) -> list[list[Any]]:
     return [[u, v, float(d["weight"])] if "weight" in d else [u, v] for u, v, d in G.edges(data=True)]
+
+
+def canonical_cycle(cycle: list) -> list:
+    """A cycle rotated to start at its smallest node (by string). networkx returns cycles starting wherever its
+    traversal began, which follows node insertion order; when that order comes from a set it changes with the
+    hash seed, and so did loop names, order and which loop came first."""
+    if not cycle:
+        return list(cycle)
+    k = min(range(len(cycle)), key=lambda i: str(cycle[i]))
+    return list(cycle[k:]) + list(cycle[:k])
+
+
+def canonical_cycles(cycles) -> list[list]:
+    return sorted((canonical_cycle(c) for c in cycles), key=lambda c: (len(c), [str(x) for x in c]))

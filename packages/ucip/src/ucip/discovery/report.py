@@ -44,10 +44,40 @@ def investigation_report(doc: dict[str, Any], req: Any, ctx: dict[str, Any]) -> 
              f"- Dataset: `{(ctx.get('dataset_meta') or {}).get('id')}` ({(ctx.get('dataset_meta') or {}).get('name')}), "
              f"content hash `{(ctx.get('dataset_meta') or {}).get('content_hash')}`",
              f"- Objective: **{q.get('objective')}**; domain: {req.domain or 'unspecified'}; seed: {req.seed}",
-             f"- Engine jobs executed: {len(doc['jobs'])} (each with a provenance record at `/api/v1/jobs/<id>/provenance`)", "",
-             "## 1. Data profile", "",
-             f"{prof.get('n_rows')} rows × {prof.get('n_columns')} columns; completeness {_num(prof.get('completeness'))}; "
-             f"duplicate rows {prof.get('duplicate_rows')}.", ""]
+             f"- Engine jobs executed: {len(doc['jobs'])} (each with a provenance record at `/api/v1/jobs/<id>/provenance`)",
+             f"- Scoring policy: `{doc.get('scoring_policy') or 'ucip.scoring/1 (legacy)'}`", ""]
+    origin = ctx.get("forecast_origin")
+    if origin:
+        lines += [f"Forecast origin (training endpoint, used as the initial condition and **not scored**): "
+                  f"{ctx.get('time_column')} = {_num(origin['time'])}, state "
+                  + ", ".join(f"{k}={_num(v)}" for k, v in origin["state"].items())
+                  + f". Scored points: {len(ctx.get('test_times') or [])} strictly future observations.", ""]
+    plan = st.get("plan", {}).get("summary") or {}
+    if plan.get("evaluation_plan_id"):
+        acc = doc.get("test_access") or {}
+        lines += ["## Evaluation plan (fixed before fitting)", "",
+                  f"- Plan `{plan['evaluation_plan_id']}` (digest `{plan.get('plan_digest', '')[:16]}`), split "
+                  f"**{plan.get('scheme')}**: {plan.get('n_outer_train')} outer-training rows, {plan.get('n_outer_test')} "
+                  f"outer-test rows, {plan.get('inner_folds')} inner validation folds; split digest "
+                  f"`{plan.get('split_digest', '')[:16]}`.",
+                  f"- Decision rule: `{plan.get('decision_rule')}`; profiling, structure, pattern, selection and "
+                  "preprocessing steps used outer-training rows only.",
+                  f"- Outer-test access: **{acc.get('purpose', 'n/a')}**"
+                  + (f" (the same split was evaluated before by {acc.get('prior_access_by')})" if acc.get("prior_access_by") else ""),
+                  ]
+        if plan.get("iid_justification"):
+            lines.append(f"- Rows treated as exchangeable (iid split). Recorded justification: _{plan['iid_justification']}_")
+        lines.append("")
+    sel = doc.get("selection")
+    if sel:
+        rows = [{"configuration": r["name"], "mean_inner_score": r["mean_inner_score"], "folds": len(r["inner_scores"]),
+                 "selectable": r["selectable"], "frozen": r["config_id"] in sel["frozen"]} for r in sel["table"]]
+        lines += ["## Model selection on inner folds", "", f"Rule: {sel['rule']}. The outer test was not used.", "",
+                  _table(sorted(rows, key=lambda r: (r["mean_inner_score"] is None, r["mean_inner_score"] or 0)),
+                         ["configuration", "mean_inner_score", "folds", "selectable", "frozen"]), ""]
+    lines += ["## 1. Data profile", "",
+              f"{prof.get('n_rows')} rows × {prof.get('n_columns')} columns; completeness {_num(prof.get('completeness'))}; "
+              f"duplicate rows {prof.get('duplicate_rows')}." + (f" Scope: {prof['scope']}." if prof.get("scope") else ""), ""]
     if prof.get("leakage_warnings"):
         lines += ["Potential leakage warnings: " + "; ".join(map(str, prof["leakage_warnings"])), ""]
     s = st["structure"].get("summary", {})
@@ -75,13 +105,32 @@ def investigation_report(doc: dict[str, Any], req: Any, ctx: dict[str, Any]) -> 
         if c.get("expression"):
             lines += ["", f"`y = {c['expression']}`"]
         v = c.get("validation") or {}
-        lines += ["", f"Complexity {_num(c.get('complexity'))}; held-out RMSE {_num(v.get('holdout_rmse'))}; "
-                      f"held-out R² {_num(v.get('holdout_r2'))}; skill vs baseline {_num(v.get('skill_vs_baseline'))}; "
-                      f"residual lag-1 autocorrelation {_num(v.get('residual_lag1_autocorr'))}; "
+        if v.get("status") == "solver_failed":
+            lines += ["", f"Forward simulation failed ({v.get('reason')}); the candidate was not scored. "
+                          "This is a numerical failure, not evidence about the model.", ""]
+            continue
+        per = v.get("per_state") or {}
+        native = "; ".join(f"{s} RMSE {_num(x['rmse'])}, R² {_num(x['r2'])}" + (f" ({x['r2_reason']})" if x.get("r2_reason") else "")
+                           for s, x in per.items())
+        lines += ["", f"Complexity {_num(c.get('complexity'))}; held-out RMSE {_num(v.get('holdout_rmse'))}"
+                      + (f"; normalised RMSE {_num(v.get('holdout_nrmse'))}" if v.get("holdout_nrmse") is not None else "")
+                      + (f" (per state, native units: {native})" if len(per) > 1 else "")
+                      + f"; held-out R² {_num(v.get('holdout_r2'))}; skill vs baseline {_num(v.get('skill_vs_baseline'))}; "
+                      f"residual dependence {(v.get('residual_dependence') or {}).get('status', 'n/a')} "
+                      f"(worst lag-1 {_num(v.get('residual_lag1_autocorr'))}); "
                       f"stable under 1% noise: {_num(v.get('robust_to_1pct_noise'))}. "
                       f"Hypothesis status: **{c.get('status') or 'baseline'}**", ""]
+        pr = c.get("promotion")
+        if pr:
+            lines.append(f"Promotion policy `{pr['policy']}`: **{pr['decision']}**."
+                         + (" Blocking: " + "; ".join(f"{b['name']} ({b['status']})" for b in pr["blocking"]) + "."
+                            if pr["blocking"] else ""))
+            notes = [f"{k['name']}: {k['rationale']}" for k in pr.get("checks", [])
+                     if k["status"] in ("failed", "unavailable") and k.get("rationale")]
+            lines += [f"- {n}" for n in notes] + [""]
     lines += ["## 5. Ranking (criteria reported separately)", "",
-              _table(ctx.get("ranking", []), ["rank", "name", "holdout_rmse", "holdout_r2", "skill_vs_baseline", "complexity", "status"]),
+              _table(ctx.get("ranking", []), ["rank", "name", "ranking_metric", "ranking_score", "holdout_r2", "skill_vs_baseline",
+                                              "residual_dependence", "complexity", "status", "blocking_checks"]),
               "## 6. Hypotheses registered", ""]
     lines += [f"- `{h}`" for h in doc.get("hypothesis_ids", [])] or ["_none_"]
     unavailable = [c for stg in st.values() for c in stg.get("calls", []) if c.get("status") in ("unavailable", "failed")]

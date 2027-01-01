@@ -1,0 +1,197 @@
+{
+  "schema": "ucip.literature-fixture/1",
+  "license": "CC0-1.0",
+  "notice": "Every source here is invented for testing. None is a real publication, author or result; do not cite them.",
+  "sources": [
+    {
+      "id": "SYN-001",
+      "title": "Fixture note: drawdown in the Kestrel pump network",
+      "authors": [
+        "Fixture Author A"
+      ],
+      "versions": [
+        {
+          "version": "1",
+          "published": "2024-03-01",
+          "correction_status": "none",
+          "passages": [
+            {
+              "section": "results",
+              "text": "In the Kestrel pump network, raising inlet pressure increases outlet flow; the effect was monotone across all twelve fixture stations."
+            },
+            {
+              "section": "methods",
+              "text": "Station readings were taken hourly and averaged over each day."
+            }
+          ],
+          "claims": [
+            {
+              "passage": 0,
+              "subject": "inlet pressure",
+              "object": "outlet flow",
+              "direction": "increases"
+            }
+          ]
+        },
+        {
+          "version": "2",
+          "published": "2024-09-15",
+          "correction_status": "corrected",
+          "supersedes": "1",
+          "passages": [
+            {
+              "section": "results",
+              "text": "Correction: in the Kestrel pump network, raising inlet pressure increases outlet flow only below the relief threshold; above it flow is unchanged."
+            },
+            {
+              "section": "methods",
+              "text": "Station readings were taken hourly and averaged over each day."
+            }
+          ],
+          "claims": [
+            {
+              "passage": 0,
+              "subject": "inlet pressure",
+              "object": "outlet flow",
+              "direction": "increases",
+              "condition": "below relief threshold"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SYN-002",
+      "title": "Fixture report: pressure and flow in a reduced Kestrel model",
+      "authors": [
+        "Fixture Author B"
+      ],
+      "versions": [
+        {
+          "version": "1",
+          "published": "2025-01-20",
+          "correction_status": "none",
+          "passages": [
+            {
+              "section": "abstract",
+              "text": "In the reduced Kestrel model, inlet pressure decreases outlet flow because of cavitation in the second stage."
+            }
+          ],
+          "claims": [
+            {
+              "passage": 0,
+              "subject": "inlet pressure",
+              "object": "outlet flow",
+              "direction": "decreases"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SYN-003",
+      "title": "Fixture memo: retracted valve-wear estimate",
+      "authors": [
+        "Fixture Author C"
+      ],
+      "versions": [
+        {
+          "version": "1",
+          "published": "2023-06-02",
+          "correction_status": "retracted",
+          "passages": [
+            {
+              "section": "results",
+              "text": "Valve wear in the Kestrel pump network doubles outlet flow variance."
+            }
+          ],
+          "claims": [
+            {
+              "passage": 0,
+              "subject": "valve wear",
+              "object": "outlet flow variance",
+              "direction": "increases"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SYN-004",
+      "title": "Fixture field guide: Heron orchard irrigation",
+      "authors": [
+        "Fixture Author D"
+      ],
+      "versions": [
+        {
+          "version": "1",
+          "published": "2022-04-11",
+          "correction_status": "unknown",
+          "passages": [
+            {
+              "section": "guide",
+              "text": "Heron orchard rows are irrigated at dawn; soil moisture sensors are read weekly."
+            }
+          ],
+          "claims": []
+        }
+      ]
+    },
+    {
+      "id": "SYN-005",
+      "title": "Fixture study: impeller speed in the Kestrel pump network",
+      "authors": [
+        "Fixture Author E"
+      ],
+      "versions": [
+        {
+          "version": "1",
+          "published": "2025-05-05",
+          "correction_status": "none",
+          "passages": [
+            {
+              "section": "results",
+              "text": "Raising impeller speed increases outlet flow at every Kestrel station tested."
+            }
+          ],
+          "claims": [
+            {
+              "passage": 0,
+              "subject": "impeller speed",
+              "object": "outlet flow",
+              "direction": "increases"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SYN-006",
+      "title": "Fixture replication: impeller speed has no effect",
+      "authors": [
+        "Fixture Author F"
+      ],
+      "versions": [
+        {
+          "version": "1",
+          "published": "2025-08-30",
+          "correction_status": "none",
+          "passages": [
+            {
+              "section": "results",
+              "text": "Impeller speed did not change outlet flow at the Kestrel stations once inlet pressure was held fixed."
+            }
+          ],
+          "claims": [
+            {
+              "passage": 0,
+              "subject": "impeller speed",
+              "object": "outlet flow",
+              "direction": "no_effect"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

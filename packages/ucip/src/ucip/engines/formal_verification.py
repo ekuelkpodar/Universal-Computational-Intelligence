@@ -24,12 +24,12 @@ from fractions import Fraction
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field, field_validator
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 
 MAX_FORMULA = 10_000
 MAX_NODES = 5_000
@@ -548,6 +548,17 @@ class LTLInputs(TransitionSystem):
     bound: int = Field(20, ge=1, le=300)
 
 
+def _unique_states(v: list[str]) -> list[str]:
+    seen, dup = set(), []
+    for x in v:
+        if x in seen and x not in dup:
+            dup.append(x)
+        seen.add(x)
+    if dup:
+        raise ValueError(f"duplicate state names: {dup[:10]}")
+    return v
+
+
 class FSMInputs(Inputs):
     states: list[str] = Field(..., min_length=1, max_length=100_000)
     initial: list[str] = Field(..., min_length=1)
@@ -557,6 +568,8 @@ class FSMInputs(Inputs):
     bad_states: list[str] = []
     check_deadlock: bool = Field(False, description="treat reachable deadlocks as violations")
 
+    _states = field_validator("states")(classmethod(lambda cls, v: _unique_states(v)))
+
 
 class CTLInputs(Inputs):
     states: list[str] = Field(..., min_length=1, max_length=100_000)
@@ -565,6 +578,8 @@ class CTLInputs(Inputs):
     labels: dict[str, list[str]] = {}
     formula: Formula
     deadlock: Literal["self_loop", "error"] = "self_loop"
+
+    _states = field_validator("states")(classmethod(lambda cls, v: _unique_states(v)))
 
 
 class DTMCInputs(Inputs):
@@ -578,6 +593,8 @@ class DTMCInputs(Inputs):
     comparison: Literal[">=", ">", "<=", "<"] = ">="
     tolerance: float = Field(1e-9, gt=0, le=1e-3)
 
+    _states = field_validator("states")(classmethod(lambda cls, v: _unique_states(v)))
+
 
 class MDPInputs(Inputs):
     states: list[str] = Field(..., min_length=1, max_length=5000)
@@ -589,6 +606,8 @@ class MDPInputs(Inputs):
     objective: Literal["max", "min"] = Field("max", description="Pmax or Pmin over all schedulers")
     threshold: float | None = Field(None, ge=0, le=1)
     comparison: Literal[">=", ">", "<=", "<"] = ">="
+
+    _states = field_validator("states")(classmethod(lambda cls, v: _unique_states(v)))
 
 
 def _dtmc_reach(P: np.ndarray, tgt: np.ndarray) -> np.ndarray:
@@ -624,7 +643,7 @@ class SATInputs(Inputs):
                                        "(only for solvers that can be interrupted: " + ", ".join(INTERRUPTIBLE_SAT) + ")")
 
 
-class DomainSpec(BaseModel):
+class DomainSpec(Spec):
     type: Literal["int", "real", "bool"] = "int"
     min: float = -100
     max: float = 100
@@ -1464,7 +1483,7 @@ class FormalVerificationEngine(Engine):
     # ------------------------------------------------------------------ empirical
     @algorithm("property_test", inputs=PropertyTestInputs, capabilities=["property_based_testing", "random_testing",
                "counterexample_search"], backend="seeded random sampling + boundary values + greedy shrinking",
-               deterministic=True, assumptions=["Absence of counterexamples is EMPIRICAL evidence only"])
+               deterministic=False, assumptions=["Absence of counterexamples is EMPIRICAL evidence only"])
     def property_test(self, p: PropertyTestInputs, ctx) -> Out:
         """Randomized (hypothesis-style) testing of a property over bounded domains; EMPIRICAL, not a proof."""
         rng = ctx.rng()

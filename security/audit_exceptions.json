@@ -1,0 +1,14 @@
+{
+  "policy": "A known vulnerability may be accepted only while no fixed release exists, the review date has not passed, and UCIP code does not reach the affected API. scripts/audit_python.py enforces all three.",
+  "exceptions": [
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "versions": ["13.0.0"],
+      "affected_api": ["ImageMath"],
+      "reason": "Integer overflow (INT32_MIN / -1) in ImageMath divide and modulo crashes the process on a crafted mode-I image. No fixed release exists. UCIP never imports PIL; matplotlib uses it only to encode PNGs it renders itself, and never calls ImageMath.",
+      "accepted": "2026-12-30",
+      "review_by": "2027-01-31"
+    }
+  ]
+}

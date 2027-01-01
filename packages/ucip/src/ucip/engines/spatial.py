@@ -239,6 +239,21 @@ class SpaceTimeInputs(Inputs):
 # --------------------------------------------------------------------------- engine
 
 
+def _outside_area_of_use(crs, lonlat: np.ndarray) -> int | None:
+    """Points (lon, lat in the CRS's own datum) outside ``crs.area_of_use``, or None when no area is declared.
+
+    An area whose west bound exceeds its east bound crosses the antimeridian."""
+    a = crs.area_of_use
+    if a is None:
+        return None
+    lon = (lonlat[:, 0] + 180.0) % 360.0 - 180.0
+    lat = lonlat[:, 1]
+    in_lon = (lon >= a.west) & (lon <= a.east) if a.west <= a.east else (lon >= a.west) | (lon <= a.east)
+    tol = 1e-9
+    inside = in_lon & (lat >= a.south - tol) & (lat <= a.north + tol)
+    return int(np.sum(~inside))
+
+
 class SpatialEngine(Engine):
     id = "spatial"
     number = 16
@@ -335,8 +350,11 @@ class SpatialEngine(Engine):
             src = CRS.from_user_input(p.source_crs)
             if not src.is_geographic:
                 raise InputValidationError("auto_utm needs geographic source coordinates")
-            lon, lat = float(np.mean(P[:, 0])), float(np.mean(P[:, 1]))
-            zone = int((lon + 180) // 6) + 1
+            # circular mean: the arithmetic mean of 179.9E and 179.9W is 0 (zone 31), 177 degrees from both points
+            rad = np.radians(P[:, 0])
+            lon = float(np.degrees(np.arctan2(np.mean(np.sin(rad)), np.mean(np.cos(rad)))))
+            lat = float(np.mean(P[:, 1]))
+            zone = int((lon + 180) // 6) % 60 + 1  # lon = 180 belongs to zone 60, not 61
             tgt = f"EPSG:{32600 + zone if lat >= 0 else 32700 + zone}"
         try:
             src, dst = CRS.from_user_input(p.source_crs), CRS.from_user_input(tgt)
@@ -355,7 +373,14 @@ class SpatialEngine(Engine):
                    "axis_order": "x/lon, y/lat (always_xy)"})
         if p.check_round_trip:
             back = np.column_stack(Transformer.from_crs(dst, src, always_xy=True).transform(xs, ys))
-            err = float(np.max(np.abs(back - P[:, :2])))
+            d = back - P[:, :2]
+            if src.is_geographic:
+                # Longitude is undefined at a pole and periodic at the antimeridian: compare positions, not raw
+                # numbers, by wrapping the longitude difference and scaling it by cos(lat) (degrees of arc).
+                d[:, 0] = ((d[:, 0] + 180.0) % 360.0 - 180.0) * np.cos(np.radians(P[:, 1]))
+                out.outputs["round_trip_raw_max_abs_error"] = float(np.max(np.abs(back - P[:, :2])))
+                out.outputs["round_trip_error_definition"] = "max over points of |dlat| and |wrapped dlon| * cos(lat), degrees"
+            err = float(np.max(np.abs(d)))
             out.outputs["round_trip_max_abs_error"] = err
             out.outputs["round_trip_error_units"] = meta(src)["axis_units"]
             tol = 1e-6 if src.is_geographic else 1e-3
@@ -379,6 +404,19 @@ class SpatialEngine(Engine):
                 out.warnings.append(f"Points lie up to {off:.1f} degrees from the transverse Mercator central meridian; "
                                     f"beyond {TM_ACCURATE_DEG:g} degrees PROJ's results can be wrong by centimetres to "
                                     "metres even though the round trip agrees.")
+        lonlat = (P[:, :2] if src.is_geographic else np.column_stack(
+            Transformer.from_crs(src, src.geodetic_crs, always_xy=True).transform(P[:, 0], P[:, 1])))
+        for role, crs in (("source", src), ("target", dst)):
+            n_out = _outside_area_of_use(crs, lonlat)
+            if n_out is None:
+                continue
+            out.outputs[f"points_outside_{role}_area_of_use"] = n_out
+            out.check(f"within_{role}_area_of_use", n_out == 0, n_out, severity="warning")
+            if n_out:
+                a = crs.area_of_use
+                out.warnings.append(f"{n_out} of {len(P)} points lie outside the {role} CRS area of use ({a.name}: lon "
+                                    f"{a.west}..{a.east}, lat {a.south}..{a.north}); results there are not supported "
+                                    "by the CRS definition")
         return out
 
     # ------------------------------------------------------------------ geodesics
@@ -490,13 +528,13 @@ class SpatialEngine(Engine):
     @algorithm("spatial_autocorrelation", inputs=AutocorrInputs,
                capabilities=["spatial_autocorrelation", "morans_i", "gearys_c", "permutation_inference"],
                backend="numpy (dense weights) with conditional-randomization permutation tests",
-               deterministic=True, complexity="O(n^2 * permutations)",
+               deterministic=False, complexity="O(n^2 * permutations)",
                assumptions=["Spatial weights encode the relevant neighbourhood structure",
                             "Permutation null: values exchangeable across locations"])
     def spatial_autocorrelation(self, p: AutocorrInputs, ctx) -> Out:
         """Global Moran's I and Geary's C with analytic and permutation inference."""
         x = as_array(p.values, "values", 1)
-        if np.std(x) == 0:
+        if np.ptp(x) == 0:  # exact: std of a repeated 0.1 is ~1e-17, not 0
             raise InputValidationError("values are constant")
         W = self._weights(p, x)
         if p.row_standardize:
@@ -759,7 +797,10 @@ class SpatialEngine(Engine):
                                "cell_centers_x0y0": [x0 + dx / 2, y0 + dy / 2],
                                "aspect_convention": "degrees clockwise from north, downslope direction; NaN on flats"}
         if p.zones is not None:
-            Z = np.asarray(p.zones)
+            try:
+                Z = np.asarray(p.zones)
+            except (TypeError, ValueError):
+                raise InputValidationError("zones must be a rectangular grid") from None
             if Z.shape != A.shape:
                 raise InputValidationError("zones must match array shape")
             out["zonal_statistics"] = {str(int(z)): {"count": int((Z == z).sum()), "mean": float(A[Z == z].mean()),
@@ -832,7 +873,7 @@ class SpatialEngine(Engine):
 
     # ------------------------------------------------------------------ space-time
     @algorithm("spatiotemporal_test", inputs=SpaceTimeInputs, capabilities=["space_time_interaction", "knox_test", "mantel_test"],
-               backend="numpy Monte Carlo permutation of event times", deterministic=True,
+               backend="numpy Monte Carlo permutation of event times", deterministic=False,
                complexity="O(n^2 * permutations)",
                assumptions=["Under H0 event times are exchangeable across locations (no space-time interaction)",
                             "Population shifts can create spurious interaction"])

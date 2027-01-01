@@ -16,15 +16,16 @@ from typing import Any, Literal
 import networkx as nx
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
+from ucip.engines._shared.graphs import canonical_cycles
 
 # ============================================================================= unit registry
 BASE_DIMS = ("M", "L", "T", "K", "A", "N", "J")  # mass, length, time, temperature, current, amount, luminous intensity
@@ -117,7 +118,7 @@ def _dims_of(expr: sp.Expr, var_dims: dict[str, np.ndarray], where: str) -> np.n
 
 
 # ============================================================================= inputs
-class UnitExpression(BaseModel):
+class UnitExpression(Spec):
     expression: str = Field(..., max_length=2000, description="equation 'lhs = rhs' or expression whose terms must be homogeneous")
     variables: dict[str, str] = Field(..., description="symbol -> unit string")
 
@@ -128,7 +129,7 @@ class UnitCheckInputs(Inputs):
     units: list[str] = Field([], max_length=500, description="unit strings to analyse")
 
 
-class AggregationRule(BaseModel):
+class AggregationRule(Spec):
     quantity: str
     unit: str
     kind: Literal["extensive", "intensive"] = Field(..., description="extensive: summed; intensive: weighted mean")
@@ -200,12 +201,12 @@ class HMMInputs(Inputs):
                                     "Scale separation: micro relaxation faster than macro step"], min_length=1)
 
 
-class InterfaceVar(BaseModel):
+class InterfaceVar(Spec):
     unit: str
     expression: str | None = Field(None, description="for outputs: safe expression of the model inputs/parameters")
 
 
-class CoupledModel(BaseModel):
+class CoupledModel(Spec):
     name: str
     inputs: dict[str, str] = Field({}, description="input variable -> unit")
     outputs: dict[str, InterfaceVar]
@@ -213,7 +214,7 @@ class CoupledModel(BaseModel):
     scale: str | None = None
 
 
-class Coupling(BaseModel):
+class Coupling(Spec):
     source: str = Field(..., description="'model.output'")
     target: str = Field(..., description="'model.input'")
 
@@ -265,6 +266,17 @@ def _total_weight(g: nx.Graph) -> float:
 
 
 # ============================================================================= engine
+def _fp_bound(steps: list[float], raw: list[float]) -> float:
+    """A-posteriori fixed-point error estimate q/(1-q) * last scaled step, with q the ratio of the last two
+    unscaled steps (inf while q is unknown or >= 1)."""
+    if steps[-1] == 0.0:
+        return 0.0
+    if len(raw) < 2 or raw[-2] <= 0:
+        return float("inf")
+    q = raw[-1] / raw[-2]
+    return steps[-1] * q / (1 - q) if q < 1 else float("inf")
+
+
 class MultiscaleEngine(Engine):
     id = "multiscale"
     number = 32
@@ -575,7 +587,7 @@ class MultiscaleEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ network renormalization
-    @algorithm("network_coarse_grain", inputs=NetworkCGInputs, capabilities=["network_coarse_graining", "renormalization",
+    @algorithm("network_coarse_grain", deterministic=False, inputs=NetworkCGInputs, capabilities=["network_coarse_graining", "renormalization",
                "supernodes", "weight_conservation"], backend="networkx Louvain + quotient graph",
                assumptions=["Community structure is a meaningful mesoscale; supernodes aggregate weights additively"])
     def network_coarse_grain(self, p: NetworkCGInputs, ctx) -> Out:
@@ -630,7 +642,7 @@ class MultiscaleEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ random walk -> diffusion
-    @algorithm("random_walk_diffusion", inputs=RandomWalkInputs, capabilities=["cross_scale_mapping", "diffusion_coefficient_estimation",
+    @algorithm("random_walk_diffusion", deterministic=False, inputs=RandomWalkInputs, capabilities=["cross_scale_mapping", "diffusion_coefficient_estimation",
                "micro_to_macro"], backend="numpy random walkers + OLS on MSD + heat kernel comparison",
                assumptions=["Independent, unbiased steps with finite variance (central limit regime)",
                             "Macro model: diffusion equation u_t = D Δu with D = σ²/(2Δt)"])
@@ -688,7 +700,7 @@ class MultiscaleEngine(Engine):
     # ------------------------------------------------------------------ heterogeneous multiscale method
     @algorithm("heterogeneous_multiscale", inputs=HMMInputs, capabilities=["multiscale_simulation", "heterogeneous_multiscale_method",
                "agent_to_ode"], backend="numpy tau-leaping birth-death agents + HMM macro stepping + scipy ODE",
-               deterministic=True, references=["E & Engquist 2003, The heterogeneous multiscale methods"],
+               deterministic=False, references=["E & Engquist 2003, The heterogeneous multiscale methods"],
                assumptions=["Mean-field limit (Kurtz): stochastic birth-death converges to the logistic ODE as K → ∞"])
     def heterogeneous_multiscale(self, p: HMMInputs, ctx) -> Out:
         """Couple stochastic logistic agents (micro) to the logistic ODE (macro) by HMM drift estimation; compare all three."""
@@ -800,7 +812,7 @@ class MultiscaleEngine(Engine):
         unconnected = [f"{m.name}.{i}" for m in p.models for i in m.inputs if f"{m.name}.{i}" not in feeds and f"{m.name}.{i}" not in p.external_inputs]
         if unconnected:
             issues.append(f"inputs with neither coupling nor external value: {unconnected}")
-        cycles = list(nx.simple_cycles(G))
+        cycles = canonical_cycles(nx.simple_cycles(G))
         order = list(nx.topological_sort(G)) if not cycles else None
         o: dict[str, Any] = {"valid": not unconnected, "issues": issues, "unit_conversion_factors": conv,
                              "has_algebraic_loops": bool(cycles), "cycles": cycles[:20], "schedule": order,
@@ -826,6 +838,8 @@ class MultiscaleEngine(Engine):
             outs: dict[str, float] = {}
             seq = order or [m.name for m in p.models]
             converged = False
+            steps: list[float] = []  # scaled sup-norm change per sweep (compared with tol)
+            raw: list[float] = []  # unscaled sup-norm change per sweep (its ratio estimates the contraction factor)
             for it in range(1 if order else p.max_iterations):
                 ctx.check_cancelled()
                 prev = dict(outs)
@@ -842,11 +856,33 @@ class MultiscaleEngine(Engine):
                     for ov in m.outputs:
                         argv = [vals[f"{name}.{iv}"] for iv in m.inputs] + list(m.parameters.values())
                         outs[f"{name}.{ov}"] = float(np.asarray(compiled[(name, ov)](*argv)))
-                if order or (prev and all(abs(outs[k] - prev.get(k, np.inf)) <= p.tol * max(1.0, abs(outs[k])) for k in outs)):
+                if order:
                     converged = True
-                    o["iterations"] = it + 1
+                    o["iterations"] = 1
                     break
+                if prev:
+                    steps.append(max(abs(outs[k] - prev[k]) / max(1.0, abs(outs[k])) for k in outs))
+                    raw.append(max(abs(outs[k] - prev[k]) for k in outs))
+                    # A small step alone does not bound the error: with contraction factor q the distance to the fixed
+                    # point is up to q / (1 - q) times the last step. Stop on that a-posteriori bound, with q estimated
+                    # from successive steps.
+                    if steps[-1] == 0.0 or _fp_bound(steps, raw) <= p.tol:
+                        converged = True
+                        o["iterations"] = it + 1
+                        break
             o.update({"outputs": outs, "inputs": vals, "converged": converged})
+            if not order:
+                q = raw[-1] / raw[-2] if len(raw) >= 2 and raw[-2] > 0 else None
+                o["fixed_point"] = {"contraction_estimate": q, "last_step": steps[-1] if steps else None,
+                                    "error_bound": (None if not steps or not np.isfinite(_fp_bound(steps, raw))
+                                                    else _fp_bound(steps, raw)),
+                                    "steps": steps[-50:],
+                                    "definition": "steps: sup-norm change per Gauss-Seidel sweep, scaled by max(1, |value|); "
+                                                  "error bound q/(1-q) * last step, q = ratio of the last two unscaled "
+                                                  "steps (an estimate, exact for a linear contraction)"}
+                if q is not None and q >= 1:
+                    issues.append(f"the fixed-point iteration is not contracting (step ratio {q:.3g} >= 1): the coupled "
+                                  "loop diverges or oscillates under Gauss-Seidel; outputs are not a solution")
             o["issues"] = issues
         out = Out(o)
         out.assumptions.extend(p.assumptions)
@@ -899,6 +935,8 @@ class MultiscaleEngine(Engine):
             pooled = None
         ms = np.array([r["scale"] for r in rows], float)
         vs = np.array([r["variance"] for r in rows])
+        if np.unique(ms).size < 2:
+            raise InputValidationError("need at least two distinct scales to estimate the scaling slope")
         slope = float(np.polyfit(np.log(ms), np.log(np.maximum(vs, 1e-300)), 1)[0])
         out = Out({"table": rows, "pooled_ou_rate": pooled, "ou_rate_homogeneity_chi2": chi2, "ou_rate_homogeneity_pvalue": pval,
                    "scale_dependence_detected": bool(pval is not None and pval < 0.01), "variance_scaling_slope": slope,
@@ -913,7 +951,7 @@ class MultiscaleEngine(Engine):
     # ------------------------------------------------------------------ multi-resolution communities
     @algorithm("multiresolution_communities", inputs=MultiresCommunityInputs, capabilities=["multiscale_network_analysis",
                "community_detection", "partition_stability"], backend="networkx Louvain + scikit-learn NMI", requires=["sklearn"],
-               deterministic=True, assumptions=["Modularity resolution γ sets the characteristic community scale"])
+               deterministic=False, assumptions=["Modularity resolution γ sets the characteristic community scale"])
     def multiresolution_communities(self, p: MultiresCommunityInputs, ctx) -> Out:
         """Community structure across Louvain resolution γ with stability (NMI across seeds and adjacent γ) and plateaus."""
         from sklearn.metrics import normalized_mutual_info_score as nmi

@@ -21,7 +21,7 @@ from pydantic import Field
 from scipy import integrate, optimize, stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ComputationalArtifact, ImplementationStatus
@@ -469,9 +469,9 @@ def _layout_positions(g: nx.Graph, layout: str, seed: int) -> dict[Any, tuple[fl
 
 
 def _edge_lines(edges: list[tuple[Any, Any]], pos: dict[Any, tuple[float, float]], z: dict[Any, float] | None = None):
-    xs: list[float | None] = []
-    ys: list[float | None] = []
-    zs: list[float | None] = []
+    xs: list[Obs | None] = []
+    ys: list[Obs | None] = []
+    zs: list[Obs | None] = []
     for u, v in edges:
         xs += [pos[u][0], pos[v][0], None]
         ys += [pos[u][1], pos[v][1], None]
@@ -495,15 +495,15 @@ class ValidateInputs(Inputs):
 
 
 class StatChartInputs(Inputs):
-    groups: dict[str, list[float]] = Field(..., min_length=1, description="group name -> numeric sample")
+    groups: dict[str, list[Obs]] = Field(..., min_length=1, description="group name -> numeric sample")
     chart: Literal["histogram", "box", "bar_mean_ci", "ecdf"] = "box"
     nbins: int = Field(30, ge=2, le=500)
     confidence: float = Field(0.95, gt=0.5, lt=1.0)
 
 
 class ScatterFitInputs(Inputs):
-    x: list[float] = Field(..., min_length=3)
-    y: list[float] = Field(..., min_length=3)
+    x: list[Obs] = Field(..., min_length=3)
+    y: list[Obs] = Field(..., min_length=3)
     xlabel: str = "x"
     ylabel: str = "y"
     fit: Literal["none", "linear"] = "linear"
@@ -511,7 +511,7 @@ class ScatterFitInputs(Inputs):
 
 class TimeSeriesInputs(Inputs):
     t: list[float] = Field(..., min_length=2)
-    series: dict[str, list[float]] = Field(..., min_length=1)
+    series: dict[str, list[Obs]] = Field(..., min_length=1)
     rolling_window: int = Field(0, ge=0, le=10000, description="0 = no rolling mean overlay")
     max_points: int = Field(2000, ge=10, le=MAX_TRACE_POINTS)
     xlabel: str = "t"
@@ -541,13 +541,13 @@ class MultilayerInputs(Inputs):
 
 
 class CorrelationInputs(Inputs):
-    data: dict[str, list[float]] = Field(..., min_length=2, description="column -> values (equal length)")
+    data: dict[str, list[Obs]] = Field(..., min_length=2, description="column -> values (equal length)")
     method: Literal["pearson", "spearman", "kendall"] = "pearson"
     cluster_order: bool = True
 
 
 class HeatmapInputs(Inputs):
-    z: list[list[float]] = Field(..., min_length=1)
+    z: list[list[Obs]] = Field(..., min_length=1)
     x_labels: list[str] | None = None
     y_labels: list[str] | None = None
     colorscale: Literal["Viridis", "RdBu", "Cividis", "Hot"] = "Viridis"
@@ -557,7 +557,7 @@ class HeatmapInputs(Inputs):
 class GeoInputs(Inputs):
     lat: list[float] = Field(..., min_length=1)
     lon: list[float] = Field(..., min_length=1)
-    values: list[float] | None = None
+    values: list[Obs] | None = None
     labels: list[str] | None = None
     projection: Literal["equirectangular", "natural earth", "mercator", "orthographic", "robinson"] = "natural earth"
 
@@ -610,18 +610,18 @@ class SankeyInputs(Inputs):
 
 class BandInputs(Inputs):
     x: list[float] = Field(..., min_length=2)
-    mean: list[float] | None = None
-    lower: list[float] | None = None
-    upper: list[float] | None = None
-    samples: list[list[float]] | None = Field(None, description="ensemble: n_samples × len(x)")
+    mean: list[Obs] | None = None
+    lower: list[Obs] | None = None
+    upper: list[Obs] | None = None
+    samples: list[list[Obs]] | None = Field(None, description="ensemble: n_samples × len(x)")
     levels: list[float] = Field([0.5, 0.9], description="central interval probabilities (from samples)")
-    observed_x: list[float] | None = None
-    observed_y: list[float] | None = None
+    observed_x: list[Obs] | None = None
+    observed_y: list[Obs] | None = None
 
 
 class AnimationInputs(Inputs):
     t: list[float] | None = Field(None, description="time grid for mode 'trace'")
-    series: dict[str, list[float]] = {}
+    series: dict[str, list[Obs]] = {}
     particle_frames: list[dict[str, list[float]]] = Field([], description="mode 'particles': [{x:[...], y:[...]}] per frame")
     mode: Literal["trace", "particles"] = "trace"
     n_frames: int = Field(50, ge=2, le=MAX_FRAMES)
@@ -632,7 +632,7 @@ class Scatter3DInputs(Inputs):
     x: list[float] = Field(..., min_length=1)
     y: list[float] = Field(..., min_length=1)
     z: list[float] = Field(..., min_length=1)
-    color: list[float] | None = None
+    color: list[Obs] | None = None
     labels: tuple[str, str, str] = ("x", "y", "z")
 
 
@@ -653,7 +653,8 @@ class VisualizationEngine(Engine):
     optional_packages = ["plotly", "kaleido", "cartopy", "pyvista", "bokeh", "datashader"]
     data_modalities = ["tables", "time_series", "networks", "fields", "geospatial", "trajectories", "ensembles"]
     assumptions = ["Specs are rendered as given; the engine does not judge whether a chart type suits the data.",
-                   "Large inputs are downsampled (uniform stride) to bounded point counts; downsampling is reported."]
+                   "Large inputs are downsampled to bounded point counts (line data: min/max per bucket, keeping peaks; "
+                   "histogram and box samples: uniform stride); downsampling is reported."]
     limitations = [
         "Static rendering uses matplotlib: 3-D surfaces render as filled contours, geographic maps have no coastline "
         "basemap, Sankey diagrams use a simple column layout, and animations render their first frame only.",
@@ -832,8 +833,23 @@ class VisualizationEngine(Engine):
         out = Out({"spec": spec, "n_points": len(t), "downsampled": len(t) > p.max_points,
                    "missing_values": {k: int(np.sum(~np.isfinite(a))) for k, a in series.items()}})
         if len(t) > p.max_points:
-            out.warnings.append(f"{len(t)} samples downsampled to {p.max_points} by uniform stride (peaks may be missed)")
+            out.warnings.append(f"{len(t)} samples downsampled to at most {p.max_points} per series: each bucket keeps "
+                                "its minimum, maximum and first missing sample, so extremes and gaps are shown but "
+                                "the shape between them is simplified (the table alternative lists every bucket)")
         out.visualizations.append(spec)
+        # Accessible tabular alternative: one row per contiguous bucket of samples (at most max_points rows, capped by
+        # the table builder), with every series' min, max and mean so no stored extreme is lost.
+        buckets = [b for b in np.array_split(np.arange(len(t)), min(len(t), p.max_points)) if b.size]
+        cols = ["t", "t_end"] + [f"{k} {stat}" for k in series for stat in ("min", "max", "mean")]
+
+        def _stat(f, a):
+            a = a[np.isfinite(a)]
+            return float(f(a)) if a.size else None
+
+        rows = [[float(t[b[0]]), float(t[b[-1]])] + [_stat(f, series[k][b]) for k in series for f in (np.min, np.max, np.mean)]
+                for b in buckets]
+        out.visualizations.append(viz.table("Time series (table alternative: per-bucket min, max, mean)", cols, rows))
+        out.outputs["table_alternative_rows"] = len(rows)
         return out
 
     # ------------------------------------------------------------------ networks
@@ -878,7 +894,7 @@ class VisualizationEngine(Engine):
                 raise InputValidationError(f"snapshot {k} needs 'edges'")
             edges = [(str(e[0]), str(e[1])) for e in s["edges"]]
             nodes = {str(n) for n in s.get("nodes", [])} | {u for e in edges for u in e}
-            union.add_nodes_from(nodes)
+            union.add_nodes_from(sorted(nodes))  # insertion order drives the seeded layout; a set's is hash-dependent
             union.add_edges_from(edges)
             snaps.append((s.get("time", k), sorted(nodes), edges))
         if union.number_of_nodes() > 2000:
@@ -981,7 +997,8 @@ class VisualizationEngine(Engine):
             raise InputValidationError("all columns must have equal length")
         if X.shape[0] < 3:
             raise InputValidationError("need at least 3 rows")
-        const = [c for c, s in zip(cols, X.std(axis=0), strict=True) if s == 0]
+        # exact test: the std of a repeated non-representable value (e.g. 0.1) is ~1e-17, not 0
+        const = [c for c, s in zip(cols, np.ptp(X, axis=0), strict=True) if s == 0]
         if const:
             raise InputValidationError(f"constant columns have undefined correlation: {const}")
         k = len(cols)

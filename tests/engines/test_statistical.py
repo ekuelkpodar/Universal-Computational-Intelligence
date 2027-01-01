@@ -94,3 +94,19 @@ def test_nonlinear_regression_inputs_are_checked(run):
         r = run("statistical", "nonlinear_regression", expect_success=False, model=model, X={"x": x.tolist()},
                 y=y.tolist(), start=start)
         assert msg in r.errors[0], r.errors
+
+
+def test_nonlinear_regression_parameter_correlation_on_an_exact_fit(run):
+    """Noise-free data gives residual variance 0; the parameter correlation does not depend on it (it cancels)
+    and must equal the correlation computed from noisy data's (J^T J)^-1, not 0/0 = NaN."""
+    import numpy as np
+
+    x = np.linspace(0, 5, 30)
+    exact = run("statistical", "nonlinear_regression", model="a*exp(-k*x)", X={"x": x.tolist()},
+                y=(2 * np.exp(-0.7 * x)).tolist(), start={"a": 1, "k": 0.1})
+    C = np.array(exact.outputs["parameter_correlation"], float)
+    assert np.allclose(np.diag(C), 1) and -1 < C[0, 1] < 1
+    J = np.column_stack([np.exp(-0.7 * x), -2 * x * np.exp(-0.7 * x)])  # d/da, d/dk at the true parameters
+    inv = np.linalg.inv(J.T @ J)
+    assert abs(C[0, 1] - inv[0, 1] / np.sqrt(inv[0, 0] * inv[1, 1])) < 1e-6
+    assert not any(c["name"] == "finite_outputs" for c in exact.validation.checks)

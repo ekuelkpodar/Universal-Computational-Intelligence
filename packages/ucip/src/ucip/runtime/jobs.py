@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import json
 import logging
+import math
 import os
 import queue
 import re
@@ -36,8 +37,8 @@ from ucip.core.schemas import (
     new_id,
     utcnow,
 )
-from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, stable_hash, to_jsonable
-from ucip.runtime import metrics
+from ucip.core.serialization import MAX_OUTPUT_ELEMENTS, ordered_hash, stable_hash, to_jsonable
+from ucip.runtime import leases, metrics
 from ucip.runtime.datasets import DatasetRegistry, resolve_refs
 from ucip.runtime.mp import worker_context
 from ucip.runtime.store import Store, get_store
@@ -78,8 +79,40 @@ def threadpool_controller() -> Any:
     return _THREADPOOL_CONTROLLER
 
 
+def deny_network() -> str:
+    """Cut this process off from the network. Returns how: ``namespace`` (an empty network namespace, which
+    the kernel enforces; only loopback, which is down) or ``python-guard`` (socket creation for internet
+    families refused inside Python; native code could bypass it, so the limits record says which applied)."""
+    import socket
+
+    how = "python-guard"
+    for flags in (getattr(os, "CLONE_NEWNET", 0), getattr(os, "CLONE_NEWNET", 0) | getattr(os, "CLONE_NEWUSER", 0)):
+        if not flags or not hasattr(os, "unshare"):
+            break
+        try:
+            os.unshare(flags)
+            how = "namespace"
+            break
+        except OSError:
+            continue
+    real = socket.socket
+
+    class _Guarded(real):  # type: ignore[misc, valid-type]
+        def __init__(self, family=-1, type=-1, proto=-1, fileno=None):  # noqa: A002 - socket's own signature
+            fam = socket.AF_INET if family == -1 else family
+            if fileno is None and fam in (socket.AF_INET, socket.AF_INET6):
+                raise PermissionError("network access is disabled for this job (external access requires approval)")
+            super().__init__(family, type, proto, fileno)
+
+    socket.socket = _Guarded  # type: ignore[misc]
+    socket.create_connection = lambda *a, **k: (_ for _ in ()).throw(  # type: ignore[assignment]
+        PermissionError("network access is disabled for this job (external access requires approval)"))
+    return how
+
+
 def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | None, cpu_s: float | None,
-                threads: int | None = None, max_output_elements: int | None = None) -> None:
+                threads: int | None = None, max_output_elements: int | None = None,
+                allow_network: bool = False) -> None:
     """Entry point of an isolated worker process."""
     try:
         os.setsid()  # own process group: the supervisor kills helpers this job starts along with it
@@ -89,7 +122,8 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
     # but if another component started the forkserver without the preload they are loaded here
     get_registry()
     baseline_mb = _vm_size_mb()
-    applied: dict[str, Any] = {"baseline_mb": baseline_mb}
+    applied: dict[str, Any] = {"baseline_mb": baseline_mb,
+                               "network": "allowed (approved external access)" if allow_network else deny_network()}
     try:
         import resource
 
@@ -136,6 +170,8 @@ def _child_main(conn, request_json: str, execution_id: str, memory_mb: int | Non
         ctx = ExecutionContext(execution_id=execution_id, seed=req.seed, timeout_s=req.timeout_s, progress_cb=progress,
                                artifact_sink=sink, max_output_elements=max_output_elements)
         res = reg.get(req.engine_id).execute(req, ctx)
+        import resource as _r
+        conn.send(("usage", {"peak_rss_mb": _r.getrusage(_r.RUSAGE_SELF).ru_maxrss / 1024}))  # Linux: KiB
         conn.send(("result", res.model_dump_json()))
     except MemoryError:
         conn.send(("error", "MemoryError: worker exceeded its memory limit"))
@@ -166,6 +202,100 @@ def classify_exit(exitcode: int | None, memory_mb: int | None, cpu_s: float | No
         return "memory_limit", (f"exited with code 1 without a result; the {mem} may be too small "
                                 "(an allocation can fail before the error is reported)")
     return "crash", f"worker exited with code {exitcode} without a result"
+
+
+def execution_identity(engine, algorithm_id: str, payload: dict[str, Any], *, owner: str | None,
+                       project_id: str | None) -> dict[str, Any]:
+    """Everything besides inputs that determines a result or who may reuse it (part of the cache key)."""
+    from ucip.core.engine import package_version
+    from ucip.discovery.scoring import SCORING_POLICY
+    from ucip.evaluation.policy import BY_ID
+    from ucip.evidence.compare import COMPARE_POLICY
+
+    spec = engine._algo(algorithm_id)
+    return {"implementation": implementation_fingerprint(type(engine), algorithm_id),
+            "dependencies": {p: package_version(p) for p in sorted({"numpy", "scipy", *spec.requires})},
+            "backend": str(payload.get("backend") or spec.backend),
+            "precision": str(payload.get("precision") or payload.get("dtype") or "float64"),
+            "scientific_policy": [SCORING_POLICY, *sorted(BY_ID), COMPARE_POLICY],
+            "scope": {"owner": owner, "project_id": project_id}}
+
+
+_FINGERPRINTS: dict[tuple[type, str], str] = {}
+
+
+def ucip_module_closure(module_name: str) -> dict[str, str]:
+    """Module name -> source file for ``module_name`` and every ``ucip`` module it imports, transitively.
+
+    Imports are read from the source (``ast``), so imports inside functions count too. Only modules of the ucip
+    package are followed; third-party code is covered by the dependency versions in the execution identity.
+    """
+    import ast
+    import importlib.util
+
+    seen: dict[str, str] = {}
+    todo = [module_name]
+    while todo:
+        name = todo.pop()
+        if name in seen or not (name == "ucip" or name.startswith("ucip.")):
+            continue
+        try:
+            spec = importlib.util.find_spec(name)
+        except (ImportError, ValueError):
+            spec = None
+        if spec is None or not spec.origin or not spec.origin.endswith(".py"):
+            continue
+        seen[name] = spec.origin
+        is_pkg = spec.submodule_search_locations is not None
+        package = name if is_pkg else name.rpartition(".")[0]
+        with open(spec.origin, "rb") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                todo += [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    parts = package.split(".")
+                    parts = parts[: len(parts) - (node.level - 1)]
+                    base = ".".join(parts + ([base] if base else []))
+                todo.append(base)
+                todo += [f"{base}.{a.name}" for a in node.names]  # "from pkg import submodule"
+    return seen
+
+
+_CLOSURE_DIGESTS: dict[str, str] = {}
+
+
+def _module_closure_digest(module_name: str) -> str:
+    if module_name not in _CLOSURE_DIGESTS:
+        import hashlib
+
+        h = hashlib.sha256()
+        for name, path in sorted(ucip_module_closure(module_name).items()):
+            with open(path, "rb") as fh:
+                h.update(name.encode() + b"\0" + hashlib.sha256(fh.read()).digest())
+        _CLOSURE_DIGESTS[module_name] = h.hexdigest()
+    return _CLOSURE_DIGESTS[module_name]
+
+
+def implementation_fingerprint(engine_cls: type, algorithm_id: str) -> str:
+    """SHA-256 of the algorithm function source and of the engine module together with every ucip module it
+    imports, transitively (cached per process). A change to a shared helper (``engines._shared``, safe expression
+    parsing, result checks) therefore changes the fingerprint and the cache key, not only an edit to the engine."""
+    key = (engine_cls, algorithm_id)
+    if key not in _FINGERPRINTS:
+        import hashlib
+        import inspect
+
+        h = hashlib.sha256()
+        try:
+            h.update(_module_closure_digest(engine_cls.__module__).encode())
+            h.update(inspect.getsource(engine_cls._algorithms[algorithm_id].func).encode())
+        except (OSError, TypeError):  # frozen or dynamically defined code: fall back to the qualified name
+            h.update(f"{engine_cls.__module__}.{engine_cls.__qualname__}:{algorithm_id}".encode())
+        _FINGERPRINTS[key] = h.hexdigest()
+    return _FINGERPRINTS[key]
 
 
 def _result_failure_kind(status: ExecutionStatus, result: dict[str, Any] | None) -> str | None:
@@ -202,8 +332,16 @@ class JobManager:
                  isolation: str = "thread", default_timeout_s: float = 600.0, max_queue: int = 1000,
                  default_memory_mb: int | None = 4096, max_memory_mb: int | None = None,
                  worker_threads: int | None = None, max_output_elements: int | None = None,
-                 shared_queue: bool | None = None) -> None:
+                 shared_queue: bool | None = None, max_queued_per_owner: int | None = None,
+                 lease_s: float | None = None, max_attempts: int | None = None, fair: bool = True) -> None:
         self.store = store or get_store()
+        # admission: a cap on one submitter's waiting jobs, so a burst from one owner cannot fill the whole queue
+        env_cap = os.environ.get("UCIP_MAX_QUEUED_PER_OWNER")
+        self.max_queued_per_owner = max_queued_per_owner or (int(env_cap) if env_cap else None)
+        self.lease_s = lease_s or leases.LEASE_S
+        self.max_attempts = max_attempts or leases.MAX_ATTEMPTS
+        self.fair = fair
+        self._tokens: dict[str, int] = {}  # fencing token of each shared-queue job this process runs
         # Shared queue: jobs wait in the store and any process using it (other replicas included) may run them.
         # Otherwise jobs wait in this process's memory and only it runs them.
         self.shared_queue = (os.environ.get("UCIP_SHARED_QUEUE", "").lower() in ("1", "true", "yes")
@@ -237,25 +375,54 @@ class JobManager:
         # Heartbeat, so replicas sharing a database can tell a live supervisor from a dead one (see recover_orphans).
         self.store.heartbeat(supervisor_tag())
         self._hb_stop = threading.Event()
-        threading.Thread(target=self._heartbeat_loop, name="ucip-heartbeat", daemon=True).start()
+        self._background = [threading.Thread(target=self._heartbeat_loop, name="ucip-heartbeat", daemon=True)]
         if self.shared_queue:
-            threading.Thread(target=self._cancel_watch_loop, name="ucip-cancel-watch", daemon=True).start()
+            self._background.append(threading.Thread(target=self._cancel_watch_loop, name="ucip-cancel-watch",
+                                                     daemon=True))
+        for t in self._background:
+            t.start()
         # numeric threads per isolated worker: share the CPUs between concurrent jobs instead of oversubscribing
         env_threads = os.environ.get("UCIP_WORKER_THREADS")
         self.worker_threads = worker_threads or (int(env_threads) if env_threads else max(1, (os.cpu_count() or 1) // n))
 
-    def close(self) -> None:
-        """Stop taking new jobs from the shared queue and stop the heartbeat (jobs already running finish)."""
+    def close(self, wait_s: float = 0.0) -> bool:
+        """Stop taking new jobs and stop the heartbeat; jobs already running (and local jobs already queued) finish.
+
+        With ``wait_s`` > 0, wait up to that long for every thread of this manager to exit, so its store can be
+        closed safely afterwards. Returns whether all of them have exited."""
         self._stop.set()
         self._hb_stop.set()
         self._wake.set()
+        if not self.shared_queue:
+            for _ in self._threads:  # one end marker per worker, after any job already queued
+                self._q.put((math.inf, next(self._seq), None, None, False, None))
+        deadline = time.monotonic() + max(0.0, wait_s)
+        for t in [*self._threads, *self._background]:
+            if wait_s > 0:
+                t.join(max(0.0, deadline - time.monotonic()))
+        return not any(t.is_alive() for t in [*self._threads, *self._background])
 
     def _heartbeat_loop(self) -> None:
-        while not self._hb_stop.wait(HEARTBEAT_INTERVAL_S):
+        while not self._hb_stop.wait(min(HEARTBEAT_INTERVAL_S, self.lease_s / 3)):
             try:
                 self.store.heartbeat(supervisor_tag())
+                for job_id, token in list(self._tokens.items()):
+                    if not leases.renew(self.store, job_id, token, self.lease_s):
+                        metrics.LEASES_LOST.inc()
+                if self.shared_queue:
+                    self.maintain()
             except Exception:  # a database hiccup must not kill the job manager; the next beat retries
                 log.warning("heartbeat write failed", exc_info=True)
+
+    def maintain(self) -> dict[str, Any]:
+        """Return jobs whose worker vanished (expired lease) to the queue, or fail them after ``max_attempts``,
+        and publish finished jobs whose worker died between persisting the result and publishing it."""
+        out = leases.reap_expired(self.store, max_attempts=self.max_attempts)
+        if out["requeued"]:
+            metrics.JOB_RETRIES.inc(len(out["requeued"]), reason="worker_lost")
+            self._wake.set()
+        out["published"] = leases.publish_pending(self.store)
+        return out
 
     # --------------------------------------------------------------- public
     def submit(self, request: EngineRequest, *, owner: str | None = None, priority: int = 5, project_id: str | None = None,
@@ -270,18 +437,27 @@ class JobManager:
         if memory_mb is not None and not (64 <= memory_mb <= self.max_memory_mb):
             raise ValueError(f"memory_mb must be between 64 and {self.max_memory_mb}")
         if self._queued_count() >= self.max_queue:
+            metrics.JOBS_REJECTED.inc(reason="queue_full")
             raise RuntimeError("job queue is full; try again later")
+        if self.max_queued_per_owner is not None and self._queued_for(owner) >= self.max_queued_per_owner:
+            metrics.JOBS_REJECTED.inc(reason="owner_quota")
+            raise RuntimeError(f"admission refused: {self.max_queued_per_owner} jobs of this owner are already waiting")
         used: list[str] = list(request.dataset_refs)
         inputs = resolve_refs(request.inputs, datasets=self.datasets, used=used)
         params = resolve_refs(request.parameters, datasets=self.datasets, used=used)
         resolved = request.model_copy(update={"inputs": inputs, "parameters": params, "dataset_refs": sorted(set(used))})
-        cache_key = stable_hash({"e": engine.id, "v": engine.version, "a": request.algorithm_id, "i": inputs, "p": params,
-                                 "s": request.seed})
+        identity = execution_identity(engine, request.algorithm_id, {**inputs, **params}, owner=owner,
+                                      project_id=project_id)
+        # the key covers what can change a result or who may see it: inputs, parameters, seed (None differs from 0),
+        # implementation and dependency fingerprints, backend, precision, scientific policy and authorised scope
+        # inputs and parameters hashed with their key order: algorithms read it (see ordered_hash)
+        cache_key = stable_hash({"e": engine.id, "v": engine.version, "a": request.algorithm_id, "i": ordered_hash(inputs),
+                                 "p": ordered_hash(params), "s": request.seed, "id": identity})
         job_id = new_id("job")
         job = {"id": job_id, "engine_id": request.engine_id, "algorithm_id": request.algorithm_id, "status": "queued",
                "progress": 0.0, "message": "queued", "request": request.model_dump(mode="json"), "owner": owner,
                "priority": priority, "experiment_id": request.experiment_id, "project_id": project_id,
-               "cache_key": cache_key, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
+               "cache_key": cache_key, "identity": identity, "parent": parent, "created_at": utcnow().isoformat(), "result": None,
                "supervisor": supervisor_tag(), "reproduction_of": reproduction_of,
                "trace": metrics.current_trace_carrier() or None,
                "resources": engine.estimate_resources(request.algorithm_id, {**inputs, **params}).model_dump()}
@@ -289,9 +465,11 @@ class JobManager:
         cacheable = request.use_cache and not algo_md.approval_required and (algo_md.deterministic or request.seed is not None)
         if cacheable and (hit := self.store.cache_get(cache_key)):
             prev = self.store.jobs.get(hit)
-            if prev and prev.get("status") == "succeeded":
+            # access is rechecked on every hit: the cached run must belong to the same owner and project
+            in_scope = prev is not None and prev.get("owner") == owner and prev.get("project_id") == project_id
+            if prev and in_scope and prev.get("status") == "succeeded":
                 job.update(status="succeeded", progress=1.0, message="cache hit", result=prev["result"], cached_from=hit,
-                           outputs_hash=prev.get("outputs_hash"),
+                           produced_by=prev.get("produced_by") or hit, outputs_hash=prev.get("outputs_hash"),
                            started_at=job["created_at"], ended_at=utcnow().isoformat())
                 job["result"]["cached"] = True
                 self.store.jobs.put(job)
@@ -315,6 +493,13 @@ class JobManager:
             self._q.put((priority, next(self._seq), job_id, resolved.model_dump_json(), cacheable, memory_mb))
         return job
 
+    def _queued_for(self, owner: str | None) -> int:
+        with self.store.db.connection() as c:
+            n = 0
+            for (payload,) in c.execute("SELECT payload FROM jobs WHERE status='queued'").fetchall():
+                n += json.loads(payload).get("owner") == owner
+        return n
+
     def _queued_count(self) -> int:
         return self.store.jobs.count(status="queued") if self.shared_queue else self._q.qsize()
 
@@ -327,6 +512,8 @@ class JobManager:
         n = 0
         for st in ("queued", "running"):
             for job in self.store.jobs.list(status=st, limit=100_000):
+                if st == "running" and job.get("lease"):
+                    continue  # leased (shared queue): an expired lease is requeued or failed by maintain()
                 if job["id"] in self._cancel or supervisor_alive(job.get("supervisor"), self.store):
                     continue  # still owned by this or another live process
                 if st == "queued" and (job.get("queue") or {}).get("shared") and self.shared_queue:
@@ -351,16 +538,26 @@ class JobManager:
         return self.submit(req, owner=owner, priority=orig.get("priority", 5), reproduction_of=job_id,
                            memory_mb=(orig.get("limits") or {}).get("memory_mb"))
 
-    def _record_reproduction(self, job_id: str, orig_id: str, status: ExecutionStatus, outputs_hash: str | None) -> None:
+    def _record_reproduction(self, job_id: str, orig_id: str, status: ExecutionStatus, outputs_hash: str | None,
+                             result: dict[str, Any] | None = None) -> None:
+        from ucip.evidence import compare as C
+
         orig = self.store.jobs.get(orig_id)
         if orig is None:
             return
         original_hash = orig.get("outputs_hash") or stable_hash((orig.get("result") or {}).get("outputs"))
         identical = status == ExecutionStatus.SUCCEEDED and outputs_hash == original_hash
+        new = {**(self.store.jobs.get(job_id) or {}), "status": status.value, "result": to_jsonable(result)}
+        cmp = C.compare_runs(orig, new, loader=self.store.get_artifact_bytes)
         verdict = {"of": orig_id, "identical_outputs": identical, "original_hash": original_hash, "new_hash": outputs_hash,
-                   "status": status.value, "checked_at": utcnow().isoformat()}
+                   "status": status.value, "checked_at": utcnow().isoformat(), "comparison": cmp,
+                   "verdict": C.verdict(cmp)}
+        if any((cmp.get("unseeded_random_draws") or {}).values()) and not identical:
+            verdict["note"] = ("a run drew from an unseeded generator (no seed given), so the outputs are independent "
+                               "random draws and are not expected to match; rerun with a seed to test reproducibility")
         self.store.jobs.update(job_id, reproduction=verdict)
-        entry = {"job_id": job_id, "identical_outputs": identical, "checked_at": verdict["checked_at"]}
+        entry = {"job_id": job_id, "identical_outputs": identical, "verdict": verdict["verdict"],
+                 "checked_at": verdict["checked_at"]}
         self.store.jobs.modify(orig_id, lambda doc: {"reproductions": [*(doc.get("reproductions") or []), entry]})
 
     def run_sync(self, request: EngineRequest, **kw: Any) -> dict[str, Any]:
@@ -431,7 +628,11 @@ class JobManager:
             if doc.get("status") != "queued":
                 return None
             out["ok"] = True
-            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running"}
+            attempt = int(doc.get("attempt") or 0) + 1
+            hist = [*(doc.get("attempts") or []), {"attempt": attempt, "holder": supervisor_tag(),
+                                                   "started_at": utcnow().isoformat(), "outcome": None}]
+            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running",
+                    "attempt": attempt, "attempts": hist}
 
         try:
             doc = self.store.jobs.modify(job_id, fn)
@@ -442,11 +643,17 @@ class JobManager:
     def _claim_shared(self) -> tuple[str, dict[str, Any], str, bool, int | None] | None:
         """Take the next queued job from the shared queue in the store, whichever process submitted it."""
         # only jobs submitted to the shared queue: a server running its own in-memory queue keeps its jobs
-        job = self.store.jobs.claim_next("queued", {"status": "running", "started_at": utcnow().isoformat(),
-                                                    "message": "running", "supervisor": supervisor_tag()},
-                                         where={"shared_queue": True})
+        holder = supervisor_tag()
+
+        def fields(doc: dict[str, Any]) -> dict[str, Any]:
+            return {"status": "running", "started_at": utcnow().isoformat(), "message": "running",
+                    "supervisor": holder, **leases.claim_fields(doc, holder, self.lease_s)}
+
+        job = self.store.jobs.claim_next("queued", fields, where={"shared_queue": True},
+                                         fair_by="owner" if self.fair else None)
         if job is None:
             return None
+        self._tokens[job["id"]] = job["lease"]["token"]
         self._cancel.setdefault(job["id"], threading.Event())
         try:
             req = EngineRequest.model_validate(job["request"])
@@ -470,6 +677,8 @@ class JobManager:
             return item
         _, _, job_id, req_json, cacheable, memory_mb = self._q.get()
         self._q.task_done()
+        if job_id is None:  # end marker from close()
+            return None
         job = self._claim_local(job_id)
         return (job_id, job, req_json, cacheable, memory_mb) if job else None
 
@@ -520,7 +729,10 @@ class JobManager:
                   "timeout_enforcement": "kill" if process else "cooperative",
                   "memory_mb": mem if process else None, "cpu_s": timeout * 2 if process else None,
                   "threads": self.worker_threads if process else None}
-        self.store.jobs.update(job_id, limits=limits)
+        if not self._fenced(job_id, limits=limits):
+            self._tokens.pop(job_id, None)
+            self._cancel.pop(job_id, None)
+            return ExecutionStatus.FAILED, "lease_lost"
         if process:
             status, result, err, kind = self._run_process(job_id, req_json, req, timeout, mem)
         else:
@@ -530,14 +742,32 @@ class JobManager:
         if result is not None:
             # hash before large outputs move to artifacts, so reproductions compare the actual values
             outputs_hash = stable_hash(result.get("outputs"))
-            self.store.jobs.update(job_id, outputs_hash=outputs_hash)
+            self._fenced(job_id, outputs_hash=outputs_hash)
             result = self._externalize_large(result, job.get("owner"))
         if job.get("reproduction_of"):  # before _finish, so anyone waiting sees the verdict with the status
-            self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash)
-        self._finish(job_id, status, result, err, failure_kind=kind)
-        if status == ExecutionStatus.SUCCEEDED and cacheable:
+            self._record_reproduction(job_id, job["reproduction_of"], status, outputs_hash, result)
+        # The cache entry is written before the status becomes visible: a caller that waits for this job and then
+        # submits the same request must find it. (Written after _finish, there was a window in which the identical
+        # request missed the cache.) Lookups serve an entry only if its job has succeeded, so an entry written
+        # here for a job that then loses its lease, or whose status write fails, is never served.
+        # a run that drew from an unseeded generator is one random draw, not the answer to the request: never cached
+        unseeded = int(((result or {}).get("provenance") or {}).get("unseeded_random_draws") or 0)
+        if status == ExecutionStatus.SUCCEEDED and cacheable and not unseeded:
             self.store.cache_put(job["cache_key"], job_id)
+        authoritative = self._finish(job_id, status, result, err, failure_kind=kind)
+        if not authoritative:  # another attempt owns the job now: its result stands, this one is discarded
+            metrics.LEASES_LOST.inc()
+            log.warning("job %s: result discarded, lease lost to a newer attempt", job_id)
+            return status, "lease_lost"
+        leases.publish_once(self.store, job_id, {"status": status.value, "by": supervisor_tag()})
         return status, kind
+
+    def _fenced(self, job_id: str, **fields: Any) -> bool:
+        """Write fields only while this process still holds the job's lease (always, for unleased jobs)."""
+        try:
+            return leases.fenced_update(self.store, job_id, self._tokens.get(job_id), fields) is not None
+        except KeyError:
+            return False
 
     def _sink(self, job_id: str):
         owner = (self.store.jobs.get(job_id) or {}).get("owner")
@@ -566,13 +796,16 @@ class JobManager:
         ctx = worker_context()
         cpu_s = timeout * 2
         parent_conn, child_conn = ctx.Pipe(duplex=False)
+        algo_md = (lambda e: e.algorithm_metadata(e._algo(req.algorithm_id)))(self.registry.get(req.engine_id))
+        # external reads are allowed only for algorithms that require a person's approval, and only once granted
+        allow_net = bool(algo_md.approval_required) and algo_md.approval_required in req.approvals
         proc = ctx.Process(target=_child_main, args=(child_conn, req_json, job_id, memory_mb, cpu_s, self.worker_threads,
-                                                          self.max_output_elements),
+                                                          self.max_output_elements, allow_net),
                            daemon=True)
         proc.start()
         sink = self._sink(job_id)
         child_conn.close()
-        self.store.jobs.update(job_id, worker_pid=proc.pid)
+        self._fenced(job_id, worker_pid=proc.pid)
         t0 = time.time()
         ev = self._cancel[job_id]
         try:
@@ -597,7 +830,10 @@ class JobManager:
                         sink(name, data, media_type, description, artifact_id=art_id)
                     elif msg[0] == "limits":
                         job_limits = (self.store.jobs.get(job_id) or {}).get("limits") or {}
-                        self.store.jobs.update(job_id, limits={**job_limits, **msg[1]})
+                        self._fenced(job_id, limits={**job_limits, **msg[1]})
+                    elif msg[0] == "usage":
+                        metrics.JOB_PEAK_MEMORY.observe(msg[1]["peak_rss_mb"], engine=req.engine_id)
+                        self._fenced(job_id, usage=msg[1])
                     elif msg[0] == "result":
                         res = json.loads(msg[1])
                         status = ExecutionStatus(res["status"])
@@ -635,16 +871,23 @@ class JobManager:
         status, checked and written in one transaction (a queued job cancelled while a worker claims it)."""
         seen: dict[str, Any] = {}
 
+        token = self._tokens.pop(job_id, None)
+
         def fields(doc: dict[str, Any]) -> dict[str, Any] | None:
             if only_if_status is not None and doc.get("status") != only_if_status:
                 return None
+            if token is not None and (doc.get("lease") or {}).get("token") != token:
+                return None  # fenced: a newer attempt holds the job
             seen.update(doc)
+            hist = [dict(a) for a in doc.get("attempts") or []]
+            if hist and hist[-1].get("outcome") is None:
+                hist[-1].update(outcome=status.value, ended_at=utcnow().isoformat())
             started = doc.get("started_at")
             runtime = (utcnow() - _parse_ts(started)).total_seconds() if started else None
             seen["_runtime"] = runtime
             return {"status": status.value, "result": to_jsonable(result), "error": err, "ended_at": utcnow().isoformat(),
                     "progress": 1.0 if status == ExecutionStatus.SUCCEEDED else doc.get("progress", 0.0),
-                    "message": status.value, "runtime_s": runtime,
+                    "message": status.value, "runtime_s": runtime, "attempts": hist, "lease": None,
                     "failure_kind": failure_kind if status != ExecutionStatus.SUCCEEDED else None}
 
         try:
@@ -659,6 +902,10 @@ class JobManager:
                                   failure_kind=(failure_kind or "") if status != ExecutionStatus.SUCCEEDED else "")
         if runtime is not None:
             metrics.JOB_DURATION.observe(runtime, engine=engine)
+            if str(job.get("algorithm_id", "")).endswith("_study"):  # bounded label set: study algorithm ids
+                metrics.STUDY_COST.inc(runtime, study=job["algorithm_id"])
+            if status == ExecutionStatus.CANCELLED:
+                metrics.JOBS_CANCELLED.inc(engine=engine)
         with self._lock:
             key = status.value if status.value in self._stats else None
             if key:

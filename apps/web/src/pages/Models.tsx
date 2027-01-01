@@ -3,24 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, post } from '../lib/api'
 import { fmtNum, fmtTime } from '../lib/format'
-import {
-  Badge,
-  Button,
-  Card,
-  Dialog,
-  EmptyState,
-  ErrorBox,
-  Field,
-  Input,
-  Loading,
-  PageHeader,
-  Select,
-  Table,
-  Td,
-  Textarea,
-  Th,
-  Tr,
-} from '../components/ui'
+import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Field, Loading, PageHeader, SearchInput, Select, Table, Td, Textarea, Th, Tr } from '../components/ui'
 
 export interface ModelDoc {
   id: string
@@ -77,7 +60,7 @@ export default function Models() {
         }
       />
       <div className="mb-3 flex flex-wrap gap-2">
-        <Input className="w-64" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput className="w-64" placeholder="Search…" value={search} onChange={setSearch} />
         <Select className="w-48" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">All kinds</option>
           {kinds.map((k) => (

@@ -32,6 +32,7 @@ from ucip.core.schemas import (
     ExecutionStatus,
     ImplementationStatus,
     UncertaintyEstimate,
+    ValidationState,
 )
 from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.core.systems import ExperimentDefinition
@@ -92,6 +93,15 @@ def _metric_value(view: dict[str, Any], path: str) -> float | None:
     if isinstance(v, (int, float)) and math.isfinite(float(v)):
         return float(v)
     return None
+
+
+def _failed_validation(res) -> list[str]:
+    """Error-severity checks a succeeded child run failed: a result its own engine does not trust (a solver that
+    did not converge, say). Empty when the run is usable."""
+    if res.status != ExecutionStatus.SUCCEEDED or res.validation is None or \
+            res.validation.state != ValidationState.FAILED:
+        return []
+    return [c["name"] for c in res.validation.checks if not c["passed"] and c.get("severity") == "error"] or ["validation"]
 
 
 def _result_view(res) -> dict[str, Any]:
@@ -256,6 +266,9 @@ def make_design(factors: dict[str, list[Any]], design: str, rng: np.random.Gener
         U = rng.random((n_samples, d))
     lo = np.array([factors[k][0] for k in names], float)
     hi = np.array([factors[k][1] for k in names], float)
+    bad = [k for k, a, b in zip(names, lo, hi, strict=True) if not (np.isfinite(a) and np.isfinite(b) and a < b)]
+    if bad:
+        raise InputValidationError(f"continuous factors need finite bounds [low, high] with low < high: {bad}")
     X = qmc.scale(U, lo, hi)
     meta["discrepancy_cd2"] = float(qmc.discrepancy(U))
     return [{k: float(x) for k, x in zip(names, row, strict=True)} for row in X], meta
@@ -343,6 +356,9 @@ class RunExperimentInputs(Inputs):
     confidence: float = Field(0.95, gt=0.5, lt=1)
     report: bool = True
     include_git: bool = True
+    exclude_failed_validation: bool = Field(
+        True, description="leave a child run whose own validation failed (e.g. a solver that did not converge) out "
+                          "of the summaries, effects and comparisons; it is still listed in runs and invalid_runs")
 
 
 class DesignInputs(Inputs):
@@ -383,6 +399,21 @@ class HPOInputs(Inputs):
     repetitions: int = Field(1, ge=1, le=10)
 
 
+class HalvingInputs(Inputs):
+    target_engine_id: str
+    target_algorithm_id: str
+    fixed_inputs: dict[str, Any] = {}
+    arms: list[dict[str, Any]] = Field(..., min_length=2, max_length=128, description="configurations: dot-path -> value")
+    objective: str = Field(..., description="metric dot-path, e.g. 'outputs.y'")
+    direction: Literal["minimize", "maximize"] = "minimize"
+    fidelity_parameter: str | None = Field(None, description="input dot-path set to the round's budget (e.g. "
+                                           "'max_iter'); omit to use the budget as the number of seeded repetitions")
+    min_budget: int = Field(1, ge=1, le=10_000)
+    max_budget: int = Field(16, ge=1, le=100_000)
+    eta: int = Field(2, ge=2, le=8, description="keep the best 1/eta arms per round and multiply the budget by eta")
+    max_total_runs: int = Field(500, ge=1, le=MAX_RUNS)
+
+
 class ResponseSurfaceInputs(Inputs):
     expression: str = Field(..., description="safe expression in the factor names, e.g. '3 + 2*A - 1.5*B + 0.5*A*B'")
     values: dict[str, float] = Field(..., description="factor values")
@@ -413,7 +444,7 @@ class ExperimentationEngine(Engine):
         "Bayesian optimisation supports numeric search dimensions only (categorical choices require random search).",
         "Wall-clock metrics (duration_s) are not reproducible and are excluded from reproducibility hashes.",
     ]
-    planned = ["MLflow / Weights & Biases / DVC run tracking adapters", "Optuna TPE and Hyperband/ASHA multi-fidelity search",
+    planned = ["MLflow / Weights & Biases / DVC run tracking adapters", "Optuna TPE and Hyperband/ASHA (successive halving is implemented)",
                "D-optimal and central-composite designs", "parallel child execution through the job runtime",
                "persistent experiment registry linked to Evidence records"]
     status = ImplementationStatus.PARTIAL
@@ -442,7 +473,7 @@ class ExperimentationEngine(Engine):
         return payload
 
     # ------------------------------------------------------------------ algorithms
-    @algorithm("design_experiment", inputs=DesignInputs, capabilities=["design_of_experiments", "full_factorial",
+    @algorithm("design_experiment", deterministic=False, inputs=DesignInputs, capabilities=["design_of_experiments", "full_factorial",
                "fractional_factorial", "latin_hypercube", "sobol_sequences", "parameter_sweeps"],
                backend="itertools + scipy.stats.qmc")
     def design_experiment(self, p: DesignInputs, ctx) -> Out:
@@ -491,6 +522,7 @@ class ExperimentationEngine(Engine):
         rep_seeds = [int(s.generate_state(1)[0] % (2**31 - 1)) for s in ss.spawn(ex.repetitions)]
         rows: list[dict[str, Any]] = []
         failures: list[dict[str, Any]] = []
+        invalid_runs: list[dict[str, Any]] = []
         missing_metrics: set[str] = set()
         t0 = time.perf_counter()
         stopped_early = False
@@ -506,13 +538,21 @@ class ExperimentationEngine(Engine):
                 payload = self._inputs_for(ex.fixed_parameters, cfg)
                 res = self._child(ex.engine_id, ex.algorithm_id, payload, seed, ctx)
                 view = _result_view(res)
+                vstate = res.validation.state.value if res.validation else None
                 row: dict[str, Any] = {"config": ci, "repetition": rep, "seed": seed, **cfg, "status": res.status.value,
-                                       "execution_id": res.execution_id,
+                                       "validation": vstate, "execution_id": res.execution_id,
                                        "result_hash": stable_hash(res.outputs) if res.status == ExecutionStatus.SUCCEEDED else None}
+                bad = _failed_validation(res)
+                invalid = bool(bad)
+                if invalid:
+                    invalid_runs.append({"config": ci, "repetition": rep, "failed_checks": bad})
                 for m in ex.metrics:
                     v = _metric_value(view, m) if res.status == ExecutionStatus.SUCCEEDED else None
                     if v is None and res.status == ExecutionStatus.SUCCEEDED:
                         missing_metrics.add(m)
+                    if invalid and p.exclude_failed_validation:
+                        row[f"{m} (excluded)"] = v
+                        v = None
                     row[m] = v
                 if res.status != ExecutionStatus.SUCCEEDED:
                     failures.append({"config": ci, "repetition": rep, "errors": res.errors[:3]})
@@ -522,13 +562,21 @@ class ExperimentationEngine(Engine):
             if stopped_early:
                 break
         out = Out({"design_info": meta, "n_configurations": len(configs), "n_runs": len(rows), "n_failed": len(failures),
-                   "configurations": configs, "runs": rows, "failures": failures[:50]})
+                   "configurations": configs, "runs": rows, "failures": failures[:50],
+                   "n_failed_validation": len(invalid_runs), "invalid_runs": invalid_runs[:50]})
         if stopped_early:
             out.warnings.append(f"time budget {p.time_budget_s}s exhausted after {len(rows)} of {n_total} runs")
         if missing_metrics:
             out.warnings.append(f"metrics not found or not numeric in some runs: {sorted(missing_metrics)}")
         if failures:
             out.warnings.append(f"{len(failures)} child runs failed (see outputs.failures)")
+        if invalid_runs:
+            checks = sorted({c for r in invalid_runs for c in r["failed_checks"]})
+            out.warnings.append(
+                f"{len(invalid_runs)} child runs succeeded but failed their own validation ({', '.join(checks)}); "
+                + ("their metrics are left out of the summaries (see outputs.invalid_runs; "
+                   "exclude_failed_validation=false keeps them)." if p.exclude_failed_validation
+                   else "their metrics are INCLUDED in the summaries because exclude_failed_validation=false."))
         fnames = list(factors)
         # ---- aggregates per configuration
         summary = []
@@ -756,7 +804,75 @@ class ExperimentationEngine(Engine):
             out.warnings.append("some reruns failed")
         return out
 
-    @algorithm("hyperparameter_search", inputs=HPOInputs, capabilities=["hyperparameter_optimization", "random_search",
+    @algorithm("successive_halving", inputs=HalvingInputs,
+               capabilities=["adaptive_budget_allocation", "successive_halving", "multi_fidelity_selection"],
+               backend="successive halving (Jamieson & Talwalkar 2016) over in-process child executions",
+               complexity="O(arms * log_eta(max/min)) target runs per budget unit",
+               references=["Jamieson & Talwalkar 2016", "Li et al. 2018 (Hyperband)"],
+               assumptions=["Low-budget rankings are informative about high-budget rankings (the method's premise)",
+                            "With repetitions as the budget, noise averages out as 1/sqrt(budget)"])
+    def successive_halving(self, p: HalvingInputs, ctx) -> Out:
+        """Spend more budget on promising configurations: evaluate all arms cheaply, keep the best 1/eta, multiply the
+        budget by eta, repeat. Reports the ranking per round and the cost against evaluating every arm at full budget."""
+        if p.min_budget > p.max_budget:
+            raise InputValidationError("min_budget must be <= max_budget")
+        rounds = []
+        b = p.min_budget
+        while True:
+            rounds.append(min(b, p.max_budget))
+            if b >= p.max_budget:
+                break
+            b *= p.eta
+        sign = 1.0 if p.direction == "minimize" else -1.0
+        planned, k = 0, len(p.arms)
+        for rb in rounds:
+            planned += k * (1 if p.fidelity_parameter else rb)
+            k = max(1, math.ceil(k / p.eta))
+        if planned > p.max_total_runs:
+            raise InputValidationError(f"schedule needs {planned} target runs > max_total_runs={p.max_total_runs}")
+        alive = list(range(len(p.arms)))
+        history, runs = [], 0
+        scores: dict[int, float | None] = {}
+        for ri, rb in enumerate(rounds):
+            scores = {}
+            for a in alive:
+                ctx.check_cancelled()
+                cfg = dict(p.arms[a])
+                if p.fidelity_parameter:
+                    cfg[p.fidelity_parameter] = rb
+                    seeds = [ctx.derive_seed(a)]  # the same seed for an arm at every budget
+                else:
+                    seeds = [ctx.derive_seed(10_000 * a + j) for j in range(rb)]
+                vals = []
+                for sd in seeds:
+                    res = self._child(p.target_engine_id, p.target_algorithm_id, self._inputs_for(p.fixed_inputs, cfg),
+                                      sd, ctx)
+                    runs += 1
+                    v = _metric_value(_result_view(res), p.objective) if res.status == ExecutionStatus.SUCCEEDED else None
+                    if v is not None and not _failed_validation(res):  # an untrusted value must not steer the search
+                        vals.append(v)
+                scores[a] = float(np.mean(vals)) if vals else None
+            ranked = sorted([a for a in alive if scores[a] is not None], key=lambda a: sign * scores[a])
+            failed = [a for a in alive if scores[a] is None]
+            keep = max(1, math.ceil(len(alive) / p.eta)) if ri < len(rounds) - 1 else 1
+            history.append({"round": ri, "budget": rb, "evaluated": len(alive),
+                            "scores": {str(a): scores[a] for a in alive}, "kept": ranked[:keep], "failed_arms": failed})
+            if not ranked:
+                raise InputValidationError(f"every arm failed in round {ri} (objective {p.objective!r} missing?)")
+            alive = ranked[:keep]
+        best = alive[0]
+        full_cost = len(p.arms) * (1 if p.fidelity_parameter else p.max_budget)
+        out = Out({"best_arm": best, "best_config": p.arms[best], "best_score": scores[best], "rounds": history,
+                   "target_runs": runs, "budget_schedule": rounds,
+                   "cost_vs_full_budget": {"runs": runs, "full_runs": full_cost,
+                                           "note": "with a fidelity parameter each run costs its budget; runs are "
+                                                   "counted, not budget units"}})
+        out.check("schedule_within_limit", runs <= p.max_total_runs, runs)
+        out.warnings.append("Successive halving can drop the best arm when low-budget rankings are noisy; check "
+                            "round-0 score spread against the differences between arms.")
+        return out
+
+    @algorithm("hyperparameter_search", deterministic=False, inputs=HPOInputs, capabilities=["hyperparameter_optimization", "random_search",
                "bayesian_optimization"], backend="numpy random search / sklearn GaussianProcessRegressor + expected improvement",
                assumptions=["The objective is evaluated by executing the target algorithm; noise is averaged over repetitions"])
     def hyperparameter_search(self, p: HPOInputs, ctx) -> Out:
@@ -806,6 +922,9 @@ class ExperimentationEngine(Engine):
                 res = self._child(p.target_engine_id, p.target_algorithm_id, self._inputs_for(p.fixed_inputs, cfg), sd, ctx)
                 if res.status != ExecutionStatus.SUCCEEDED:
                     errs += res.errors[:1]
+                    continue
+                if bad := _failed_validation(res):
+                    errs.append(f"run failed its own validation ({', '.join(bad)}); objective not used")
                     continue
                 v = _metric_value(_result_view(res), p.objective)
                 if v is None:
@@ -879,7 +998,7 @@ class ExperimentationEngine(Engine):
         out.check("no_failed_trials", len(ok) == len(trials), len(trials) - len(ok), severity="warning")
         return out
 
-    @algorithm("response_surface", inputs=ResponseSurfaceInputs, capabilities=["synthetic_response", "benchmark_functions"],
+    @algorithm("response_surface", deterministic=False, inputs=ResponseSurfaceInputs, capabilities=["synthetic_response", "benchmark_functions"],
                backend="sympy safe expression + seeded Gaussian noise")
     def response_surface(self, p: ResponseSurfaceInputs, ctx) -> Out:
         """Evaluate a known response y = f(factors) + N(0, noise_std²); a ground-truth target for experiments."""

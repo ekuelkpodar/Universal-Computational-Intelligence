@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '../lib/api'
 import { useEngine } from '../lib/queries'
@@ -41,12 +41,6 @@ export default function EngineDetail() {
 
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/engines" className="hover:text-accent">
-          Engines
-        </Link>{' '}
-        / {e.id}
-      </div>
       <PageHeader
         title={
           <span className="flex items-center gap-2">

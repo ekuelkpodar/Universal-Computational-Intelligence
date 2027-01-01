@@ -1,0 +1,10 @@
+{
+ "passed": 1347,
+ "failed": 0,
+ "errors": 0,
+ "skipped": 21,
+ "unavailable": 0,
+ "xfailed": 1,
+ "external_validation_passed": 314,
+ "independent_replication_passed": 98
+}

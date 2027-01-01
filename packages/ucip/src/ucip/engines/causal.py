@@ -171,6 +171,10 @@ class ATEInputs(Inputs):
     propensity_clip: float = Field(0.01, ge=0, lt=0.5, description="propensity clipped to [c, 1 - c] for the ATE; "
                                    "for the ATT only the upper end is clipped (a small propensity is harmless there)")
     level: float = Field(0.95, gt=0.5, lt=1)
+    trim_propensity: float | None = Field(
+        None, gt=0, lt=0.5, description="drop units with estimated propensity outside [a, 1 - a] (ATT: above 1 - a) "
+                                        "before estimating (Crump et al. 2009); the estimand becomes the effect in the "
+                                        "trimmed population, which is reported")
 
 
 class CATEInputs(Inputs):
@@ -485,6 +489,9 @@ class CausalEngine(Engine):
         for c, e in pairs:
             if c not in names or e not in names:
                 raise InputValidationError(f"unknown series in pair {(c, e)}")
+            for nm in (c, e):
+                if np.ptp(np.asarray(p.data[nm], float)) == 0:
+                    raise InputValidationError(f"series '{nm}' is constant: Granger tests are undefined for it")
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 r = grangercausalitytests(np.column_stack([p.data[e], p.data[c]]), maxlag=p.max_lag)
@@ -586,7 +593,7 @@ class CausalEngine(Engine):
                capabilities=["average_treatment_effect", "regression_adjustment", "inverse_probability_weighting",
                              "doubly_robust_estimation"],
                backend="numpy OLS + statsmodels Logit (Newton, standardised covariates; sklearn fallback); nonparametric bootstrap", requires=["sklearn"],
-               deterministic=True, complexity="O(B * n p^2)",
+               deterministic=False, complexity="O(B * n p^2)",
                assumptions=["Binary treatment", "Conditional exchangeability given covariates (no unmeasured confounding)",
                             "Positivity (overlap)", "SUTVA (no interference, consistent treatment)",
                             "Linear outcome model / logistic propensity (AIPW is consistent if either is correct)"])
@@ -597,6 +604,25 @@ class CausalEngine(Engine):
         T, Y, Xc = D[:, 0], D[:, 1], D[:, 2:]
         if not set(np.unique(T)) <= {0.0, 1.0} or len(np.unique(T)) != 2:
             raise InputValidationError("treatment must be binary 0/1 with both arms present")
+        trim_info = None
+        if p.trim_propensity is not None:
+            if not p.covariates:
+                raise InputValidationError("trim_propensity needs covariates: without them every unit has the same "
+                                           "propensity")
+            a_ = p.trim_propensity
+            e_full, _ = _propensity(Xc, T, 0.0, p.estimand)
+            keep = (e_full <= 1 - a_) if p.estimand == "att" else (e_full >= a_) & (e_full <= 1 - a_)
+            if keep.sum() < 10 or len(np.unique(T[keep])) < 2:
+                raise InputValidationError(f"trimming at {a_} leaves {int(keep.sum())} units or one arm only")
+            trim_info = {"threshold": a_, "rule": "keep e <= 1 - a" if p.estimand == "att" else "keep a <= e <= 1 - a",
+                         "n_before": int(T.size), "n_after": int(keep.sum()),
+                         "n_dropped_treated": int(((~keep) & (T == 1)).sum()),
+                         "n_dropped_control": int(((~keep) & (T == 0)).sum()),
+                         "covariate_means_before": {c: float(Xc[:, j].mean()) for j, c in enumerate(p.covariates)},
+                         "covariate_means_after": {c: float(Xc[keep, j].mean()) for j, c in enumerate(p.covariates)},
+                         "estimand_note": f"{p.estimand.upper()} in the trimmed population (units with overlap), not in "
+                                          "the original population; the propensity is refitted on the kept units"}
+            T, Y, Xc = T[keep], Y[keep], Xc[keep]
         naive = float(Y[T == 1].mean() - Y[T == 0].mean())
         est = _estimators(Xc, T, Y, p.propensity_clip, p.method, p.estimand)
         e = est.pop("_e", None)
@@ -622,6 +648,10 @@ class CausalEngine(Engine):
         ci = {k: [float(np.quantile(v, a)), float(np.quantile(v, 1 - a))] for k, v in boots.items() if v}
         out = Out({"estimand": p.estimand, "estimates": est, "naive_difference_in_means": naive, "bootstrap_ci": ci, "level": p.level,
                    "n": n, "n_treated": int(T.sum()), "covariates_adjusted": p.covariates})
+        if trim_info is not None:
+            out.outputs["trimming"] = trim_info
+            out.warnings.append(f"Trimmed {trim_info['n_before'] - trim_info['n_after']} of {trim_info['n_before']} "
+                                f"units with poor overlap: the estimates refer to the trimmed population.")
         if aipw_se is not None:
             out.outputs["aipw_influence_function_se"] = aipw_se
         if pinfo is not None:
@@ -769,12 +799,18 @@ class CausalEngine(Engine):
         import pandas as pd
         import statsmodels.formula.api as smf
 
+        lens = {k: len(p.data[k]) for k in (p.unit, p.time, p.outcome, p.group) if k in p.data}
+        if len(set(lens.values())) > 1:
+            raise InputValidationError(f"data columns must have equal length: {lens}")
         df = pd.DataFrame({k: p.data[k] for k in (p.unit, p.time, p.outcome, p.group) if k in p.data})
         if df.shape[1] != 4:
             raise InputValidationError(f"data needs columns {p.unit}, {p.time}, {p.outcome}, {p.group}")
         df.columns = ["unit", "time", "y", "g"]
         if df.isna().any().any():
             raise InputValidationError("missing values in panel")
+        if df["unit"].nunique() < 2:
+            raise InputValidationError("difference-in-differences needs at least two units (standard errors are "
+                                       "clustered by unit)")
         df["post"] = (df["time"] >= p.treatment_start).astype(float)
         df["did"] = df["g"] * df["post"]
         if df["did"].sum() == 0 or (df["post"] == 0).sum() == 0:
@@ -816,6 +852,9 @@ class CausalEngine(Engine):
         units = list(p.outcomes)
         if p.treated_unit not in units:
             raise InputValidationError("treated_unit not in outcomes")
+        lens = {u: len(p.outcomes[u]) for u in units}
+        if len(set(lens.values())) > 1:
+            raise InputValidationError(f"every unit needs an outcome series of the same length: {lens}")
         Ymat = np.array([as_array(p.outcomes[u], u, 1) for u in units])
         Tn = Ymat.shape[1]
         if p.treatment_index >= Tn:
@@ -871,7 +910,7 @@ class CausalEngine(Engine):
 
     @algorithm("estimate_mediation", inputs=MediationInputs, capabilities=["mediation_analysis"],
                backend="numpy OLS (Baron-Kenny / product of coefficients) + bootstrap + Sobel",
-               deterministic=True, complexity="O(B n p^2)",
+               deterministic=False, complexity="O(B n p^2)",
                assumptions=["Linear models without treatment-mediator interaction",
                             "No unmeasured treatment-outcome, mediator-outcome or treatment-mediator confounding",
                             "No mediator-outcome confounder affected by treatment"])
@@ -919,7 +958,7 @@ class CausalEngine(Engine):
     @algorithm("counterfactual_scm", inputs=SCMInputs, capabilities=["counterfactual_reasoning", "structural_causal_models",
                "interventions"], backend="abduction-action-prediction (exact Gaussian conditioning for linear SCMs; "
                "additive-noise inversion otherwise) + Monte Carlo do()",
-               deterministic=True, complexity="O(V^3) linear; O(n V) Monte Carlo",
+               deterministic=False, complexity="O(V^3) linear; O(n V) Monte Carlo",
                assumptions=["Structural equations and noise distributions are correct", "Acyclic SCM",
                             "Additive, mutually independent noise terms (no hidden confounding)"])
     def counterfactual_scm(self, p: SCMInputs, ctx) -> Out:
@@ -1017,7 +1056,7 @@ class CausalEngine(Engine):
 
     @algorithm("refute_estimate", inputs=RefuteInputs, capabilities=["refutation_tests", "robustness_checks"],
                backend="numpy/sklearn re-estimation under placebo treatment, random common cause and data subsets",
-               deterministic=True, complexity="O(n_simulations * estimator cost)",
+               deterministic=False, complexity="O(n_simulations * estimator cost)",
                assumptions=["Refutations can falsify, never confirm, a causal estimate"])
     def refute_estimate(self, p: RefuteInputs, ctx) -> Out:
         """Refutation tests: placebo treatment, random common cause, data subset."""

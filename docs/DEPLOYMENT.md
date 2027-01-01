@@ -38,6 +38,9 @@ python scripts/deploy_cloudflare.py showcase --account <ACCOUNT_ID> \
 
 # app: upload the current code; the Space rebuilds
 python scripts/deploy_hf_space.py --space ekuelkpodar/ucip --key-file ~/ucip_admin_key.txt
+# ...or, on a machine without the key file (e.g. a fresh cloud session): upload code only, keep the key.
+# Without --code-only a missing key file makes the script create a new admin key, replacing the current one.
+python scripts/deploy_hf_space.py --space ekuelkpodar/ucip --code-only
 
 # app proxy (only if the Space address changes)
 python scripts/deploy_cloudflare.py proxy --account <ACCOUNT_ID> \

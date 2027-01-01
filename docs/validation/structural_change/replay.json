@@ -1,0 +1,49 @@
+{
+  "schema": "ucip.study.structural-change/1",
+  "config": {
+    "days": 60,
+    "calibration_families": [
+      "ring4",
+      "ring5",
+      "ring6"
+    ],
+    "test_families": [
+      "ring4_dense",
+      "ring5_sparse",
+      "ring6_dense"
+    ],
+    "calibration_seeds": [
+      0,
+      1,
+      2
+    ],
+    "test_seeds": [
+      100,
+      101,
+      102
+    ],
+    "calibration_window": [
+      0,
+      60
+    ],
+    "test_window": [
+      30,
+      60
+    ],
+    "churn_rate": 0.02,
+    "missing_rate": 0.03,
+    "ingestion_delay_max": 1,
+    "false_alarm_budget_per_day": 0.05,
+    "warning_window": 10,
+    "lag_range": [
+      3,
+      8
+    ],
+    "repair_budget": 2,
+    "restoration_days": 5,
+    "n_bootstrap": 500,
+    "label": "small"
+  },
+  "results_digest": "dc9ed0307365ef786461308c51038740cc4fc56fa80a6bdbb44a815b2fa62dc1",
+  "command": "ucip study-verify docs/validation/structural_change"
+}

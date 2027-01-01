@@ -23,7 +23,7 @@ from typing import Any
 import numpy as np
 import sympy as sp
 
-from ucip.core.errors import UnsafeExpressionError
+from ucip.core.errors import InputValidationError, UnsafeExpressionError
 
 MAX_EXPR_LENGTH = 2000
 MAX_NODES = 400
@@ -189,6 +189,9 @@ def compile_numeric(expr: sp.Expr, variables: list[str]) -> Callable[..., np.nda
     extra = expr.free_symbols - set(syms)
     if extra:
         raise UnsafeExpressionError(f"expression has unbound symbols: {sorted(str(s) for s in extra)}")
+    if expr.has(sp.zoo, sp.nan):
+        # e.g. a parameter of 0 substituted into a denominator: k/K with K = 0 becomes zoo*k
+        raise InputValidationError(f"expression is undefined for the given values (division by zero?): {expr}")
     return sp.lambdify(syms, expr, modules="numpy")
 
 

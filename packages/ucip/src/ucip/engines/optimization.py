@@ -13,20 +13,20 @@ from typing import Any, Literal
 
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy import optimize, sparse, stats
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.engines._shared import as_array
 
 # --------------------------------------------------------------------------- shared model pieces
 
 
-class VarSpec(BaseModel):
+class VarSpec(Spec):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(..., max_length=40)
     lower: float | None = Field(0.0, description="lower bound (None = -inf). Default 0 for LP-style models")
@@ -283,7 +283,7 @@ class RobustLPInputs(Inputs):
     n_monte_carlo: int = Field(2000, ge=0, le=100_000, description="uniform scenarios used to estimate feasibility")
 
 
-class RandomVar(BaseModel):
+class RandomVar(Spec):
     model_config = ConfigDict(extra="forbid")
     dist: Literal["normal", "uniform", "lognormal", "exponential", "triangular", "poisson"]
     params: dict[str, float] = Field(..., description="normal{mu,sigma} uniform{low,high} lognormal{mu,sigma} "
@@ -465,6 +465,22 @@ def _poly_mut(x, lo, hi, rate, rng, eta=20.0):
 # --------------------------------------------------------------------------- engine
 
 
+def _cp_sat_limit(out: Out, st, time_limit_s: float, what: str) -> None:
+    """Say plainly when CP-SAT stopped on its time limit: FEASIBLE is an unproven incumbent, UNKNOWN is no answer."""
+    from ortools.sat.python import cp_model
+
+    stopped = st in (cp_model.FEASIBLE, cp_model.UNKNOWN)
+    out.outputs["stopped_by_time_limit"] = bool(stopped)
+    out.outputs["time_limit_s"] = time_limit_s
+    if st == cp_model.FEASIBLE:
+        out.warnings.append(f"CP-SAT stopped at the {time_limit_s} s time limit with a feasible {what} that is not "
+                            "proven optimal; the reported bound and gap show how far from optimal it may be.")
+    elif st == cp_model.UNKNOWN:
+        out.warnings.append(f"CP-SAT stopped at the {time_limit_s} s time limit without finding a {what} and without "
+                            "proving that none exists: the problem is not shown to be infeasible; raise "
+                            "time_limit_s.")
+
+
 class OptimizationEngine(Engine):
     id = "optimization"
     number = 11
@@ -542,6 +558,8 @@ class OptimizationEngine(Engine):
         else:
             raise InputValidationError("give either an 'objective' expression with 'variables', or matrix form 'c'")
         n = len(c)
+        if n == 0:
+            raise InputValidationError("the objective has no variables")
         if not sparse.issparse(A_ub):
             A_ub = np.asarray(A_ub, float).reshape(-1, n)
         if not sparse.issparse(A_eq):
@@ -558,6 +576,8 @@ class OptimizationEngine(Engine):
                                    A_eq=A_eq if len(b_eq) else None, b_eq=b_eq if len(b_eq) else None,
                                    bounds=bounds, method="highs", options={"time_limit": p.time_limit_s})
             status = {0: "optimal", 1: "iteration_or_time_limit", 2: "infeasible", 3: "unbounded", 4: "numerical_difficulties"}.get(res.status, str(res.status))
+            if res.status == 1:  # HiGHS says which limit in the message
+                status = "time_limit" if "time limit" in str(res.message).lower() else "iteration_limit"
             x = res.x
             if res.status == 0:
                 out_extra["duals_ub"] = (sign * res.ineqlin.marginals).tolist() if len(b_ub) else []
@@ -606,6 +626,13 @@ class OptimizationEngine(Engine):
             o.visualizations.append(viz.bar("Optimal decision variables", names[:200], x[:200].tolist()))
         else:
             o.outputs.update({"objective": None, "solution": None, "feasible": False})
+        if status in ("time_limit", "iteration_limit", "time_or_node_limit"):
+            what = {"time_limit": f"the {p.time_limit_s} s time limit", "iteration_limit": "the iteration limit",
+                    "time_or_node_limit": f"the {p.time_limit_s} s time limit or the node limit"}[status]
+            o.warnings.append(f"The solver stopped at {what}: " + (
+                "no solution was returned, so there is no objective value." if not feasible else
+                "the returned point is not certified optimal" + (
+                    f" (relative gap {gap:.3g})." if gap is not None else "; an LP stopped early has no gap bound.")))
         o.check("solved_to_optimality", status == "optimal", status, severity="warning")
         return o
 
@@ -689,6 +716,7 @@ class OptimizationEngine(Engine):
         else:
             out.outputs["solution"] = None
         out.check("solved", st in (cp_model.OPTIMAL, cp_model.FEASIBLE), status, severity="warning")
+        _cp_sat_limit(out, st, p.time_limit_s, "solution")
         return out
 
     # ------------------------------------------------------------------ convex (cvxpy)
@@ -752,7 +780,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ nonlinear
-    @algorithm("nonlinear_minimize", inputs=NLPInputs, capabilities=["nonlinear_optimization", "constrained_optimization"],
+    @algorithm("nonlinear_minimize", deterministic=False, inputs=NLPInputs, capabilities=["nonlinear_optimization", "constrained_optimization"],
                backend="scipy.optimize.minimize (SLSQP / trust-constr / L-BFGS-B / Nelder-Mead / COBYLA)",
                complexity="O(iterations * (n^2 + m n))",
                assumptions=["Objective/constraints are differentiable for gradient methods (exact sympy gradients)",
@@ -807,7 +835,7 @@ class OptimizationEngine(Engine):
     # ------------------------------------------------------------------ global
     @algorithm("global_optimize", inputs=GlobalInputs, capabilities=["global_optimization", "metaheuristics"],
                backend="scipy.optimize.differential_evolution / dual_annealing / basinhopping",
-               deterministic=True, complexity="O(max_iter * population)",
+               deterministic=False, complexity="O(max_iter * population)",
                assumptions=["Finite box bounds", "Stochastic search: no global-optimality certificate"])
     def global_optimize(self, p: GlobalInputs, ctx) -> Out:
         """Stochastic global optimization (seeded) inside a box."""
@@ -973,7 +1001,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ multiobjective
-    @algorithm("multiobjective", inputs=MOInputs, capabilities=["multiobjective_optimization", "pareto_analysis"],
+    @algorithm("multiobjective", deterministic=False, inputs=MOInputs, capabilities=["multiobjective_optimization", "pareto_analysis"],
                backend="NSGA-II (numpy) / weighted-sum & epsilon-constraint (scipy SLSQP)",
                complexity="O(G * M * N^2) for NSGA-II",
                assumptions=["All objectives are minimized", "Weighted sum only finds supported (convex-hull) Pareto points"])
@@ -1085,7 +1113,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ Bayesian optimization
-    @algorithm("bayesian_optimization", inputs=BOInputs, capabilities=["bayesian_optimization", "surrogate_optimization"],
+    @algorithm("bayesian_optimization", deterministic=False, inputs=BOInputs, capabilities=["bayesian_optimization", "surrogate_optimization"],
                backend="sklearn GaussianProcessRegressor (Matern 5/2) + expected improvement", requires=["sklearn"],
                complexity="O(n_iter * n_eval^3)",
                assumptions=["Objective is a smooth black box well modelled by a stationary GP",
@@ -1154,7 +1182,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ genetic algorithm
-    @algorithm("genetic_algorithm", inputs=GAInputs, capabilities=["evolutionary_optimization", "metaheuristics"],
+    @algorithm("genetic_algorithm", deterministic=False, inputs=GAInputs, capabilities=["evolutionary_optimization", "metaheuristics"],
                backend="real-coded GA (numpy): tournament, SBX crossover, polynomial mutation, elitism",
                complexity="O(generations * population * cost(f))",
                assumptions=["Constraints handled with a static penalty", "Heuristic: no optimality certificate"])
@@ -1204,7 +1232,7 @@ class OptimizationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ robust LP
-    @algorithm("robust_lp", inputs=RobustLPInputs, capabilities=["robust_optimization"],
+    @algorithm("robust_lp", deterministic=False, inputs=RobustLPInputs, capabilities=["robust_optimization"],
                backend="box-uncertainty robust counterpart solved with scipy linprog (HiGHS)",
                complexity="LP of size (m, 2n)",
                assumptions=["Each coefficient a_ij varies independently in [A_ij - D_ij, A_ij + D_ij] (box set)",
@@ -1260,7 +1288,7 @@ class OptimizationEngine(Engine):
     # ------------------------------------------------------------------ stochastic (SAA)
     @algorithm("stochastic_saa", inputs=SAAInputs, capabilities=["stochastic_optimization", "sample_average_approximation"],
                backend="sample average approximation + scipy differential_evolution (seeded)",
-               deterministic=True, complexity="O(n_samples * evaluations)",
+               deterministic=False, complexity="O(n_samples * evaluations)",
                assumptions=["Random variables are independent with the declared distributions",
                             "Expectation is approximated by the sample mean (SAA)"])
     def stochastic_saa(self, p: SAAInputs, ctx) -> Out:
@@ -1377,6 +1405,7 @@ class OptimizationEngine(Engine):
             out.visualizations.append(viz.table("Schedule", ["job", "task", "machine", "start", "end"],
                                                 [[s["job"], s["task"], s["machine"], s["start"], s["end"]] for s in sched]))
         out.check("solved_to_optimality", st == cp_model.OPTIMAL, status, severity="warning")
+        _cp_sat_limit(out, st, p.time_limit_s, "schedule")
         return out
 
     # ------------------------------------------------------------------ assignment
@@ -1418,7 +1447,7 @@ class OptimizationEngine(Engine):
             val, flow = nx.maximum_flow(G, s, t)
             cut_val, (S, T) = nx.minimum_cut(G, s, t)
             out.outputs.update({"max_flow_value": val, "min_cut_value": cut_val, "source_side": sorted(S),
-                                "cut_edges": [[u, v] for u in S for v in G[u] if v in T]})
+                                "cut_edges": sorted([u, v] for u in S for v in G[u] if v in T)})
             out.check("max_flow_equals_min_cut", abs(val - cut_val) < 1e-9 * max(1, val), [val, cut_val])
             if p.problem == "max_flow_min_cost":
                 Gi = G.copy()

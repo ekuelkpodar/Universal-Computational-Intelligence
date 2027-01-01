@@ -21,7 +21,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
@@ -38,7 +38,7 @@ def _series(x: list[float], name: str = "x", min_len: int = 20, max_len: int = 2
         raise InputValidationError(f"{name}: need at least {min_len} points")
     if len(a) > max_len:
         raise InputValidationError(f"{name}: at most {max_len} points")
-    if np.std(a) == 0:
+    if np.ptp(a) == 0:  # exact: std of a repeated 0.1 is ~1e-17, not 0
         raise InputValidationError(f"{name}: constant series")
     return a
 
@@ -293,11 +293,11 @@ class LogisticInputs(Inputs):
 
 
 class SeriesInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
 
 
 class LyapunovInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     emb_dim: int = Field(10, ge=1, le=50)
     lag: int | None = Field(None, ge=1)
     min_tsep: int | None = Field(None, ge=0)
@@ -308,7 +308,7 @@ class LyapunovInputs(Inputs):
 class FractalInputs(Inputs):
     method: Literal["box_counting", "correlation_dimension"] = "box_counting"
     points: list[list[float]] | None = Field(None, description="2-D (or n-D) point set for box counting")
-    series: list[float] | None = Field(None, description="time series for correlation dimension")
+    series: list[Obs] | None = Field(None, description="time series for correlation dimension")
     emb_dim: int = Field(5, ge=1, le=30)
     lag: int = Field(1, ge=1)
     min_scale_exponent: int = Field(1, ge=0, le=20)
@@ -316,7 +316,7 @@ class FractalInputs(Inputs):
 
 
 class EntropyInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     order: int = Field(3, ge=2, le=8, description="permutation / embedding order")
     delay: int = Field(1, ge=1)
     sample_entropy_order: int = Field(2, ge=1, le=10)
@@ -326,12 +326,12 @@ class EntropyInputs(Inputs):
 
 
 class HurstInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     dfa_order: int = Field(1, ge=1, le=3)
 
 
 class RQAInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     emb_dim: int = Field(3, ge=1, le=20)
     lag: int = Field(1, ge=1)
     threshold: float | None = Field(None, gt=0, description="fixed distance threshold")
@@ -342,7 +342,7 @@ class RQAInputs(Inputs):
 
 
 class PowerLawInputs(Inputs):
-    data: list[float]
+    data: list[Obs]
     discrete: bool = False
     xmin: float | None = Field(None, gt=0, description="fix xmin instead of KS minimisation")
     n_bootstrap: int = Field(100, ge=0, le=2000)
@@ -350,15 +350,15 @@ class PowerLawInputs(Inputs):
 
 
 class ScalingInputs(Inputs):
-    x: list[float]
-    y: list[float]
+    x: list[Obs]
+    y: list[Obs]
     x_min: float | None = None
     x_max: float | None = None
     confidence: float = Field(0.95, gt=0.5, lt=1)
 
 
 class EWSInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     window_fraction: float = Field(0.5, gt=0.05, lt=0.95)
     detrend: Literal["none", "linear", "gaussian"] = "gaussian"
     bandwidth_fraction: float = Field(0.1, gt=0, lt=1)
@@ -367,7 +367,7 @@ class EWSInputs(Inputs):
 
 
 class SurrogateInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     method: Literal["iaaft", "phase_randomized"] = "iaaft"
     statistic: Literal["time_reversal_asymmetry"] = "time_reversal_asymmetry"
     lag: int = Field(1, ge=1)
@@ -375,7 +375,7 @@ class SurrogateInputs(Inputs):
 
 
 class SyncInputs(Inputs):
-    signals: list[list[float]] = Field(..., min_length=2, max_length=64)
+    signals: list[list[Obs]] = Field(..., min_length=2, max_length=64)
     sampling_frequency: float = Field(1.0, gt=0)
     band: tuple[float, float] | None = Field(None, description="optional band-pass [low, high] in Hz before the Hilbert transform")
     n_surrogates: int = Field(100, ge=0, le=2000)
@@ -400,7 +400,7 @@ class BifurcationInputs(Inputs):
 
 
 class AttractorInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     max_lag: int = Field(50, ge=1, le=1000)
     max_dim: int = Field(10, ge=1, le=20)
     fnn_threshold: float = Field(0.02, gt=0, lt=1)
@@ -409,15 +409,15 @@ class AttractorInputs(Inputs):
 
 
 class EmergenceInputs(Inputs):
-    series: list[float] | None = None
-    multivariate: list[list[float]] | None = Field(None, description="variables x time matrix for integration/O-information")
+    series: list[Obs] | None = None
+    multivariate: list[list[Obs]] | None = Field(None, description="variables x time matrix for integration/O-information")
     order: int = Field(5, ge=3, le=7)
     delay: int = Field(1, ge=1)
     max_scale: int = Field(10, ge=1, le=40)
 
 
 class AssessInputs(Inputs):
-    series: list[float]
+    series: list[Obs]
     n_surrogates: int = Field(99, ge=19, le=500)
     emb_dim: int = Field(5, ge=2, le=20)
     max_points_expensive: int = Field(2000, ge=200, le=5000)
@@ -747,6 +747,8 @@ class ComplexityAnalysisEngine(Engine):
         if m.sum() < 3:
             raise InputValidationError("need at least 3 positive points in range")
         lx, ly = np.log10(x[m]), np.log10(y[m])
+        if np.unique(lx).size < 3:
+            raise InputValidationError("need at least 3 distinct x values to fit and test a scaling law")
         r = stats.linregress(lx, ly)
         t = stats.t.ppf(0.5 + p.confidence / 2, m.sum() - 2)
         resid = ly - (r.intercept + r.slope * lx)
@@ -912,7 +914,7 @@ class ComplexityAnalysisEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ bifurcation
-    @algorithm("bifurcation_analysis", inputs=BifurcationInputs, capabilities=["bifurcation_analysis", "equilibrium_continuation",
+    @algorithm("bifurcation_analysis", deterministic=False, inputs=BifurcationInputs, capabilities=["bifurcation_analysis", "equilibrium_continuation",
                "stability_analysis", "orbit_diagram"], backend="sympy (derivatives/Jacobians) + scipy.optimize.root",
                complexity="map O(n_values * n_iter); ode O(n_values * n_guesses * solve)",
                assumptions=["Grid-based continuation; equilibria found from multiple initial guesses may be missed"])

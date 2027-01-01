@@ -24,6 +24,17 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+
+class Spec(BaseModel):
+    """Base for nested input specifications (parameters, priors, sub-models, graphs).
+
+    Like the top-level algorithm inputs, NaN and infinite floats are rejected: a non-finite number in an input is
+    almost always a mistake, and it otherwise surfaces as an internal library error, a hang or a NaN result.
+    Fields where infinity or a missing-value NaN has a meaning opt in with ``Field(allow_inf_nan=True)``.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
 class ImplementationStatus(str, Enum):
     """Honest maturity label attached to every engine and algorithm."""
 
@@ -181,6 +192,8 @@ class ProvenanceRecord(BaseModel):
     input_hash: str
     parameters: dict[str, Any] = {}
     seed: int | None = None
+    unseeded_random_draws: int = Field(0, description="random generators the run created with no seed (OS entropy); "
+                                                      "when > 0 the result cannot be reproduced exactly")
     dataset_refs: list[str] = []
     used_artifacts: list[str] = []
     generated_artifacts: list[str] = []
@@ -259,10 +272,14 @@ class ExecutionContext(BaseModel):
     artifact_sink: Any = None  # callable(name, bytes, media_type, description) -> ComputationalArtifact
     max_output_elements: int | None = None  # arrays above this are stored as artifacts / summarized (None = default)
     log: list[str] = []
+    # shared with child contexts: how many generators were created with no seed (each is irreproducible)
+    rng_audit: Any = Field(default_factory=lambda: {"unseeded": 0})
 
     def rng(self):
         import numpy as np
 
+        if self.seed is None:
+            self.rng_audit["unseeded"] += 1
         return np.random.default_rng(self.seed)
 
     def derive_seed(self, key: int) -> int:
@@ -296,7 +313,8 @@ class ExecutionContext(BaseModel):
 
         return ExecutionContext(execution_id=f"{self.execution_id}.{seed}", seed=seed, timeout_s=self.timeout_s,
                                 max_iterations=self.max_iterations, progress_cb=cb, cancel_flag=self.cancel_flag,
-                                artifact_sink=self.artifact_sink, max_output_elements=self.max_output_elements, log=[])
+                                artifact_sink=self.artifact_sink, max_output_elements=self.max_output_elements, log=[],
+                                rng_audit=self.rng_audit)
 
     def progress(self, fraction: float, message: str = "") -> None:
         if self.progress_cb is not None:

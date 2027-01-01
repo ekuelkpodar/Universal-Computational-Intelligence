@@ -131,3 +131,23 @@ export function takePendingWorkflow(): WorkflowDef | null {
     return null
   }
 }
+
+/** Built-in study workflows (mirrors examples/workflows/*.json; validated by the backend tests). */
+export const builtinStudies: WorkflowDef[] = [
+  {
+    name: 'Structural change early-warning study (synthetic)',
+    description: 'M5 flagship study: frozen calibration on held-out families, seeds and windows. Synthetic data only.',
+    tags: ['study', 'synthetic'],
+    nodes: [
+      {
+        id: 'study',
+        type: 'engine',
+        engine_id: 'resilience',
+        algorithm_id: 'structural_change_study',
+        inputs: {},
+        parameters: { calibration_seeds: [0, 1], test_seeds: [100, 101], false_alarm_budget_per_day: 0.05, warning_window: 10 },
+        depends_on: [],
+      },
+    ],
+  },
+]

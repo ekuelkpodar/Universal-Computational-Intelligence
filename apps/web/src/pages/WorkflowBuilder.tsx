@@ -40,7 +40,7 @@ import {
 import { JobView } from '../components/JobView'
 import { JsonBlock, JsonTree } from '../components/JsonTree'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
-import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Loading, Notice, Select, StatusBadge, TabPanel, Tabs, Textarea, cx } from '../components/ui'
+import { Badge, Button, Card, Checkbox, cx, Dialog, ErrorBox, Field, Input, Loading, Notice, SearchInput, Select, StatusBadge, TabPanel, Tabs, Textarea } from '../components/ui'
 
 type WfNodeData = { def: WfNodeDef; run?: NodeRunState; errors?: string[] }
 type WfNode = Node<WfNodeData, 'ucip'>
@@ -154,7 +154,7 @@ function Palette({ onAdd }: { onAdd: (kind: string, engine?: string, alg?: strin
   const ql = q.toLowerCase()
   return (
     <div className="flex h-full flex-col">
-      <Input className="mb-2 h-7" placeholder="Search algorithms…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <SearchInput className="mb-2" placeholder="Search algorithms…" value={q} onChange={setQ} />
       <div className="mb-2 flex gap-1">
         <button type="button" draggable onDragStart={(e) => drag(e, { kind: 'approval' })} onClick={() => onAdd('approval')} className="flex-1 cursor-grab rounded border border-warn/50 bg-warn/8 px-1.5 py-1 text-[11px]">
           ⏸ approval gate

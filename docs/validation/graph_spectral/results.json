@@ -1,0 +1,3210 @@
+{
+  "benchmark": "ucip.graph-spectral/1",
+  "env": {
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "blas": "scipy-openblas",
+    "cpu_count": 4,
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "threads_env": {
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "MKL_NUM_THREADS": null
+    }
+  },
+  "k": 6,
+  "budget_mb": 2048,
+  "sizes": [
+    500,
+    3000,
+    10000,
+    50000,
+    200000
+  ],
+  "total_s": 2670.0676968919997,
+  "complete": true,
+  "cases": [
+    {
+      "family": "path",
+      "n": 500,
+      "nnz": 998,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0011445630007074215,
+      "to_csr_s": 0.0011058010004489915,
+      "solve_s": 0.08439336199990066,
+      "serialize_s": 0.003061430999878212,
+      "serialized_bytes": 102883,
+      "wall_s": 0.08970515700093529,
+      "phase_timings": {
+        "components_s": 0.0003900880001310725,
+        "adjacency_s": 0.036778125000637374,
+        "laplacian_s": 0.04606533900005161
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 123.38671875,
+      "baseline_rss_mb": 109.1171875,
+      "max_residual": 2.5710301319108797e-15,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.7763568394002505e-15,
+        "laplacian_smallest_err_vs_closed_form": 3.426078865054194e-16
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.8770850700002484
+    },
+    {
+      "family": "path",
+      "n": 500,
+      "nnz": 998,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0011499020001792815,
+      "to_csr_s": 0.0012036320003971923,
+      "solve_s": 0.30118720599966764,
+      "serialize_s": 0.0028093359997001244,
+      "serialized_bytes": 83742,
+      "wall_s": 0.30635007599994424,
+      "phase_timings": {
+        "components_s": 0.00042720400051621255,
+        "adjacency_s": 0.21302355799889483,
+        "laplacian_s": 0.08666559099947335
+      },
+      "memory_estimate_mb": 0.23050308227539062,
+      "peak_rss_mb": 113.23828125,
+      "baseline_rss_mb": 108.95703125,
+      "max_residual": 3.007962572226125e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 1.887379141862766e-14,
+        "laplacian_max_abs_err_vs_dense": 3.952393967665557e-14,
+        "laplacian_smallest_err_vs_closed_form": 2.0664893407573715e-16
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.07410069000070507,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.07500213000093936,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.06353599899921392,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.08268471699921065,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.0035593259999586735,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 1.154601606000142
+    },
+    {
+      "family": "path",
+      "n": 500,
+      "nnz": 998,
+      "mode": "dense",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0011529620005603647,
+      "to_csr_s": 0.0011534869991010055,
+      "solve_s": 0.06074167900078464,
+      "serialize_s": 0.0030207330000848742,
+      "serialized_bytes": 102995,
+      "wall_s": 0.06606886100053089,
+      "phase_timings": {
+        "components_s": 0.0003798610014200676,
+        "adjacency_s": 0.0280436129996815,
+        "laplacian_s": 0.03111217699915869
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 123.33984375,
+      "baseline_rss_mb": 109.06640625,
+      "max_residual": 2.5710301319108797e-15,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.7763568394002505e-15,
+        "laplacian_smallest_err_vs_closed_form": 3.426078865054194e-16
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.939531348998571
+    },
+    {
+      "family": "path",
+      "n": 3000,
+      "nnz": 5998,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.004580831000566832,
+      "to_csr_s": 0.004048384998895926,
+      "solve_s": 3.4334654129997944,
+      "serialize_s": 0.017623207000724506,
+      "serialized_bytes": 613905,
+      "wall_s": 3.4597178359999816,
+      "phase_timings": {
+        "components_s": 0.00048313299885194283,
+        "adjacency_s": 1.1534426500002155,
+        "laplacian_s": 2.2780631610003184
+      },
+      "memory_estimate_mb": 343.32275390625,
+      "peak_rss_mb": 464.46875,
+      "baseline_rss_mb": 109.09375,
+      "max_residual": 3.81628032343642e-15,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.796940798809714e-15,
+        "laplacian_smallest_err_vs_closed_form": 4.4472617862639785e-16
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 6.421395579000091
+    },
+    {
+      "family": "path",
+      "n": 3000,
+      "nnz": 5998,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0034823609985323856,
+      "to_csr_s": 0.003470888001174899,
+      "solve_s": 9.048790466000355,
+      "serialize_s": 0.018309447999854456,
+      "serialized_bytes": 490593,
+      "wall_s": 9.074053162999917,
+      "phase_timings": {
+        "components_s": 0.0004227249992254656,
+        "adjacency_s": 5.926457724999636,
+        "laplacian_s": 3.1206447900003695
+      },
+      "memory_estimate_mb": 1.3844490051269531,
+      "peak_rss_mb": 118.203125,
+      "baseline_rss_mb": 109.08203125,
+      "max_residual": 8.555674678619086e-16,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "adjacency: ARPACK did not converge for which=LA (0/6 pairs)",
+        "adjacency: ARPACK did not converge for which=SA (0/6 pairs)",
+        "adjacency: ARPACK did not converge for which=LM (0/1 pairs)",
+        "laplacian: ARPACK did not converge for which=LA (0/6 pairs)"
+      ],
+      "failed_checks": [
+        "adjacency_LA_converged",
+        "adjacency_SA_converged",
+        "adjacency_LM_converged",
+        "laplacian_LA_converged"
+      ],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 2.262214937945317e-15,
+        "laplacian_smallest_err_vs_closed_form": 2.1010228740169293e-16
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 1.842320491999999,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 1.9434773129996756,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 0,
+          "k": 1,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/1 eigenvectors converged)",
+          "seconds": 2.1404531259995565,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 3.107074671001101,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.01240303499980655,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 12.104906749000293
+    },
+    {
+      "family": "path",
+      "n": 3000,
+      "nnz": 5998,
+      "mode": "dense",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.005422554999313434,
+      "to_csr_s": 0.004967176999343792,
+      "solve_s": 11.028918833999342,
+      "serialize_s": 0.01756567600023118,
+      "serialized_bytes": 614519,
+      "wall_s": 11.05687424199823,
+      "phase_timings": {
+        "components_s": 0.000443259999883594,
+        "adjacency_s": 1.1075611600008415,
+        "laplacian_s": 1.8938586189997295
+      },
+      "memory_estimate_mb": 343.32275390625,
+      "peak_rss_mb": 467.70703125,
+      "baseline_rss_mb": 109.0546875,
+      "max_residual": 3.81628032343642e-15,
+      "escalated_from": "partial",
+      "n_components": 1,
+      "warnings": [
+        "Partial solve did not converge; result recomputed with the dense solver."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.796940798809714e-15,
+        "laplacian_smallest_err_vs_closed_form": 4.4472617862639785e-16
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 13.677296283000032
+    },
+    {
+      "family": "path",
+      "n": 10000,
+      "nnz": 19998,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.012183295999420807,
+      "to_csr_s": 0.012749657998938346,
+      "solve_s": 27.8844924240002,
+      "serialize_s": 0.037575652000668924,
+      "serialized_bytes": 1652437,
+      "wall_s": 27.947001029999228,
+      "phase_timings": {
+        "components_s": 0.0008806929999991553,
+        "adjacency_s": 20.410365735000596,
+        "laplacian_s": 7.471032696001203
+      },
+      "memory_estimate_mb": 4.615497589111328,
+      "peak_rss_mb": 125.8359375,
+      "baseline_rss_mb": 109.12890625,
+      "max_residual": 7.336527739306775e-16,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "adjacency: ARPACK did not converge for which=LA (0/6 pairs)",
+        "adjacency: ARPACK did not converge for which=SA (0/6 pairs)",
+        "adjacency: ARPACK did not converge for which=LM (0/1 pairs)",
+        "laplacian: ARPACK did not converge for which=LA (0/6 pairs)"
+      ],
+      "failed_checks": [
+        "adjacency_LA_converged",
+        "adjacency_SA_converged",
+        "adjacency_LM_converged",
+        "laplacian_LA_converged"
+      ],
+      "accuracy": {
+        "laplacian_smallest_err_vs_closed_form": 1.1823563504133328e-16
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 6.458080399999744,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 7.557522884999344,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 0,
+          "k": 1,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/1 eigenvectors converged)",
+          "seconds": 6.394505007001499,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 7.431344315000388,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.03611055100009253,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 28.672423553000044
+    },
+    {
+      "family": "path",
+      "n": 10000,
+      "nnz": 19998,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 3815 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 117.734375,
+      "subprocess_s": 0.755743904001065
+    },
+    {
+      "family": "path",
+      "n": 50000,
+      "nnz": 99998,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0983231310001429,
+      "to_csr_s": 0.0696194470001501,
+      "solve_s": 200.24480906400095,
+      "serialize_s": 0.2440429470007075,
+      "serialized_bytes": 8353918,
+      "wall_s": 200.65679458900195,
+      "phase_timings": {
+        "components_s": 0.0038810189998912392,
+        "adjacency_s": 146.37163718600095,
+        "laplacian_s": 53.86081129200102
+      },
+      "memory_estimate_mb": 23.078632354736328,
+      "peak_rss_mb": 189.625,
+      "baseline_rss_mb": 109.02734375,
+      "max_residual": 1.0958924611143637e-15,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "adjacency: ARPACK did not converge for which=LA (0/6 pairs)",
+        "adjacency: ARPACK did not converge for which=SA (0/6 pairs)",
+        "adjacency: ARPACK did not converge for which=LM (0/1 pairs)",
+        "laplacian: ARPACK did not converge for which=LA (0/6 pairs)"
+      ],
+      "failed_checks": [
+        "adjacency_LA_converged",
+        "adjacency_SA_converged",
+        "adjacency_LM_converged",
+        "laplacian_LA_converged",
+        "zero_eigs_consistent_with_components"
+      ],
+      "accuracy": {
+        "laplacian_smallest_err_vs_closed_form": 9.901984559992222e-17
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 52.649848146000295,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 50.659806237999874,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 0,
+          "k": 1,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/1 eigenvectors converged)",
+          "seconds": 43.0617233009998,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": "ARPACK error -1: No convergence (3001 iterations, 0/6 eigenvectors converged)",
+          "seconds": 53.3503730299999,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.50446557900068,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 201.4443402069992
+    },
+    {
+      "family": "path",
+      "n": 50000,
+      "nnz": 99998,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 95367 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 152.48828125,
+      "subprocess_s": 0.7914390280002408
+    },
+    {
+      "family": "path",
+      "n": 200000,
+      "mode": "auto",
+      "k": 6,
+      "status": "timeout",
+      "timeout_s": 300.0
+    },
+    {
+      "family": "path",
+      "n": 200000,
+      "nnz": 399998,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 1525879 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 282.06640625,
+      "subprocess_s": 1.3269153730016114
+    },
+    {
+      "family": "star",
+      "n": 500,
+      "nnz": 998,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0011766999996325467,
+      "to_csr_s": 0.001022377000481356,
+      "solve_s": 0.06296766999912506,
+      "serialize_s": 0.0024923580003815005,
+      "serialized_bytes": 98269,
+      "wall_s": 0.06765910499962047,
+      "phase_timings": {
+        "components_s": 0.00040106499909597915,
+        "adjacency_s": 0.03741955199984659,
+        "laplacian_s": 0.023773820999849704
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 121.67578125,
+      "baseline_rss_mb": 109.125,
+      "max_residual": 1.1596061682370195e-11,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 6.661338147750939e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 4.440892098500626e-16,
+        "laplacian_max_err_vs_closed_form": 5.684341886080802e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.829283970000688
+    },
+    {
+      "family": "star",
+      "n": 500,
+      "nnz": 998,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0012065370010532206,
+      "to_csr_s": 0.0010163019996980438,
+      "solve_s": 0.02389386499999091,
+      "serialize_s": 0.002610491999803344,
+      "serialized_bytes": 83916,
+      "wall_s": 0.02872719600054552,
+      "phase_timings": {
+        "components_s": 0.0004135250001127133,
+        "adjacency_s": 0.012119830998926773,
+        "laplacian_s": 0.010188745000050403
+      },
+      "memory_estimate_mb": 0.23050308227539062,
+      "peak_rss_mb": 113.82421875,
+      "baseline_rss_mb": 109.0078125,
+      "max_residual": 1.1709876306722872e-11,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 6.661338147750939e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 3.937768499586279e-13,
+        "laplacian_max_abs_err_vs_dense": 6.752376435770202e-13,
+        "laplacian_max_err_vs_closed_form": 1.7053025658242404e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.0051376530009292765,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.004620189998604474,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.0021322889988368843,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.003977520000262302,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.005919196000832017,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 0.8546854190008162
+    },
+    {
+      "family": "star",
+      "n": 500,
+      "nnz": 998,
+      "mode": "dense",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0012821220007026568,
+      "to_csr_s": 0.00123832300050708,
+      "solve_s": 0.07665072600138956,
+      "serialize_s": 0.003305713998997817,
+      "serialized_bytes": 98382,
+      "wall_s": 0.08247688500159711,
+      "phase_timings": {
+        "components_s": 0.00043865400039067026,
+        "adjacency_s": 0.02776304699909815,
+        "laplacian_s": 0.04657456599852594
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 121.55078125,
+      "baseline_rss_mb": 108.953125,
+      "max_residual": 1.1596061682370195e-11,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 6.661338147750939e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 4.440892098500626e-16,
+        "laplacian_max_err_vs_closed_form": 5.684341886080802e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 1.137232913999469
+    },
+    {
+      "family": "star",
+      "n": 3000,
+      "nnz": 5998,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.004349754999566358,
+      "to_csr_s": 0.003434464000747539,
+      "solve_s": 2.714738478000072,
+      "serialize_s": 0.019497627999953693,
+      "serialized_bytes": 575193,
+      "wall_s": 2.7420203250003397,
+      "phase_timings": {
+        "components_s": 0.0004439829990587896,
+        "adjacency_s": 0.9445059110003058,
+        "laplacian_s": 1.7665872090001358
+      },
+      "memory_estimate_mb": 343.32275390625,
+      "peak_rss_mb": 460.328125,
+      "baseline_rss_mb": 109.09765625,
+      "max_residual": 4.902176444176855e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 4.547473508864641e-13,
+        "laplacian_max_err_vs_closed_form": 4.547473508864641e-13
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 5.421725242000321
+    },
+    {
+      "family": "star",
+      "n": 3000,
+      "nnz": 5998,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.004708530001153122,
+      "to_csr_s": 0.00395155799924396,
+      "solve_s": 0.05998021799859998,
+      "serialize_s": 0.011441226999522769,
+      "serialized_bytes": 493266,
+      "wall_s": 0.08008153299851983,
+      "phase_timings": {
+        "components_s": 0.0005182120003155433,
+        "adjacency_s": 0.029516431999581982,
+        "laplacian_s": 0.02827696799977275
+      },
+      "memory_estimate_mb": 1.3844490051269531,
+      "peak_rss_mb": 118.3515625,
+      "baseline_rss_mb": 109.03515625,
+      "max_residual": 4.870344679202992e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 3.0165716596198315e-12,
+        "laplacian_max_abs_err_vs_dense": 4.71689354242244e-12,
+        "laplacian_max_err_vs_closed_form": 3.637978807091713e-12
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.01228952599922195,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.011187076999704004,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.005248256000413676,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.01070822299880092,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.016577723999944283,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 3.4110551989997475
+    },
+    {
+      "family": "star",
+      "n": 3000,
+      "nnz": 5998,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.004522375998931238,
+      "to_csr_s": 0.0036510390000330517,
+      "solve_s": 0.05544984700100031,
+      "serialize_s": 0.014203709999492276,
+      "serialized_bytes": 493326,
+      "wall_s": 0.07782697199945687,
+      "phase_timings": {
+        "components_s": 0.0004845450002903817,
+        "adjacency_s": 0.026073585000631283,
+        "laplacian_s": 0.027438724000603543
+      },
+      "memory_estimate_mb": 1.3844490051269531,
+      "peak_rss_mb": 119.375,
+      "baseline_rss_mb": 109.12109375,
+      "max_residual": 4.870344679202992e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 2.5201144006858304e-12,
+        "laplacian_max_abs_err_vs_dense": 4.71689354242244e-12,
+        "laplacian_max_err_vs_closed_form": 3.637978807091713e-12
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.01120154599993839,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.010345400000005611,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.0038761199994041817,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.01014863599993987,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.01649686299970199,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 2.7234072130013374
+    },
+    {
+      "family": "star",
+      "n": 10000,
+      "nnz": 19998,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.012202734000311466,
+      "to_csr_s": 0.010655421998308157,
+      "solve_s": 0.17616425399864966,
+      "serialize_s": 0.04941825199966843,
+      "serialized_bytes": 1666326,
+      "wall_s": 0.2484406619969377,
+      "phase_timings": {
+        "components_s": 0.0006739319996995619,
+        "adjacency_s": 0.08178133200090087,
+        "laplacian_s": 0.0910870759998943
+      },
+      "memory_estimate_mb": 4.615497589111328,
+      "peak_rss_mb": 128.828125,
+      "baseline_rss_mb": 109.1171875,
+      "max_residual": 6.961272500083502e-09,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 2.220446049250313e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "laplacian_max_err_vs_closed_form": 1.5825207810848951e-10
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.03540241700102342,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.032839912999406806,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.012064713999279775,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.03414235099990037,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.05505630100014969,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 0.9661460679999436
+    },
+    {
+      "family": "star",
+      "n": 10000,
+      "nnz": 19998,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 3815 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 117.96484375,
+      "subprocess_s": 0.8304881669992028
+    },
+    {
+      "family": "star",
+      "n": 50000,
+      "nnz": 99998,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.12776500600011786,
+      "to_csr_s": 0.0636865479991684,
+      "solve_s": 1.2624724849993072,
+      "serialize_s": 0.41945889700036787,
+      "serialized_bytes": 8496851,
+      "wall_s": 1.8733829359989613,
+      "phase_timings": {
+        "components_s": 0.0027332399986335076,
+        "adjacency_s": 0.6022247700002481,
+        "laplacian_s": 0.6478573659987887
+      },
+      "memory_estimate_mb": 23.078632354736328,
+      "peak_rss_mb": 194.7265625,
+      "baseline_rss_mb": 108.9375,
+      "max_residual": 1.6121339289580902e-07,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 1.3322676295501878e-15); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "laplacian_max_err_vs_closed_form": 2.9103830456733704e-10
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.22890530899894657,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.21278295400043135,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.15126382499875035,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.2974705750002613,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 0.3405158709992975,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 2.7526520669998717
+    },
+    {
+      "family": "star",
+      "n": 50000,
+      "nnz": 99998,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 95367 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 154.90625,
+      "subprocess_s": 0.8538999390002573
+    },
+    {
+      "family": "star",
+      "n": 200000,
+      "nnz": 399998,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.5045239060000313,
+      "to_csr_s": 0.44937354099965887,
+      "solve_s": 10.728622498001641,
+      "serialize_s": 1.3992248400008975,
+      "serialized_bytes": 34426078,
+      "wall_s": 13.081744785002229,
+      "phase_timings": {
+        "components_s": 0.007797143000061624,
+        "adjacency_s": 5.952173978999781,
+        "laplacian_s": 4.727472028998818
+      },
+      "memory_estimate_mb": 92.31538772583008,
+      "peak_rss_mb": 453.375,
+      "baseline_rss_mb": 108.9453125,
+      "max_residual": 7.05971615574778e-07,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 4.440892098500626e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "laplacian_max_err_vs_closed_form": 2.9103830456733704e-10
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 3.0913775010012614,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 1.4226485700000921,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 1.4029029459998128,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 1.9312346860006073,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": false,
+          "nonconvergence": null,
+          "seconds": 2.755069339000329,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 13.78415627600043
+    },
+    {
+      "family": "star",
+      "n": 200000,
+      "nnz": 399998,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 1525879 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 291.875,
+      "subprocess_s": 1.3110594820009283
+    },
+    {
+      "family": "blocks",
+      "n": 500,
+      "nnz": 4410,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.007989043999259593,
+      "to_csr_s": 0.0021091800008434802,
+      "solve_s": 0.050891922999653616,
+      "serialize_s": 0.001829188999181497,
+      "serialized_bytes": 43171,
+      "wall_s": 0.06281933599893819,
+      "phase_timings": {
+        "components_s": 0.00043246800123597495,
+        "adjacency_s": 0.025119636000454193,
+        "laplacian_s": 0.02413119899938465
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 121.6640625,
+      "baseline_rss_mb": 108.984375,
+      "max_residual": 1.054692521919491e-13,
+      "escalated_from": null,
+      "n_components": 70,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.4210854715202004e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.781232335999448
+    },
+    {
+      "family": "blocks",
+      "n": 500,
+      "nnz": 4410,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.006646304000241798,
+      "to_csr_s": 0.00205232500047714,
+      "solve_s": 0.06613845200081414,
+      "serialize_s": 0.0013401079995674081,
+      "serialized_bytes": 31729,
+      "wall_s": 0.07617718900110049,
+      "phase_timings": {
+        "components_s": 0.00045135799882700667,
+        "adjacency_s": 0.04619161200025701,
+        "laplacian_s": 0.01819206200161716
+      },
+      "memory_estimate_mb": 0.7381172180175781,
+      "peak_rss_mb": 113.74609375,
+      "baseline_rss_mb": 108.94921875,
+      "max_residual": 1.629233471064125e-13,
+      "escalated_from": null,
+      "n_components": 70,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 1.9604462354012433e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 7.105427357601002e-15,
+        "laplacian_max_abs_err_vs_dense": 4.973799150320701e-14
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 90,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 90,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 70,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 70,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 90,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LM",
+          "converged": 90,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        }
+      ],
+      "subprocess_s": 0.8926539820004109
+    },
+    {
+      "family": "blocks",
+      "n": 500,
+      "nnz": 4410,
+      "mode": "dense",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.00818056699972658,
+      "to_csr_s": 0.002164834999348386,
+      "solve_s": 0.052377564999915194,
+      "serialize_s": 0.001901061999888043,
+      "serialized_bytes": 43284,
+      "wall_s": 0.0646240289988782,
+      "phase_timings": {
+        "components_s": 0.0004378199992061127,
+        "adjacency_s": 0.01671602399983385,
+        "laplacian_s": 0.033996623000348336
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 121.71875,
+      "baseline_rss_mb": 109.078125,
+      "max_residual": 1.054692521919491e-13,
+      "escalated_from": null,
+      "n_components": 70,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.4210854715202004e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.7795113230004063
+    },
+    {
+      "family": "blocks",
+      "n": 3000,
+      "nnz": 8788,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.020564726000884548,
+      "to_csr_s": 0.004528531000687508,
+      "solve_s": 1.7312254899989057,
+      "serialize_s": 0.0074766890011233045,
+      "serialized_bytes": 265160,
+      "wall_s": 1.763795436001601,
+      "phase_timings": {
+        "components_s": 0.000492065999424085,
+        "adjacency_s": 0.6281858259990258,
+        "laplacian_s": 1.1007850450005208
+      },
+      "memory_estimate_mb": 343.32275390625,
+      "peak_rss_mb": 382.8828125,
+      "baseline_rss_mb": 108.9296875,
+      "max_residual": 1.0485851724135807e-13,
+      "escalated_from": null,
+      "n_components": 694,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 1.0937042323204415e-16); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.4210854715202004e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 4.128011118000359
+    },
+    {
+      "family": "blocks",
+      "n": 3000,
+      "nnz": 8788,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.020986740999433096,
+      "to_csr_s": 0.004444490001333179,
+      "solve_s": 1.8547550690000207,
+      "serialize_s": 0.004953253999701701,
+      "serialized_bytes": 135191,
+      "wall_s": 1.8851395540004887,
+      "phase_timings": {
+        "components_s": 0.00048541899923293386,
+        "adjacency_s": 1.2948012460001337,
+        "laplacian_s": 0.5580072869997821
+      },
+      "memory_estimate_mb": 1.7995262145996094,
+      "peak_rss_mb": 119.1796875,
+      "baseline_rss_mb": 109.03125,
+      "max_residual": 1.9562026404181643e-10,
+      "escalated_from": null,
+      "n_components": 694,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 2.042810365310288e-14,
+        "laplacian_max_abs_err_vs_dense": 4.973799150320701e-14
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 694,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 694,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LM",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        }
+      ],
+      "subprocess_s": 4.563300601001174
+    },
+    {
+      "family": "blocks",
+      "n": 3000,
+      "nnz": 8788,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.024991566999233328,
+      "to_csr_s": 0.005764914998508175,
+      "solve_s": 2.030799099999058,
+      "serialize_s": 0.006234755999685149,
+      "serialized_bytes": 135234,
+      "wall_s": 2.0677903379964846,
+      "phase_timings": {
+        "components_s": 0.000624395999693661,
+        "adjacency_s": 1.4893784719988616,
+        "laplacian_s": 0.539131918001658
+      },
+      "memory_estimate_mb": 1.7995262145996094,
+      "peak_rss_mb": 119.59375,
+      "baseline_rss_mb": 109.0625,
+      "max_residual": 1.9562026404181643e-10,
+      "escalated_from": null,
+      "n_components": 694,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 0.0); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 2.042810365310288e-14,
+        "laplacian_max_abs_err_vs_dense": 4.973799150320701e-14
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 694,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 694,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LM",
+          "converged": 714,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        }
+      ],
+      "subprocess_s": 4.373119343999861
+    },
+    {
+      "family": "blocks",
+      "n": 10000,
+      "nnz": 21038,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.04514110099989921,
+      "to_csr_s": 0.008638724000775255,
+      "solve_s": 27.65867212899866,
+      "serialize_s": 0.10177498500161164,
+      "serialized_bytes": 512363,
+      "wall_s": 27.814226939000946,
+      "phase_timings": {
+        "components_s": 0.0006959829988772981,
+        "adjacency_s": 21.2261568720005,
+        "laplacian_s": 6.429793286999484
+      },
+      "memory_estimate_mb": 4.770221710205078,
+      "peak_rss_mb": 138.81640625,
+      "baseline_rss_mb": 108.95703125,
+      "max_residual": 2.2283938065433053e-10,
+      "escalated_from": null,
+      "n_components": 2444,
+      "warnings": [
+        "Fiedler vector is not unique (lambda_2 repeated or gap 1.3240819031479223e-17); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [],
+      "accuracy": {},
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 2464,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 2464,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 2444,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 2444,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 2464,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LM",
+          "converged": 2464,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        }
+      ],
+      "subprocess_s": 28.60706287299945
+    },
+    {
+      "family": "blocks",
+      "n": 10000,
+      "nnz": 21038,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 3815 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 120.28515625,
+      "subprocess_s": 1.0694654990002164
+    },
+    {
+      "family": "blocks",
+      "n": 50000,
+      "nnz": 91038,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.4460805779999646,
+      "to_csr_s": 0.05257576300027722,
+      "solve_s": 138.70638104200043,
+      "serialize_s": 0.22609042600015528,
+      "serialized_bytes": 2555473,
+      "wall_s": 139.43112780900083,
+      "phase_timings": {
+        "components_s": 0.0020416530005604727,
+        "adjacency_s": 80.600299669999,
+        "laplacian_s": 58.09839812300015
+      },
+      "memory_estimate_mb": 21.745624542236328,
+      "peak_rss_mb": 521.875,
+      "baseline_rss_mb": 108.921875,
+      "max_residual": 2.6361639315461355e-10,
+      "escalated_from": null,
+      "n_components": 12444,
+      "warnings": [
+        "adjacency: ARPACK did not converge for which=LA (5/6 pairs)",
+        "adjacency: ARPACK did not converge for which=SA (5/6 pairs)",
+        "adjacency: ARPACK did not converge for which=LA (0/1 pairs)",
+        "adjacency: ARPACK did not converge for which=SA (0/1 pairs)",
+        "laplacian: ARPACK did not converge for which=LA (5/6 pairs)",
+        "Fiedler vector is not unique (lambda_2 repeated or gap 8.332093695551102e-17); any vector in the eigenspace is equally valid. Compare eigenspaces, not vectors."
+      ],
+      "failed_checks": [
+        "adjacency_LA_converged",
+        "adjacency_SA_converged",
+        "adjacency_LA_converged",
+        "adjacency_SA_converged",
+        "laplacian_LA_converged"
+      ],
+      "accuracy": {},
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 5,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": "2 component solve(s) did not converge",
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 5,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": "2 component solve(s) did not converge",
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 0,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": "2 component solve(s) did not converge",
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "SA",
+          "converged": 0,
+          "k": 1,
+          "multiplicity_verified": null,
+          "nonconvergence": "2 component solve(s) did not converge",
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LA",
+          "converged": 5,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": "2 component solve(s) did not converge",
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        },
+        {
+          "which": "LM",
+          "converged": 12464,
+          "k": 6,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "per-component (exact merge across components)"
+        }
+      ],
+      "subprocess_s": 140.484770183999
+    },
+    {
+      "family": "blocks",
+      "n": 50000,
+      "nnz": 91038,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 95367 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 154.43359375,
+      "subprocess_s": 1.2587949190001382
+    },
+    {
+      "family": "blocks",
+      "n": 200000,
+      "mode": "auto",
+      "k": 6,
+      "status": "timeout",
+      "timeout_s": 300.0
+    },
+    {
+      "family": "blocks",
+      "n": 200000,
+      "nnz": 353538,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 1525879 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 293.59375,
+      "subprocess_s": 3.3495127559999673
+    },
+    {
+      "family": "modular",
+      "n": 500,
+      "nnz": 6138,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.005887221001103171,
+      "to_csr_s": 0.0031844079985603457,
+      "solve_s": 0.0725570129998232,
+      "serialize_s": 0.003108682998572476,
+      "serialized_bytes": 103627,
+      "wall_s": 0.0847373249980592,
+      "phase_timings": {
+        "components_s": 0.0005235309999989113,
+        "adjacency_s": 0.026787544000399066,
+        "laplacian_s": 0.04390070199951879
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 124.234375,
+      "baseline_rss_mb": 108.9921875,
+      "max_residual": 2.869659780168796e-14,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.3145040611561853e-13
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.8687238059992524
+    },
+    {
+      "family": "modular",
+      "n": 500,
+      "nnz": 6138,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.005889492998903734,
+      "to_csr_s": 0.004307170000174665,
+      "solve_s": 0.07117586899948947,
+      "serialize_s": 0.0032149069993465673,
+      "serialized_bytes": 84499,
+      "wall_s": 0.08458743899791443,
+      "phase_timings": {
+        "components_s": 0.0005343569991964614,
+        "adjacency_s": 0.029212837000159197,
+        "laplacian_s": 0.039998120000745985
+      },
+      "memory_estimate_mb": 0.9951972961425781,
+      "peak_rss_mb": 114.35546875,
+      "baseline_rss_mb": 108.9140625,
+      "max_residual": 3.2977000608278543e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 3.6415315207705135e-14,
+        "laplacian_max_abs_err_vs_dense": 1.2434497875801753e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.00940272499974526,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.016664213000694872,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.0027515669989952585,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.022283316000539344,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.016919313000471448,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 1.0928227549993608
+    },
+    {
+      "family": "modular",
+      "n": 500,
+      "nnz": 6138,
+      "mode": "dense",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.006172192999656545,
+      "to_csr_s": 0.004625409999789554,
+      "solve_s": 0.04966986699946574,
+      "serialize_s": 0.0038038319999031955,
+      "serialized_bytes": 103741,
+      "wall_s": 0.06427130199881503,
+      "phase_timings": {
+        "components_s": 0.0005233040010352852,
+        "adjacency_s": 0.012977336000403739,
+        "laplacian_s": 0.03453181199984101
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 124.45703125,
+      "baseline_rss_mb": 109.04296875,
+      "max_residual": 2.869659780168796e-14,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.3145040611561853e-13
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 1.092331423998985
+    },
+    {
+      "family": "modular",
+      "n": 3000,
+      "nnz": 37084,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.05078703400067752,
+      "to_csr_s": 0.014033379999091267,
+      "solve_s": 3.0869787619994895,
+      "serialize_s": 0.017508218999864766,
+      "serialized_bytes": 612868,
+      "wall_s": 3.169307394999123,
+      "phase_timings": {
+        "components_s": 0.0008924540015868843,
+        "adjacency_s": 1.0679778490011813,
+        "laplacian_s": 2.015610196000125
+      },
+      "memory_estimate_mb": 343.32275390625,
+      "peak_rss_mb": 471.74609375,
+      "baseline_rss_mb": 109.08203125,
+      "max_residual": 2.873737033455004e-14,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.4921397450962104e-13
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 5.572968780999872
+    },
+    {
+      "family": "modular",
+      "n": 3000,
+      "nnz": 37084,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.05557359599879419,
+      "to_csr_s": 0.015946588000588235,
+      "solve_s": 0.4670960129988089,
+      "serialize_s": 0.01410949800083472,
+      "serialized_bytes": 501214,
+      "wall_s": 0.552725694999026,
+      "phase_timings": {
+        "components_s": 0.001015546000417089,
+        "adjacency_s": 0.14400376599951414,
+        "laplacian_s": 0.31927955099854444
+      },
+      "memory_estimate_mb": 6.009212493896484,
+      "peak_rss_mb": 142.203125,
+      "baseline_rss_mb": 109.1171875,
+      "max_residual": 1.2037425152341001e-09,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 8.79296635503124e-14,
+        "laplacian_max_abs_err_vs_dense": 1.8829382497642655e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.043236761001026025,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.09185391100072593,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.007819307998943259,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.056383979999736766,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.2606189779999113,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 3.495615510000789
+    },
+    {
+      "family": "modular",
+      "n": 3000,
+      "nnz": 37084,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.05297892799899273,
+      "to_csr_s": 0.013990667999678408,
+      "solve_s": 0.46580970600007277,
+      "serialize_s": 0.01438283599964052,
+      "serialized_bytes": 501259,
+      "wall_s": 0.5471621379983844,
+      "phase_timings": {
+        "components_s": 0.0008909930002118926,
+        "adjacency_s": 0.1489077679998445,
+        "laplacian_s": 0.31335443900024984
+      },
+      "memory_estimate_mb": 6.009212493896484,
+      "peak_rss_mb": 142.2734375,
+      "baseline_rss_mb": 109.03515625,
+      "max_residual": 1.2037425152341001e-09,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 8.79296635503124e-14,
+        "laplacian_max_abs_err_vs_dense": 1.8829382497642655e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.042890098000498256,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.09698803200080874,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.007891768000263255,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.056106718999217264,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.2547347660001833,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 3.247785600999123
+    },
+    {
+      "family": "modular",
+      "n": 10000,
+      "nnz": 123930,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.41968887400071253,
+      "to_csr_s": 0.050634106000870815,
+      "solve_s": 13.306147248000343,
+      "serialize_s": 0.0370568269991054,
+      "serialized_bytes": 1658659,
+      "wall_s": 13.813527055001032,
+      "phase_timings": {
+        "components_s": 0.0026506730009714374,
+        "adjacency_s": 0.6908424100001866,
+        "laplacian_s": 12.606530450000719
+      },
+      "memory_estimate_mb": 20.07779312133789,
+      "peak_rss_mb": 560.72265625,
+      "baseline_rss_mb": 109.0078125,
+      "max_residual": 2.3355274050616833e-09,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {},
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.24089478600035363,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.4248344839998026,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.02234832700014522,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.13940832800108183,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 12.45194727300077,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 14.56210864699824
+    },
+    {
+      "family": "modular",
+      "n": 10000,
+      "nnz": 123930,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 3815 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 140.140625,
+      "subprocess_s": 1.1979850709994935
+    },
+    {
+      "family": "modular",
+      "n": 50000,
+      "mode": "auto",
+      "k": 6,
+      "status": "timeout",
+      "timeout_s": 300.0
+    },
+    {
+      "family": "modular",
+      "n": 50000,
+      "nnz": 621376,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 95367 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 263.8671875,
+      "subprocess_s": 12.232740137998917
+    },
+    {
+      "family": "modular",
+      "n": 200000,
+      "mode": "auto",
+      "k": 6,
+      "status": "timeout",
+      "timeout_s": 300.0
+    },
+    {
+      "family": "modular",
+      "n": 200000,
+      "nnz": 2483966,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 1525879 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 726.703125,
+      "subprocess_s": 161.70111568500033
+    },
+    {
+      "family": "heterogeneous",
+      "n": 500,
+      "nnz": 2982,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.0029711229999520583,
+      "to_csr_s": 0.002409373000773485,
+      "solve_s": 0.054784422000011546,
+      "serialize_s": 0.0030949970005167415,
+      "serialized_bytes": 103271,
+      "wall_s": 0.06325991500125383,
+      "phase_timings": {
+        "components_s": 0.00040626600093673915,
+        "adjacency_s": 0.023034503999951994,
+        "laplacian_s": 0.0300465840009565
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 123.87109375,
+      "baseline_rss_mb": 109.0625,
+      "max_residual": 8.387870000390861e-14,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 4.973799150320701e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.8301955580009235
+    },
+    {
+      "family": "heterogeneous",
+      "n": 500,
+      "nnz": 2982,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.003079980000620708,
+      "to_csr_s": 0.002486886000042432,
+      "solve_s": 0.06990214100005687,
+      "serialize_s": 0.002685121000467916,
+      "serialized_bytes": 85263,
+      "wall_s": 0.07815412800118793,
+      "phase_timings": {
+        "components_s": 0.0004160940006840974,
+        "adjacency_s": 0.02226107500064245,
+        "laplacian_s": 0.04600202500114392
+      },
+      "memory_estimate_mb": 0.5256690979003906,
+      "peak_rss_mb": 114.8359375,
+      "baseline_rss_mb": 109.0703125,
+      "max_residual": 3.695528684835744e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 2.1316282072803006e-14,
+        "laplacian_max_abs_err_vs_dense": 1.4210854715202004e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.010320162000425626,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.009621130000596168,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.0020216539996908978,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.004555204001007951,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.040863185000489466,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 0.9483828030006407
+    },
+    {
+      "family": "heterogeneous",
+      "n": 500,
+      "nnz": 2982,
+      "mode": "dense",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.003048233998924843,
+      "to_csr_s": 0.0023887890001788037,
+      "solve_s": 0.07658886399985931,
+      "serialize_s": 0.003077227000176208,
+      "serialized_bytes": 103386,
+      "wall_s": 0.08510311399913917,
+      "phase_timings": {
+        "components_s": 0.00044540899943967815,
+        "adjacency_s": 0.028342697998596122,
+        "laplacian_s": 0.04646510299971851
+      },
+      "memory_estimate_mb": 9.5367431640625,
+      "peak_rss_mb": 123.64453125,
+      "baseline_rss_mb": 108.94921875,
+      "max_residual": 8.387870000390861e-14,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 4.973799150320701e-14
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 0.8442926740008261
+    },
+    {
+      "family": "heterogeneous",
+      "n": 3000,
+      "nnz": 17982,
+      "mode": "dense",
+      "requested_mode": "dense",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.015044308000142337,
+      "to_csr_s": 0.008658045999254682,
+      "solve_s": 3.040782484000374,
+      "serialize_s": 0.0160430420000921,
+      "serialized_bytes": 619201,
+      "wall_s": 3.080527879999863,
+      "phase_timings": {
+        "components_s": 0.0007802529999025865,
+        "adjacency_s": 1.0712402289991587,
+        "laplacian_s": 1.9667594589991495
+      },
+      "memory_estimate_mb": 343.32275390625,
+      "peak_rss_mb": 467.80078125,
+      "baseline_rss_mb": 108.98046875,
+      "max_residual": 1.8727175864306814e-13,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 0.0,
+        "laplacian_max_abs_err_vs_dense": 1.7053025658242404e-13
+      },
+      "solvers": [
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        },
+        {
+          "which": null,
+          "converged": null,
+          "k": null,
+          "multiplicity_verified": null,
+          "nonconvergence": null,
+          "seconds": null,
+          "solver": "numpy.linalg.eigh (LAPACK syevd)"
+        }
+      ],
+      "subprocess_s": 5.880573295999056
+    },
+    {
+      "family": "heterogeneous",
+      "n": 3000,
+      "nnz": 17982,
+      "mode": "partial",
+      "requested_mode": "partial",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.014934353001081035,
+      "to_csr_s": 0.008784211000602227,
+      "solve_s": 2.13228304400036,
+      "serialize_s": 0.011323590000756667,
+      "serialized_bytes": 500091,
+      "wall_s": 2.1673251980028,
+      "phase_timings": {
+        "components_s": 0.000741627998650074,
+        "adjacency_s": 0.05692911999904027,
+        "laplacian_s": 2.072551750999992
+      },
+      "memory_estimate_mb": 3.167346954345703,
+      "peak_rss_mb": 176.8203125,
+      "baseline_rss_mb": 109.0234375,
+      "max_residual": 1.5529109467039017e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 5.1514348342607263e-14,
+        "laplacian_max_abs_err_vs_dense": 1.5631940186722204e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.02599319699947955,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.02554488999885507,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.004650962000596337,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.011958951999986311,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 2.0588819589993363,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 5.112026832999618
+    },
+    {
+      "family": "heterogeneous",
+      "n": 3000,
+      "nnz": 17982,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.014994305000072927,
+      "to_csr_s": 0.008970453000074485,
+      "solve_s": 2.2342331609997927,
+      "serialize_s": 0.01083944800120662,
+      "serialized_bytes": 500139,
+      "wall_s": 2.2690373670011468,
+      "phase_timings": {
+        "components_s": 0.0008102240008156514,
+        "adjacency_s": 0.05616196999835665,
+        "laplacian_s": 2.1752881899992644
+      },
+      "memory_estimate_mb": 3.167346954345703,
+      "peak_rss_mb": 176.84765625,
+      "baseline_rss_mb": 109.09765625,
+      "max_residual": 1.5529109467039017e-10,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {
+        "adjacency_max_abs_err_vs_dense": 5.1514348342607263e-14,
+        "laplacian_max_abs_err_vs_dense": 1.5631940186722204e-13
+      },
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.024758085999565083,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.026080457000716706,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.004461550999621977,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.011508160001540091,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 2.162078568999277,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 5.314704342999903
+    },
+    {
+      "family": "heterogeneous",
+      "n": 10000,
+      "nnz": 59982,
+      "mode": "partial",
+      "requested_mode": "auto",
+      "k": 6,
+      "status": "ok",
+      "construct_s": 0.04561494300105551,
+      "to_csr_s": 0.041066394000154105,
+      "solve_s": 82.99031955300052,
+      "serialize_s": 0.12792518799869868,
+      "serialized_bytes": 1668214,
+      "wall_s": 83.20492607800043,
+      "phase_timings": {
+        "components_s": 0.0021392230009951163,
+        "adjacency_s": 0.21474787999977707,
+        "laplacian_s": 82.76884152300045
+      },
+      "memory_estimate_mb": 10.564044952392578,
+      "peak_rss_mb": 772.18359375,
+      "baseline_rss_mb": 109.109375,
+      "max_residual": 9.650087152283537e-09,
+      "escalated_from": null,
+      "n_components": 1,
+      "warnings": [],
+      "failed_checks": [],
+      "accuracy": {},
+      "solvers": [
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.09608776399909402,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "SA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.10161999800038757,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 1,
+          "k": 1,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.01488488600080018,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LA",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 0.04559080399849336,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK)"
+        },
+        {
+          "which": "LM",
+          "converged": 6,
+          "k": 6,
+          "multiplicity_verified": true,
+          "nonconvergence": null,
+          "seconds": 82.69117561600069,
+          "solver": "scipy.sparse.linalg.eigsh (ARPACK) shift-invert"
+        }
+      ],
+      "subprocess_s": 84.03792573099963
+    },
+    {
+      "family": "heterogeneous",
+      "n": 10000,
+      "nnz": 59982,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 3815 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 124.8671875,
+      "subprocess_s": 0.8321131499997136
+    },
+    {
+      "family": "heterogeneous",
+      "n": 50000,
+      "mode": "auto",
+      "k": 6,
+      "status": "timeout",
+      "timeout_s": 300.0
+    },
+    {
+      "family": "heterogeneous",
+      "n": 50000,
+      "nnz": 299982,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 95367 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 190.03515625,
+      "subprocess_s": 1.287076832000821
+    },
+    {
+      "family": "heterogeneous",
+      "n": 200000,
+      "mode": "auto",
+      "k": 6,
+      "status": "timeout",
+      "timeout_s": 300.0
+    },
+    {
+      "family": "heterogeneous",
+      "n": 200000,
+      "nnz": 1199982,
+      "mode": "dense",
+      "k": 6,
+      "status": "refused",
+      "reason": "dense spectra need about 1525879 MiB, over the budget of 2048 MiB; refused before allocation; use mode='partial'",
+      "peak_rss_mb": 428.76953125,
+      "subprocess_s": 4.94339705099992
+    }
+  ],
+  "crossover": [
+    {
+      "family": "modular",
+      "n": 300,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 0.01954756300074223,
+      "peak_rss_mb": 116.37890625
+    },
+    {
+      "family": "modular",
+      "n": 300,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.04023815100117645,
+      "peak_rss_mb": 113.4296875
+    },
+    {
+      "family": "modular",
+      "n": 800,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 0.11777047000032326,
+      "peak_rss_mb": 140.890625
+    },
+    {
+      "family": "modular",
+      "n": 800,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.08966180000061286,
+      "peak_rss_mb": 116.3671875
+    },
+    {
+      "family": "modular",
+      "n": 1500,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 0.5847509989998798,
+      "peak_rss_mb": 206.54296875
+    },
+    {
+      "family": "modular",
+      "n": 1500,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.18332032499893103,
+      "peak_rss_mb": 121.79296875
+    },
+    {
+      "family": "modular",
+      "n": 2500,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 2.1722506179994525,
+      "peak_rss_mb": 364.54296875
+    },
+    {
+      "family": "modular",
+      "n": 2500,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.3553299830000469,
+      "peak_rss_mb": 133.9375
+    },
+    {
+      "family": "modular",
+      "n": 4000,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 6.841477555999518,
+      "peak_rss_mb": 743.98046875
+    },
+    {
+      "family": "modular",
+      "n": 4000,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 1.5277946799997153,
+      "peak_rss_mb": 174.0703125
+    },
+    {
+      "family": "heterogeneous",
+      "n": 300,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 0.03825106099975528,
+      "peak_rss_mb": 116.1953125
+    },
+    {
+      "family": "heterogeneous",
+      "n": 300,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.03569419300038135,
+      "peak_rss_mb": 113.59765625
+    },
+    {
+      "family": "heterogeneous",
+      "n": 800,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 0.12299666999933834,
+      "peak_rss_mb": 140.2109375
+    },
+    {
+      "family": "heterogeneous",
+      "n": 800,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.13075142399975448,
+      "peak_rss_mb": 117.21875
+    },
+    {
+      "family": "heterogeneous",
+      "n": 1500,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 0.501074043000699,
+      "peak_rss_mb": 205.078125
+    },
+    {
+      "family": "heterogeneous",
+      "n": 1500,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 0.5375016329999198,
+      "peak_rss_mb": 130.12890625
+    },
+    {
+      "family": "heterogeneous",
+      "n": 2500,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 1.6678162599982898,
+      "peak_rss_mb": 361.5859375
+    },
+    {
+      "family": "heterogeneous",
+      "n": 2500,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 1.4985085650005203,
+      "peak_rss_mb": 161.70703125
+    },
+    {
+      "family": "heterogeneous",
+      "n": 4000,
+      "mode": "dense",
+      "status": "ok",
+      "solve_s": 7.387157769000623,
+      "peak_rss_mb": 739.125
+    },
+    {
+      "family": "heterogeneous",
+      "n": 4000,
+      "mode": "partial",
+      "status": "ok",
+      "solve_s": 8.771541272999457,
+      "peak_rss_mb": 235.5390625
+    }
+  ]
+}

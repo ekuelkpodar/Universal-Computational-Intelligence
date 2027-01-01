@@ -14,27 +14,27 @@ from typing import Any, Literal
 
 import numpy as np
 import sympy as sp
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from scipy import optimize, stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.serialization import stable_hash, to_jsonable
 from ucip.engines._shared import as_array, downsample
 
 
 # ============================================================================= definition schema
-class Sensor(BaseModel):
+class Sensor(Spec):
     name: str = Field(..., pattern=r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
     expression: str = Field(..., max_length=500, description="observation h(x, p, u, t), e.g. 'x' or 'sqrt(x^2 + v^2)'")
     noise_std: float = Field(..., gt=0)
     unit: str | None = None
 
 
-class HealthThreshold(BaseModel):
+class HealthThreshold(Spec):
     name: str
     expression: str = Field(..., max_length=500, description="health indicator evaluated on the (estimated) state")
     min: float | None = None
@@ -42,14 +42,14 @@ class HealthThreshold(BaseModel):
     severity: Literal["info", "warning", "critical"] = "warning"
 
 
-class Asset(BaseModel):
+class Asset(Spec):
     id: str
     type: str = "asset"
     description: str = ""
     state_variables: list[str] = Field([], description="subset of the twin state variables belonging to this asset")
 
 
-class TwinDefinition(BaseModel):
+class TwinDefinition(Spec):
     """Versioned digital-twin definition (content-hashed)."""
 
     name: str = Field(..., max_length=200)
@@ -219,9 +219,9 @@ def _health_alerts(tw: _Twin, t: np.ndarray, X: np.ndarray) -> list[dict[str, An
 
 
 def _run_ekf(tw: _Twin, t: np.ndarray, Z: np.ndarray, x0: np.ndarray, P0: np.ndarray, max_step: float, alpha: float,
-             ctx) -> dict[str, Any]:
+             ctx, keep_cov: bool = False) -> dict[str, Any]:
     x, P = x0.copy(), P0.copy()
-    X, Pd, inn, nis, dofs = [], [], [], [], []
+    X, Pd, inn, nis, dofs, Ps = [], [], [], [], [], []
     tp = t[0]
     for k, tk in enumerate(t):
         if k % 200 == 0:
@@ -232,6 +232,8 @@ def _run_ekf(tw: _Twin, t: np.ndarray, Z: np.ndarray, x0: np.ndarray, P0: np.nda
         x, P = u["x"], u["P"]
         X.append(x.copy())
         Pd.append(np.diag(P).copy())
+        if keep_cov:
+            Ps.append(P.copy())
         inn.append(u["innovation"])
         nis.append(np.nan if u["nis"] is None else u["nis"])
         dofs.append(u["dof"])
@@ -240,7 +242,7 @@ def _run_ekf(tw: _Twin, t: np.ndarray, Z: np.ndarray, x0: np.ndarray, P0: np.nda
     thr = np.array([stats.chi2.ppf(1 - alpha, d) if d else np.nan for d in dofs_a])
     flags = np.where(np.isfinite(nis_a), nis_a > thr, False)
     return {"X": np.array(X), "P_diag": np.array(Pd), "innovations": np.array(inn), "nis": nis_a, "dof": dofs_a,
-            "nis_threshold": thr, "flags": flags, "x_final": x, "P_final": P}
+            "nis_threshold": thr, "flags": flags, "x_final": x, "P_final": P, "P_all": Ps if keep_cov else None}
 
 
 def _episodes(t: np.ndarray, flags: np.ndarray, min_consecutive: int) -> list[dict[str, Any]]:
@@ -281,7 +283,7 @@ class VersionInputs(TwinInputs):
     other: TwinDefinition | None = Field(None, description="second definition to diff against")
 
 
-class Fault(BaseModel):
+class Fault(Spec):
     type: Literal["sensor_bias", "sensor_drift", "sensor_stuck", "parameter_step", "sensor_noise_increase"]
     target: str = Field(..., description="sensor name (sensor faults) or parameter name (parameter_step)")
     magnitude: float = 0.0
@@ -299,7 +301,7 @@ class StreamInputs(TwinInputs):
 
 class AssimilationInputs(TwinInputs):
     t: list[float] = Field(..., min_length=1, max_length=200_000)
-    measurements: dict[str, list[float | None]]
+    measurements: dict[str, list[Obs | None]]
     x0: dict[str, float] | None = Field(None, description="initial estimate (default: twin initial_state)")
     P0_std: dict[str, float] | float = Field(1.0, description="initial state std (scalar or per state)")
     max_step: float = Field(0.01, gt=0, description="RK4 step for prediction between samples")
@@ -311,6 +313,8 @@ class ReplayInputs(AssimilationInputs):
     t_start: float | None = None
     t_end: float | None = None
     query_times: list[float] = Field([], max_length=1000, description="return the twin's belief (filtered estimate) at these times")
+    stale_after_s: float | None = Field(None, gt=0, description="a belief is stale when its last actual reading is older "
+                                        "than this; default 10 x the median interval between actual readings")
 
 
 class StepInputs(TwinInputs):
@@ -325,7 +329,7 @@ class StepInputs(TwinInputs):
 
 class CalibrationInputs(TwinInputs):
     t: list[float] = Field(..., min_length=3, max_length=100_000)
-    measurements: dict[str, list[float | None]]
+    measurements: dict[str, list[Obs | None]]
     fit_parameters: list[str] = Field(..., min_length=1, max_length=20)
     bounds: dict[str, tuple[float, float]] = {}
     fit_initial_state: list[str] = []
@@ -335,7 +339,7 @@ class CalibrationInputs(TwinInputs):
 
 class MaintenanceInputs(Inputs):
     t: list[float] = Field(..., min_length=5, max_length=100_000)
-    health_indicator: list[float]
+    health_indicator: list[Obs]
     failure_threshold: float
     direction: Literal["decreasing", "increasing"] = "decreasing"
     models: list[Literal["linear", "exponential"]] = ["linear", "exponential"]
@@ -344,7 +348,7 @@ class MaintenanceInputs(Inputs):
     horizon_factor: float = Field(20.0, gt=1, description="search for threshold crossing up to this multiple of the observed span")
 
 
-class Scenario(BaseModel):
+class Scenario(Spec):
     name: str
     parameters: dict[str, float] = {}
     inputs: dict[str, str] = {}
@@ -478,7 +482,7 @@ class DigitalTwinEngine(Engine):
 
     # ------------------------------------------------------------------ synthetic stream
     @algorithm("generate_sensor_stream", inputs=StreamInputs, capabilities=["synthetic_sensor_data", "fault_injection",
-               "simulation"], backend="RK4 / Euler-Maruyama (numpy)", deterministic=True,
+               "simulation"], backend="RK4 / Euler-Maruyama (numpy)", deterministic=False,
                assumptions=["Additive white Gaussian sensor noise; process noise as Brownian increments"])
     def generate_sensor_stream(self, p: StreamInputs, ctx) -> Out:
         """Simulate the true process and noisy sensor readings, optionally injecting faults at given times."""
@@ -548,11 +552,12 @@ class DigitalTwinEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ assimilation
-    def _ekf_common(self, p: AssimilationInputs, ctx, t: np.ndarray, Z: np.ndarray) -> tuple[_Twin, dict[str, Any]]:
+    def _ekf_common(self, p: AssimilationInputs, ctx, t: np.ndarray, Z: np.ndarray,
+                    keep_cov: bool = False) -> tuple[_Twin, dict[str, Any]]:
         tw = _Twin(p.twin)
         x0 = tw.x0 if p.x0 is None else np.array([p.x0[s] for s in tw.states], float)
         sd = np.array([p.P0_std.get(s, 1.0) for s in tw.states]) if isinstance(p.P0_std, dict) else np.full(tw.n, float(p.P0_std))
-        return tw, _run_ekf(tw, t, Z, x0, np.diag(sd**2), p.max_step, p.alpha, ctx)
+        return tw, _run_ekf(tw, t, Z, x0, np.diag(sd**2), p.max_step, p.alpha, ctx, keep_cov)
 
     def _ekf_outputs(self, p: AssimilationInputs, tw: _Twin, t: np.ndarray, Z: np.ndarray, r: dict[str, Any]) -> Out:
         X, Pd = r["X"], r["P_diag"]
@@ -619,6 +624,10 @@ class DigitalTwinEngine(Engine):
     def replay(self, p: ReplayInputs, ctx) -> Out:
         """Deterministically re-run estimation over a recorded sensor log (optionally a time window); returns a replay hash."""
         t = as_array(p.t, "t", 1)
+        if np.any(np.diff(t) < 0):
+            k = int(np.flatnonzero(np.diff(t) < 0)[0])
+            raise InputValidationError(f"t must be non-decreasing (t[{k + 1}] = {t[k + 1]} follows t[{k}] = {t[k]}); "
+                                       "a delayed reading must be placed at its own timestamp before replay")
         Z = _measurement_matrix(p.twin, t, p.measurements)
         sel = np.ones(t.size, bool)
         if p.t_start is not None:
@@ -628,20 +637,38 @@ class DigitalTwinEngine(Engine):
         if not sel.any():
             raise InputValidationError("no samples in the requested window")
         t, Z = t[sel], Z[sel]
-        tw, r = self._ekf_common(p, ctx, t, Z)
+        tw, r = self._ekf_common(p, ctx, t, Z, keep_cov=bool(p.query_times))
         out = self._ekf_outputs(p, tw, t, Z, r)
         out.outputs["replay_hash"] = stable_hash({"X": np.round(r["X"], 12), "P": np.round(r["P_diag"], 12)})
         out.outputs["definition_content_hash"] = stable_hash({k: v for k, v in to_jsonable(p.twin.model_dump()).items()
                                                               if k not in ("version", "metadata")})
         beliefs = []
+        observed = np.any(np.isfinite(np.asarray(Z, float)), axis=1)
+        t_obs = t[observed]
+        gaps = np.diff(t_obs)
+        stale_after = p.stale_after_s or (10.0 * float(np.median(gaps[gaps > 0])) if np.any(gaps > 0) else None)
+        n_stale = 0
         for q in p.query_times:
             k = int(np.searchsorted(t, q, side="right") - 1)
             if k < 0:
                 beliefs.append({"time": q, "state": None, "note": "before first sample"})
             else:
-                beliefs.append({"time": q, "as_of_sample_time": float(t[k]),
-                                "state": dict(zip(tw.states, r["X"][k].tolist(), strict=True)),
-                                "std": dict(zip(tw.states, np.sqrt(np.maximum(r["P_diag"][k], 0)).tolist(), strict=True))})
+                j = int(np.searchsorted(t_obs, q, side="right") - 1)
+                last = float(t_obs[j]) if j >= 0 else None
+                age = (q - last) if last is not None else None
+                stale = age is None or (stale_after is not None and age > stale_after)
+                n_stale += stale
+                xq, Pq = r["X"][k], r["P_all"][k]
+                if q > t[k]:  # predict forward from the last estimate to the query time (state and covariance)
+                    xq, Pq = tw.propagate(xq.copy(), Pq.copy(), float(t[k]), float(q), p.max_step)
+                beliefs.append({"time": q, "as_of_sample_time": float(t[k]), "propagated_s": float(q - t[k]),
+                                "last_reading_time": last,
+                                "seconds_since_last_reading": age, "stale_threshold_s": stale_after, "stale": stale,
+                                "state": dict(zip(tw.states, np.asarray(xq, float).tolist(), strict=True)),
+                                "std": dict(zip(tw.states, np.sqrt(np.maximum(np.diag(Pq), 0)).tolist(), strict=True))})
+        if n_stale:
+            out.warnings.append(f"{n_stale} of {len(p.query_times)} beliefs are stale: their last actual reading is older "
+                                f"than {stale_after} s (or there is none); the state is a prediction, not an estimate")
         out.outputs["beliefs"] = beliefs
         return out
 
@@ -734,7 +761,8 @@ class DigitalTwinEngine(Engine):
         theta0 = np.array([d.parameters[k] for k in p.fit_parameters] + [d.initial_state[s] for s in p.fit_initial_state])
         lo = np.array([p.bounds.get(k, (-np.inf, np.inf))[0] for k in p.fit_parameters] + [-np.inf] * len(p.fit_initial_state))
         hi = np.array([p.bounds.get(k, (-np.inf, np.inf))[1] for k in p.fit_parameters] + [np.inf] * len(p.fit_initial_state))
-        theta0 = np.clip(theta0, lo + 1e-12 * np.abs(lo), hi)
+        # nudge a start on a finite lower bound inside it; an infinite bound needs no nudge (-inf + 1e-12 * inf is nan)
+        theta0 = np.clip(theta0, np.where(np.isfinite(lo), lo + 1e-12 * np.abs(lo), lo), hi)
         sig = np.array([s.noise_std for s in d.sensors])
         mask = np.isfinite(Z)
         calls = [0]
@@ -790,7 +818,7 @@ class DigitalTwinEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ predictive maintenance
-    @algorithm("predictive_maintenance", inputs=MaintenanceInputs, capabilities=["predictive_maintenance",
+    @algorithm("predictive_maintenance", deterministic=False, inputs=MaintenanceInputs, capabilities=["predictive_maintenance",
                "remaining_useful_life", "degradation_modeling"], backend="scipy curve fitting + residual bootstrap",
                assumptions=["Degradation follows the fitted trend (linear or exponential) beyond the observed window",
                             "Residuals are exchangeable (no regime change)"])
@@ -942,7 +970,8 @@ class DigitalTwinEngine(Engine):
         out = Out({"status": status, "alerts": alerts, "n_alerts": len(alerts), "first_alert_time": first,
                    "per_sample_flags": int(r["flags"].sum()), "window_flags": int(win_flags.sum()),
                    "expected_false_alarms_per_sample_test": float(p.alpha * np.isfinite(r["nis"]).sum()),
-                   "per_sensor": per_sensor, "nis": r["nis"], "windowed_nis": win_stat, "t": t})
+                   "per_sensor": per_sensor, "nis": r["nis"], "windowed_nis": win_stat, "t": t},
+                  nan_means_missing={"nis", "windowed_nis"})  # NaN: no measurement / window not yet full
         out.assumptions.append(f"False-alarm probability per test = {p.alpha}; multiple testing over time inflates total false alarms.")
         tn, nn = downsample(t, np.nan_to_num(win_stat))
         out.visualizations.append(viz.line("Windowed NIS", tn, {"windowed NIS": nn}, "t", "sum NIS"))

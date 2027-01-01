@@ -8,8 +8,8 @@ from ucip.runtime.store import Store
 
 
 @pytest.fixture
-def store(tmp_path):
-    return Store(tmp_path)
+def store(tmp_path, isolated_database_url):
+    return Store(tmp_path, database_url=isolated_database_url)  # no records (or cache) from other tests
 
 
 def _ode_request(**kw):

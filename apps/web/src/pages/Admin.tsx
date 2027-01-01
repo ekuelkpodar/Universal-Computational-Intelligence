@@ -4,29 +4,7 @@ import { ApiError, del, get, post } from '../lib/api'
 import { fmtBytes, fmtTime } from '../lib/format'
 import { useEngines } from '../lib/queries'
 import type { Dict } from '../lib/types'
-import {
-  Badge,
-  Button,
-  Card,
-  CopyButton,
-  Dialog,
-  EmptyState,
-  ErrorBox,
-  Field,
-  Input,
-  KV,
-  Loading,
-  Mono,
-  Notice,
-  PageHeader,
-  Select,
-  TabPanel,
-  Table,
-  Tabs,
-  Td,
-  Th,
-  Tr,
-} from '../components/ui'
+import { Badge, Button, Card, CopyButton, Dialog, EmptyState, ErrorBox, Field, Input, KV, Loading, Mono, Notice, PageHeader, SearchInput, Select, Table, TabPanel, Tabs, Td, Th, Tr } from '../components/ui'
 
 interface AdminSettings {
   isolation: string
@@ -344,7 +322,7 @@ function AuditLog() {
   return (
     <div>
       <div className="mb-2 flex gap-2">
-        <Input className="w-72" placeholder="Filter actor, action, target…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <SearchInput className="w-72" placeholder="Filter actor, action, target…" value={filter} onChange={setFilter} />
         <Select className="w-32" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
           {[100, 200, 500, 1000].map((n) => (
             <option key={n} value={n}>

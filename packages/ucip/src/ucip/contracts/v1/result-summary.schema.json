@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ucip.local/contracts/v1/result-summary.schema.json",
+  "title": "UCIP result summary",
+  "version": "1.0.0",
+  "description": "Normalized evidence summary. Every value is copied from the stored run; missing values are null with a reason.",
+  "type": "object",
+  "required": [
+    "schema",
+    "run_id",
+    "status",
+    "legacy",
+    "warnings",
+    "policies",
+    "candidates",
+    "conflicts",
+    "reproducibility",
+    "jobs"
+  ],
+  "properties": {
+    "schema": {
+      "const": "ucip.result-summary/1"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "legacy": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "policies": {
+      "type": "object",
+      "required": [
+        "scoring"
+      ],
+      "properties": {
+        "scoring": {
+          "type": "string"
+        },
+        "promotion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selection": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "properties": {
+        "initialization": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "forecast": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "downsampled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "baseline": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "checks"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "required": [
+              "items",
+              "passed",
+              "failed",
+              "unavailable",
+              "missing"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "unavailable",
+                        "skipped"
+                      ]
+                    }
+                  }
+                }
+              },
+              "passed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unavailable": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "detail"
+        ]
+      }
+    },
+    "reproducibility": {
+      "type": "object",
+      "required": [
+        "status"
+      ]
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

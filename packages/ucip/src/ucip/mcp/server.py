@@ -55,7 +55,7 @@ def _summarize_job(job: dict[str, Any], fields: list[str] | None = None) -> dict
 def build_server(platform=None):
     from mcp.server.mcpserver import MCPServer
 
-    from ucip.core.access import Principal, can_read
+    from ucip.core.access import Principal, can_read, can_write
     from ucip.runtime.platform import Platform
 
     # the MCP client acts as the user "mcp": it sees its own records, unowned ones and anything shared with it
@@ -69,6 +69,12 @@ def build_server(platform=None):
     allowed = {e.strip() for e in os.environ.get("UCIP_MCP_ALLOWED_ENGINES", "").split(",") if e.strip()}
     max_timeout = float(os.environ.get("UCIP_MCP_MAX_TIMEOUT_S", "300"))
     data_dir = Path(os.environ.get("UCIP_MCP_DATA_DIR", Path.cwd())).resolve()
+
+    def visible(doc: dict[str, Any] | None, what: str, key: str) -> dict[str, Any]:
+        # the same read rule as the REST API; an invisible record reads as missing
+        if doc is None or not can_read(mcp_principal, doc):
+            raise KeyError(f"{what} {key} not found")
+        return doc
 
     def check_engine(engine_id: str) -> None:
         if allowed and engine_id not in allowed:
@@ -118,16 +124,18 @@ def build_server(platform=None):
 
     @srv.tool(description="Get status and (when finished) results of a job. Optionally select output fields.")
     def get_job(job_id: str, fields: list[str] | None = None) -> dict[str, Any]:
-        return _summarize_job(plat.jobs.get(job_id), fields)
+        return _summarize_job(visible(plat.store.jobs.get(job_id), "job", job_id), fields)
 
     @srv.tool(description="Cancel a queued or running job.")
     def cancel_job(job_id: str) -> dict[str, Any]:
+        if not can_write(mcp_principal, visible(plat.store.jobs.get(job_id), "job", job_id)):
+            raise PermissionError("only the job's owner can cancel it")
         return {"job_id": job_id, "status": plat.jobs.cancel(job_id)["status"]}
 
     @srv.tool(description="List registered datasets (id, name, modality, dimensions).")
     def list_datasets() -> list[dict[str, Any]]:
         return [{k: d.get(k) for k in ("id", "name", "modality", "dimensions", "domain", "license", "version")}
-                for d in plat.store.datasets.list(limit=200)]
+                for d in plat.store.datasets.list(limit=200) if can_read(mcp_principal, d)]
 
     @srv.tool(description="Register a dataset from a file inside the permitted data directory (UCIP_MCP_DATA_DIR).")
     def register_dataset(relative_path: str, name: str | None = None, license: str = "unspecified") -> dict[str, Any]:
@@ -169,10 +177,20 @@ def build_server(platform=None):
 
     @srv.tool(description="Get an investigation's stage results, candidate models, hypotheses and report.")
     def get_investigation(run_id: str) -> dict[str, Any]:
-        doc = plat.store.research_projects.get(run_id)
-        if doc is None:
-            raise KeyError(run_id)
+        doc = visible(plat.store.research_projects.get(run_id), "investigation", run_id)
         return _clip({k: doc.get(k) for k in ("id", "status", "stage", "stages", "hypothesis_ids", "report_markdown", "error")})
+
+    @srv.tool(description="Evidence summary of an investigation (ucip.result-summary/1): split timeline, policies, "
+                          "baseline, native errors, uncertainty, passed/missing checks, conflicts, reproducibility, jobs.")
+    def get_evidence_summary(run_id: str) -> dict[str, Any]:
+        from ucip.evidence.summary import summarize
+
+        doc = visible(plat.store.research_projects.get(run_id), "investigation", run_id)
+        reps = [r for r in plat.store.research_projects.list(kind="replication", limit=500)
+                if r.get("investigation_id") == run_id and can_read(mcp_principal, r)]
+        out = summarize(doc, replications=reps, optional_services=plat.optional_services())
+        out["series"] = {**out["series"], "observed": "omitted in MCP; use full_resolution_export", "predictions": "omitted"}
+        return _clip(out)
 
     @srv.tool(description="Compare runs in an experiment: parameters, status and validation per run.")
     def compare_experiment(experiment_id: str) -> dict[str, Any]:
@@ -183,7 +201,7 @@ def build_server(platform=None):
         return [{"id": h["id"], "statement": h["statement"], "status": h["status"], "origin": h.get("origin"),
                  "supporting": sum(e["kind"] == "supporting" for e in h["evidence"]),
                  "contradicting": sum(e["kind"] == "contradicting" for e in h["evidence"])}
-                for h in plat.store.hypotheses.list(status=status, limit=200)]
+                for h in plat.store.hypotheses.list(status=status, limit=200) if can_read(mcp_principal, h)]
 
     @srv.tool(description="Query the scientific knowledge graph with read-only SPARQL, or search entities by text.")
     def knowledge_query(sparql: str | None = None, search: str | None = None) -> dict[str, Any]:

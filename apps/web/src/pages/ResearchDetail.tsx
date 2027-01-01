@@ -41,9 +41,6 @@ function HypothesisDetail({ id }: { id: string }) {
   const evidence = (h.evidence as Dict[]) ?? []
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/research" className="hover:text-accent">Research</Link> / hypothesis {id}
-      </div>
       <PageHeader title={<span className="flex items-center gap-2">Hypothesis <StatusBadge status={String(h.status)} /></span>} subtitle={String(h.statement)} />
       <div className="grid gap-3 xl:grid-cols-2">
         <Card title="Definition">
@@ -103,7 +100,7 @@ function HypothesisDetail({ id }: { id: string }) {
                 <Td><Badge tone={e.kind === 'supporting' ? 'ok' : e.kind === 'contradicting' ? 'danger' : 'warn'}>{String(e.kind)}</Badge></Td>
                 <Td className="text-xs">{String(e.description)}</Td>
                 <Td mono>{String(e.metric ?? '—')}</Td>
-                <Td mono>{fmtNum(e.value as number | undefined)}</Td>
+                <Td num>{fmtNum(e.value as number | undefined)}</Td>
                 <Td className="text-xs">{String(e.quality)}</Td>
                 <Td className="text-xs">{String(e.source)}</Td>
                 <Td>{e.execution_id ? <Link className="font-mono text-xs text-accent" to={`/jobs/${String(e.execution_id)}`}>{String(e.execution_id).slice(-8)}</Link> : '—'}</Td>
@@ -163,9 +160,6 @@ function ProjectDetail({ id }: { id: string }) {
 
   return (
     <div>
-      <div className="mb-1 text-xs text-muted">
-        <Link to="/research" className="hover:text-accent">Research</Link> / {id}
-      </div>
       <PageHeader
         title={<span className="flex items-center gap-2">Research project <StatusBadge status={status} /></span>}
         subtitle={String(doc.question)}
@@ -305,12 +299,28 @@ function ProjectDetail({ id }: { id: string }) {
                   {((findings.reproducibility as Dict[]) ?? []).map((c, i) => (
                     <li key={i}>
                       <Link className="font-mono text-accent" to={`/jobs/${String(c.job_id)}`}>{String(c.job_id).slice(-8)}</Link> → <Link className="font-mono text-accent" to={`/jobs/${String(c.rerun_job_id)}`}>{String(c.rerun_job_id).slice(-8)}</Link>{' '}
-                      <Badge tone={c.identical_outputs ? 'ok' : 'warn'}>{c.identical_outputs ? 'identical outputs' : 'outputs differ'}</Badge>
+                      {c.verdict
+                        ? <Badge tone={c.verdict === 'exact' || c.verdict === 'numerically_equivalent' ? 'ok' : 'warn'}>{String(c.verdict).replace(/_/g, ' ')}</Badge>
+                        : <Badge tone={c.identical_outputs ? 'ok' : 'warn'}>{c.identical_outputs ? 'identical outputs' : 'outputs differ'}</Badge>}
+                      {c.claim ? <span className="ml-1 text-muted">claim <span className="font-mono">{String(c.claim).slice(-8)}</span> · chain audit {String(c.audit)}</span> : null}
                     </li>
                   ))}
                 </ul>
               )}
             </Card>
+            {(((findings.replay as Dict)?.investigations as Dict[]) ?? []).length > 0 && (
+              <Card title="Evidence-chain replay">
+                <ul className="space-y-1 text-xs">
+                  {(((findings.replay as Dict).investigations as Dict[]) ?? []).map((r, i) => (
+                    <li key={i}>
+                      <span className="font-mono">{String(r.investigation_id).slice(-8)}</span>: {Object.entries((r.summary as Dict) ?? {}).map(([k, v]) => `${k} ${String(v)}`).join(' · ')}
+                      {' · '}evidence recompute {String(((r.evidence_recompute as Dict) ?? {}).status ?? 'n/a')}
+                      <List items={((r.uncovered as Dict[]) ?? []).map((u) => `not covered: ${String(u.candidate)} (${String(u.cause)})`)} />
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
             <Card title="Safety notes"><List items={(findings.safety as string[]) ?? []} empty="None." /></Card>
             <Card title="Domain & literature"><JsonTree value={{ domain: findings.domain ?? null, literature: findings.literature ?? null }} /></Card>
           </div>

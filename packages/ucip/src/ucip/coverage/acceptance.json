@@ -1,0 +1,814 @@
+{
+  "schema": "ucip.acceptance-matrix/1",
+  "source": "UCIP Claude Code implementation brief, M8 table (review baseline)",
+  "notes": [
+    "review_status and review_algorithm_count are the review baseline; the registry reconciles them against the live catalog.",
+    "supported_range, known_failures and gaps are maintained by hand with the acceptance tests; required_tests must run and pass."
+  ],
+  "rows": [
+    {
+      "engine": "mathematical",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Sweep matrix condition numbers and precision. Compare backward error with a high-precision reference and warn on unstable forward estimates.",
+      "supported_range": "dense 6x6 matrices with cond 1e0-1e14, Hilbert 12x12, small singular and defective matrices; arbitrary precision 15-120 digits",
+      "known_failures": [],
+      "gaps": [
+        "no linear-solve algorithm, so solve backward error cannot be measured (inverse and factorization errors stand in)",
+        "float64 only: no extended or mixed-precision linear algebra to sweep",
+        "no engine-computed forward-error estimate; only the condition-number warning"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_mathematical.py::test_condition_sweep_backward_vs_forward_error_against_mpmath",
+        "tests/acceptance/test_accept_mathematical.py::test_ill_conditioned_singular_and_defective_are_flagged",
+        "tests/acceptance/test_accept_mathematical.py::test_precision_sweep_matches_mpmath"
+      ]
+    },
+    {
+      "engine": "numerical",
+      "review_status": "partial",
+      "review_algorithm_count": 9,
+      "proposed_test": "Keep E5 as an explicit unresolved case. Compare scaled tolerances, analytic Jacobians and sparse Jacobian structure against reference trajectories.",
+      "supported_range": "3-state stiff systems with stiffness ratio up to 1e5; Robertson on [0,40]; rtol 1e-6-1e-9, atol 1e-8-1e-14; E5 on [0,1e13]; Radau, BDF, LSODA",
+      "known_failures": [
+        "E5 (IVP test set) unresolved: Radau/BDF/LSODA report success but miss the reference by ~2e4-2e5 tolerance units; flagged by global_error_check"
+      ],
+      "gaps": [
+        "jac_sparsity is the structural pattern only (Radau, BDF); no user-supplied or LSODA banded pattern"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_numerical.py::test_e5_is_reported_as_unresolved",
+        "tests/acceptance/test_accept_numerical.py::test_e5_resolved_within_tolerance",
+        "tests/acceptance/test_accept_numerical.py::test_per_state_atol",
+        "tests/acceptance/test_accept_numerical.py::test_robertson_against_analytic_jacobian_reference",
+        "tests/acceptance/test_accept_numerical.py::test_scaled_tolerances_scale_the_solution",
+        "tests/acceptance/test_accept_numerical.py::test_stiff_linear_system_against_matrix_exponential",
+        "tests/acceptance/test_accept_numerical.py::test_structural_jacobian_sparsity",
+        "tests/acceptance/test_accept_numerical.py::test_symbolic_jacobian_is_exact_and_used"
+      ]
+    },
+    {
+      "engine": "statistical",
+      "review_status": "implemented",
+      "review_algorithm_count": 12,
+      "proposed_test": "Check interval coverage under heteroscedasticity and clustered observations. Report empirical coverage and Monte Carlo error.",
+      "supported_range": "OLS with one predictor; n=60 heteroscedastic and 30x10 clustered; 300-400 replications; level 0.95; HC3 and classical SE",
+      "known_failures": [],
+      "gaps": [
+        "no wild cluster bootstrap; HAC uses the Bartlett kernel only, with no automatic (data-driven) bandwidth",
+        "an exactly collinear design returns one minimum-norm solution; the non-identifiable coefficients are flagged, with no SE, p-value or interval"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_statistical.py::test_cluster_robust_standard_errors_match_the_sandwich",
+        "tests/acceptance/test_accept_statistical.py::test_coverage_under_clustered_observations",
+        "tests/acceptance/test_accept_statistical.py::test_coverage_under_heteroscedasticity",
+        "tests/acceptance/test_accept_statistical.py::test_degenerate_designs",
+        "tests/acceptance/test_accept_statistical.py::test_effect_sizes_match_their_definitions",
+        "tests/acceptance/test_accept_statistical.py::test_hc3_leverage_one_point_is_flagged",
+        "tests/acceptance/test_accept_statistical.py::test_heteroskedasticity_and_hac_sandwiches_match_closed_forms"
+      ]
+    },
+    {
+      "engine": "probability",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Compare multiple chains on a multimodal target. Require mixing diagnostics and effective sample size before summarizing uncertainty.",
+      "supported_range": "1-D two-component Gaussian mixtures (modes +-5, +-12); MH 4 chains x 6000 steps; emcee 16 walkers x 3000 steps",
+      "known_failures": [],
+      "gaps": [
+        "overdispersed starts (initial_spread, chain_initial) only in metropolis_hastings; emcee walkers start in a small ball around one point",
+        "no cross-run R-hat/ESS diagnostic in the engine",
+        "no tempering or SMC sampler for multimodal targets",
+        "the MH mode probe (local optimisation from 16 stratified starts) can miss modes; finding none proves nothing"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_probability.py::test_mixing_sampler_recovers_bimodal_moments",
+        "tests/acceptance/test_accept_probability.py::test_mode_probe_flags_stuck_chains_only_and_leaves_draws_unchanged",
+        "tests/acceptance/test_accept_probability.py::test_nonmixing_ensemble_is_flagged_and_invalid_settings_refused",
+        "tests/acceptance/test_accept_probability.py::test_runs_from_different_modes_disagree_when_not_mixing",
+        "tests/acceptance/test_accept_probability.py::test_single_run_flags_unvisited_mode",
+        "tests/acceptance/test_accept_probability.py::test_overdispersed_chain_starts_expose_unmixed_modes"
+      ]
+    },
+    {
+      "engine": "graph",
+      "review_status": "implemented",
+      "review_algorithm_count": 17,
+      "proposed_test": "Check residual norms, eigenvalue multiplicity and relabeling invariance against dense fixtures.",
+      "supported_range": "graphs of 1-128 nodes (weighted G(40,0.15), Q4, Q7, Petersen, K3,4); k 5-16 eigenvalues",
+      "known_failures": [],
+      "gaps": [
+        "acceptance tests cover spectral analysis, traversal, clustering, stats, shortest paths and centrality; communities, embeddings, partitioning and link prediction rely on unit tests",
+        "directed and signed policies not re-tested here"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_graph.py::test_centrality_closed_forms_and_pagerank_reference",
+        "tests/acceptance/test_accept_graph.py::test_clustering_coefficients_by_definition",
+        "tests/acceptance/test_accept_graph.py::test_degenerate_spectral_inputs",
+        "tests/acceptance/test_accept_graph.py::test_eigenvalue_multiplicities_match_closed_forms",
+        "tests/acceptance/test_accept_graph.py::test_graph_stats_reference_values",
+        "tests/acceptance/test_accept_graph.py::test_relabeling_and_reordering_invariance_weighted[dense]",
+        "tests/acceptance/test_accept_graph.py::test_relabeling_and_reordering_invariance_weighted[partial]",
+        "tests/acceptance/test_accept_graph.py::test_shortest_paths_with_negative_edges",
+        "tests/acceptance/test_accept_graph.py::test_traversal_orders_and_depths",
+        "tests/acceptance/test_accept_graph.py::test_weighted_spectra_and_residuals_match_dense_fixture[dense]",
+        "tests/acceptance/test_accept_graph.py::test_weighted_spectra_and_residuals_match_dense_fixture[partial]"
+      ]
+    },
+    {
+      "engine": "network_dynamics",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Replay an event stream at multiple window sizes. Confirm future edges never enter past feature snapshots.",
+      "supported_range": "streams up to 300 events on 12-17 nodes over t in [0,30]; windows 0.1-4",
+      "known_failures": [],
+      "gaps": [
+        "temporal_snapshots returns statistics, not edge lists; leakage checked through statistics",
+        "dynamic_communities and temporal_centrality not replayed for leakage"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_network_dynamics.py::test_decimal_window_boundaries_do_not_leak_future_events",
+        "tests/acceptance/test_accept_network_dynamics.py::test_events_before_t0_are_reported",
+        "tests/acceptance/test_accept_network_dynamics.py::test_future_events_never_enter_past_snapshots",
+        "tests/acceptance/test_accept_network_dynamics.py::test_invalid_streams_and_pre_t0_events",
+        "tests/acceptance/test_accept_network_dynamics.py::test_snapshots_match_brute_force_at_multiple_windows",
+        "tests/acceptance/test_accept_network_dynamics.py::test_stuart_landau_limit_cycle_and_amplitude_death",
+        "tests/acceptance/test_accept_network_dynamics.py::test_window_index_on_decimal_boundaries"
+      ]
+    },
+    {
+      "engine": "propagation",
+      "review_status": "implemented",
+      "review_algorithm_count": 14,
+      "proposed_test": "Compare small-graph outcomes with exact enumeration and pair intervention seeds. Report cascade-size distributions.",
+      "supported_range": "6-node directed graph with 8 edges, p 0.2-0.8, R=4000; Watts-Strogatz(200,6,0.1) with 40 paired runs",
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": [
+        "tests/acceptance/test_accept_propagation.py::test_cascade_boundaries_and_refusals",
+        "tests/acceptance/test_accept_propagation.py::test_cascade_size_distributions_match_exact_enumeration",
+        "tests/acceptance/test_accept_propagation.py::test_discrete_network_sir_matches_exact_enumeration",
+        "tests/acceptance/test_accept_propagation.py::test_paired_intervention_seeds"
+      ]
+    },
+    {
+      "engine": "simulation",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Test stable and overloaded queues. Report warm-up bias and confidence intervals across independent replications.",
+      "supported_range": "1-2 servers, rho 0.5-1.2, horizons 400-5000, warm-up 0-500, 3-400 replications, exponential and deterministic service",
+      "known_failures": [],
+      "gaps": [
+        "no automatic warm-up detection; residual warm-up bias (-0.80 at rho 0.9) only reported. MSER-5 was tried per replication and on the replication-averaged series and rejected: its truncation points were too unstable to warn on",
+        "CIs for overloaded queues are reported, labelled finite-horizon (estimand finite_horizon_mean), with a failed stable_queue check"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_simulation.py::test_mg1_matches_pollaczek_khinchine",
+        "tests/acceptance/test_accept_simulation.py::test_overload_is_flagged_for_every_service_distribution",
+        "tests/acceptance/test_accept_simulation.py::test_overloaded_and_critical_queues",
+        "tests/acceptance/test_accept_simulation.py::test_replication_interval_coverage",
+        "tests/acceptance/test_accept_simulation.py::test_stable_queues_match_theory_and_report_replication_cis",
+        "tests/acceptance/test_accept_simulation.py::test_warmup_bias_with_common_random_numbers"
+      ]
+    },
+    {
+      "engine": "agent_based",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Compare synchronous and asynchronous update rules over fixed seed sets. Quantify sensitivity to scheduler choice.",
+      "supported_range": "DeGroot cycle n=10 up to 500 steps; Schelling 20x20 torus density 0.9 threshold 0.5, 20 steps; prisoner's dilemma size 10-101; 6 seeds per comparison",
+      "known_failures": [],
+      "gaps": [
+        "scheduler-sensitivity statistic reported without a derived acceptance bound (no reference value)",
+        "voter-model and Deffuant scheduler comparisons not covered",
+        "batch_run cannot do common-random-numbers sync/async comparison",
+        "Mesa backend not exercised"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_agent_based.py::test_degroot_sync_matches_matrix_power_and_async_is_scheduler_sensitive",
+        "tests/acceptance/test_accept_agent_based.py::test_scheduler_edge_cases",
+        "tests/acceptance/test_accept_agent_based.py::test_schelling_sync_vs_async_paired_seed_set"
+      ]
+    },
+    {
+      "engine": "system_dynamics",
+      "review_status": "partial",
+      "review_algorithm_count": 7,
+      "proposed_test": "Verify mass balance and delay semantics under timestep refinement using a published reference model.",
+      "supported_range": "dt 0.125-0.5, horizons 20-150, delay order 1 and 3, T 4-9, Euler and RK4",
+      "known_failures": [],
+      "gaps": [
+        "published reference model not reproduced offline; analytic stock-flow models used instead",
+        "hidden delay stocks not exposed in outputs",
+        "non_negative clamp still creates material (now measured, per stock, for Euler and RK4; not tracked for adaptive RK45)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_system_dynamics.py::test_dt_not_dividing_horizon_is_refused",
+        "tests/acceptance/test_accept_system_dynamics.py::test_first_order_delay_exact_solution_and_refinement",
+        "tests/acceptance/test_accept_system_dynamics.py::test_non_negative_clamp_is_flagged_and_empty_horizon_rejected",
+        "tests/acceptance/test_accept_system_dynamics.py::test_third_order_delay_mass_balance_and_steady_state_semantics",
+        "tests/acceptance/test_accept_system_dynamics.py::test_non_negative_material_created_is_accounted"
+      ]
+    },
+    {
+      "engine": "optimization",
+      "review_status": "implemented",
+      "review_algorithm_count": 15,
+      "proposed_test": "Check feasibility, dual bounds, objective gaps and timeouts independently. Separate feasible from certified optimal.",
+      "supported_range": "MILP 3 vars bounds [0,4]; LP 4x6 dense; markshare 4x30 binaries with 0.2 s limit; TSP n=8",
+      "known_failures": [],
+      "gaps": [
+        "convex, NLP and global-optimisation time limits not separately tested (LP/MILP and CP-SAT/job-shop are)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_optimization.py::test_infeasible_unbounded_and_certified_vs_heuristic_tour",
+        "tests/acceptance/test_accept_optimization.py::test_lp_duals_are_an_independent_optimality_certificate",
+        "tests/acceptance/test_accept_optimization.py::test_small_milp_matches_exhaustive_enumeration",
+        "tests/acceptance/test_accept_optimization.py::test_time_limit_separates_feasible_from_certified",
+        "tests/acceptance/test_accept_optimization.py::test_time_limited_lp_reports_no_objective",
+        "tests/acceptance/test_accept_optimization.py::test_time_limited_milp_reports_its_gap",
+        "tests/acceptance/test_accept_optimization.py::test_cp_sat_time_limits_are_reported"
+      ]
+    },
+    {
+      "engine": "decision",
+      "review_status": "implemented",
+      "review_algorithm_count": 10,
+      "proposed_test": "Compare small policies with exhaustive enumeration and quantify regret under misspecified transition probabilities.",
+      "supported_range": "2-3 actions, 3-4 states, gamma 0-0.9, misspecification eps 0-1",
+      "known_failures": [],
+      "gaps": [
+        "POMDP compared with exact value iteration for 2-state problems only (tiger and random); no exact reference for 3 or more states",
+        "no robust-MDP algorithm: regret is quantified, not minimised"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_decision.py::test_mdp_degenerate_and_invalid_inputs",
+        "tests/acceptance/test_accept_decision.py::test_mdp_optimum_matches_exhaustive_policy_enumeration",
+        "tests/acceptance/test_accept_decision.py::test_pomdp_bounds_bracket_the_exact_value",
+        "tests/acceptance/test_accept_decision.py::test_regret_under_misspecified_transitions"
+      ]
+    },
+    {
+      "engine": "causal",
+      "review_status": "implemented",
+      "review_algorithm_count": 14,
+      "proposed_test": "Separate ATE and ATT. Record identification assumptions and test overlap failure, negative controls and latent confounding simulations.",
+      "supported_range": "n 1000-3000, 1-2 covariates, binary treatment, linear/logistic models, propensity clip 0.01",
+      "known_failures": [],
+      "gaps": [
+        "overlap trimming is a fixed threshold (no data-driven Crump optimal threshold, no overlap weights)",
+        "no dedicated negative-control estimator",
+        "percentile-bootstrap intervals undercover mildly (0.92-0.947 for nominal 0.95); no BCa or influence-function intervals for RA/IPW"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_causal.py::test_ate_and_att_match_independent_computation",
+        "tests/acceptance/test_accept_causal.py::test_bootstrap_interval_coverage",
+        "tests/acceptance/test_accept_causal.py::test_latent_confounding_and_negative_control",
+        "tests/acceptance/test_accept_causal.py::test_overlap_failure_is_flagged",
+        "tests/acceptance/test_accept_causal.py::test_propensity_trimming_targets_the_overlap_population"
+      ]
+    },
+    {
+      "engine": "forecasting",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Backtest rolling origins by horizon against seasonal naive forecasts. Report interval coverage and error by regime.",
+      "supported_range": "series length 300-600, m=12, h 12-18, 20-26 origins, noise sigma 1 and 4, level 0.95",
+      "known_failures": [],
+      "gaps": [
+        "no regime-aware reporting; regimes backtested as separate segments",
+        "ETS/ARIMA backtests not repeated here",
+        "conformal coverage under regime change not asserted"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_forecasting.py::test_degenerate_series",
+        "tests/acceptance/test_accept_forecasting.py::test_error_and_coverage_by_regime",
+        "tests/acceptance/test_accept_forecasting.py::test_rolling_origin_by_horizon_matches_independent_backtest"
+      ]
+    },
+    {
+      "engine": "temporal",
+      "review_status": "implemented",
+      "review_algorithm_count": 13,
+      "proposed_test": "Test duplicates, time zones, daylight-saving transitions and late observations with point-in-time joins.",
+      "supported_range": "25-30 row tables; half-hourly series around 2024 DST transitions (America/New_York); tolerance 120 min; arrival delays 0-90 min",
+      "known_failures": [],
+      "gaps": [
+        "no bitemporal (event vs knowledge time) join"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_temporal.py::test_interval_seconds_have_correct_units",
+        "tests/acceptance/test_accept_temporal.py::test_join_with_duplicate_right_times_is_order_invariant_or_flagged",
+        "tests/acceptance/test_accept_temporal.py::test_naive_local_times_and_duplicates_are_flagged",
+        "tests/acceptance/test_accept_temporal.py::test_named_time_zones",
+        "tests/acceptance/test_accept_temporal.py::test_offsets_are_representation_invariant_across_dst",
+        "tests/acceptance/test_accept_temporal.py::test_point_in_time_join_matches_brute_force_across_dst",
+        "tests/acceptance/test_accept_temporal.py::test_seconds_between_is_independent_of_the_index_unit"
+      ]
+    },
+    {
+      "engine": "spatial",
+      "review_status": "implemented",
+      "review_algorithm_count": 13,
+      "proposed_test": "Round-trip coordinate transforms near projection limits and the antimeridian. Report units and invalid regions.",
+      "supported_range": "EPSG:4326 to 3857/3031/32760/32632/2263/32118; lat up to +-85.0511 (Mercator), -89.9999 (polar); lon +-180",
+      "known_failures": [],
+      "gaps": [
+        "datum-grid transformations not exercised"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_spatial.py::test_auto_utm_zone_across_antimeridian",
+        "tests/acceptance/test_accept_spatial.py::test_exact_pole_round_trip_compares_positions",
+        "tests/acceptance/test_accept_spatial.py::test_invalid_coordinates_and_regions",
+        "tests/acceptance/test_accept_spatial.py::test_points_outside_area_of_use_are_flagged",
+        "tests/acceptance/test_accept_spatial.py::test_units_and_antimeridian_geodesic_invariance",
+        "tests/acceptance/test_accept_spatial.py::test_web_mercator_limits_and_antimeridian_round_trip"
+      ]
+    },
+    {
+      "engine": "machine_learning",
+      "review_status": "implemented",
+      "review_algorithm_count": 6,
+      "proposed_test": "Add entity-disjoint nested evaluation and training-only preprocessing. Confirm duplicate records cannot cross folds.",
+      "supported_range": "regression 80-90 rows x 3 features, scales 1e-2-1e4; kNN k 3-4, 4-5 folds; classification 300 rows (100 entities x 3 duplicates)",
+      "known_failures": [],
+      "gaps": [
+        "nested CV only in hyperparameter_search (not model_selection)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_machine_learning.py::test_affine_feature_rescaling_invariance",
+        "tests/acceptance/test_accept_machine_learning.py::test_degenerate_supervised_inputs_rejected",
+        "tests/acceptance/test_accept_machine_learning.py::test_duplicate_records_cannot_cross_folds",
+        "tests/acceptance/test_accept_machine_learning.py::test_explicit_groups_and_allow_policy",
+        "tests/acceptance/test_accept_machine_learning.py::test_nested_cv_removes_selection_optimism",
+        "tests/acceptance/test_accept_machine_learning.py::test_preprocessing_is_fitted_on_training_folds_only",
+        "tests/acceptance/test_accept_machine_learning.py::test_selection_and_search_keep_duplicates_in_one_fold"
+      ]
+    },
+    {
+      "engine": "knowledge_graph",
+      "review_status": "partial",
+      "review_algorithm_count": 12,
+      "proposed_test": "Version vocabularies and validate shape constraints. Rebuild a named graph from the run bundle and compare query results.",
+      "supported_range": "UCIP ontology 0.2.0 with 5 SHACL shapes; 30-node SHACL test graph with and without RDFS inference; one exported bundle (23 files, 15 jobs)",
+      "known_failures": [],
+      "gaps": [
+        "named graphs (TriG, N-Quads) only in build_graph and sparql_query; inference, SHACL and the other algorithms refuse them",
+        "bundle metadata references the remote RO-Crate context; the test substitutes a local context",
+        "no API to load a bundle into the engine",
+        "version headers are checked within one graph; no comparison of two versions' contents (added/removed terms)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_knowledge_graph.py::test_named_graph_format_and_degenerate_inputs",
+        "tests/acceptance/test_accept_knowledge_graph.py::test_named_graphs_round_trip_and_query",
+        "tests/acceptance/test_accept_knowledge_graph.py::test_ontology_version_iri_and_prior_version_checks",
+        "tests/acceptance/test_accept_knowledge_graph.py::test_rebuild_graph_from_run_bundle_and_compare_queries",
+        "tests/acceptance/test_accept_knowledge_graph.py::test_shape_constraints_flag_exactly_the_constructed_violators",
+        "tests/acceptance/test_accept_knowledge_graph.py::test_vocabulary_version_and_shapes_use_declared_terms"
+      ]
+    },
+    {
+      "engine": "reasoning",
+      "review_status": "partial",
+      "review_algorithm_count": 8,
+      "proposed_test": "Test inconsistent premises and unsupported operators. Keep unknown outcomes separate from false conclusions.",
+      "supported_range": "propositional formulas over 4 atoms, depth <= 2, 1-3 premises; QF nonlinear integer arithmetic with 3 variables and 200 ms timeout; linear integer arithmetic",
+      "known_failures": [],
+      "gaps": [],
+      "required_tests": [
+        "tests/acceptance/test_accept_reasoning.py::test_entailment_verdicts_match_truth_table",
+        "tests/acceptance/test_accept_reasoning.py::test_inconsistent_premises_are_not_conclusions",
+        "tests/acceptance/test_accept_reasoning.py::test_unknown_is_kept_separate_from_false",
+        "tests/acceptance/test_accept_reasoning.py::test_unsupported_operators_rejected"
+      ]
+    },
+    {
+      "engine": "complexity_analysis",
+      "review_status": "implemented",
+      "review_algorithm_count": 15,
+      "proposed_test": "Compare finite-size estimates on periodic, chaotic and noisy series against matched surrogate data.",
+      "supported_range": "series of 512-4096 points; 19-99 surrogates; permutation order 3",
+      "known_failures": [],
+      "gaps": [
+        "surrogate_test offers only the time-reversal asymmetry statistic",
+        "finite-size refinement checked only for permutation entropy (not Lyapunov, correlation dimension or DFA)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_complexity_analysis.py::test_assess_dynamics_classifies_known_regimes",
+        "tests/acceptance/test_accept_complexity_analysis.py::test_degenerate_series_rejected",
+        "tests/acceptance/test_accept_complexity_analysis.py::test_permutation_entropy_finite_size_against_surrogates",
+        "tests/acceptance/test_accept_complexity_analysis.py::test_surrogate_decision_matches_independent_surrogates",
+        "tests/acceptance/test_accept_complexity_analysis.py::test_surrogate_test_affine_equivariance"
+      ]
+    },
+    {
+      "engine": "resilience",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Compare restoration ordering with exact small-instance schedules under identical resource bounds.",
+      "supported_range": "graphs of 8-18 nodes, 6-7 damaged nodes, 1-7 crews",
+      "known_failures": [],
+      "gaps": [
+        "exact scheduling only up to 12 damaged nodes (dynamic programming over restored sets); no MILP for larger instances",
+        "resource bounds are identical crew counts only (no durations, costs or travel)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_resilience.py::test_demand_restoration_against_exact_optimum",
+        "tests/acceptance/test_accept_resilience.py::test_demand_restoration_attains_exact_optimum",
+        "tests/acceptance/test_accept_resilience.py::test_exact_schedule_matches_enumeration[1]",
+        "tests/acceptance/test_accept_resilience.py::test_exact_schedule_matches_enumeration[2]",
+        "tests/acceptance/test_accept_resilience.py::test_exact_schedule_matches_enumeration[3]",
+        "tests/acceptance/test_accept_resilience.py::test_restoration_bounded_by_exact_schedule[1]",
+        "tests/acceptance/test_accept_resilience.py::test_restoration_bounded_by_exact_schedule[2]",
+        "tests/acceptance/test_accept_resilience.py::test_restoration_bounded_by_exact_schedule[3]",
+        "tests/acceptance/test_accept_resilience.py::test_restoration_degenerate_bounds",
+        "tests/acceptance/test_accept_resilience.py::test_restoration_invariant_under_relabelling"
+      ]
+    },
+    {
+      "engine": "uncertainty",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Propagate correlated inputs and verify empirical interval coverage against analytic cases.",
+      "supported_range": "2-3 inputs, rho -0.8-0.9, 200k samples, levels 0.90 and 0.95; bootstrap n=60 x 1000 resamples x 300 replications",
+      "known_failures": [],
+      "gaps": [
+        "copula imposes rank correlation, not Pearson correlation, for non-normal marginals",
+        "polynomial_chaos accepts independent inputs only; aleatoric_epistemic coverage not tested"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_uncertainty.py::test_bootstrap_interval_empirical_coverage",
+        "tests/acceptance/test_accept_uncertainty.py::test_copula_dependence_for_non_normal_marginals",
+        "tests/acceptance/test_accept_uncertainty.py::test_correlated_linear_interval_coverage",
+        "tests/acceptance/test_accept_uncertainty.py::test_correlated_lognormal_interval_and_linearization_flag",
+        "tests/acceptance/test_accept_uncertainty.py::test_invalid_correlation_structures"
+      ]
+    },
+    {
+      "engine": "digital_twin",
+      "review_status": "partial",
+      "review_algorithm_count": 11,
+      "proposed_test": "Replay recorded synthetic telemetry with delayed and missing readings. Require a stale-state warning and validated recalibration.",
+      "supported_range": "2-state linear oscillator, sample_dt 0.05, logs 4-30 s, 25-30% missing readings and 1-3 s outages; 2 bounded calibration parameters",
+      "known_failures": [],
+      "gaps": [
+        "replay rejects out-of-order readings; it does not reorder them or model measurement delay"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_digital_twin.py::test_assimilate_refuses_out_of_order_readings",
+        "tests/acceptance/test_accept_digital_twin.py::test_beliefs_are_propagated_to_the_query_time",
+        "tests/acceptance/test_accept_digital_twin.py::test_delayed_out_of_order_reading",
+        "tests/acceptance/test_accept_digital_twin.py::test_missing_reading_equals_dropped_row",
+        "tests/acceptance/test_accept_digital_twin.py::test_recalibration_fitting_initial_state",
+        "tests/acceptance/test_accept_digital_twin.py::test_replay_with_missing_readings_matches_exact_kalman",
+        "tests/acceptance/test_accept_digital_twin.py::test_stale_state_warning_after_outage",
+        "tests/acceptance/test_accept_digital_twin.py::test_validated_recalibration_with_missing_readings"
+      ]
+    },
+    {
+      "engine": "visualization",
+      "review_status": "partial",
+      "review_algorithm_count": 19,
+      "proposed_test": "Verify displayed points, axes and units against stored results after downsampling. Include accessible tabular alternatives.",
+      "supported_range": "time_series n 100-12345 with max_points 100-500; statistical_chart 3 groups; uncertainty_band 200 members x 60 points; render with 25000-point traces",
+      "known_failures": [],
+      "gaps": [
+        "units are free-text axis labels, not structured metadata",
+        "line downsampling keeps per-bucket min/max and gaps, not LTTB; the shape between extremes is simplified",
+        "rendered PNG/SVG points not verified",
+        "no alt-text fields; table alternatives exist only for some builders"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_visualization.py::test_downsampling_boundaries_and_warnings",
+        "tests/acceptance/test_accept_visualization.py::test_heatmap_values_and_validation",
+        "tests/acceptance/test_accept_visualization.py::test_statistical_chart_table_alternative_matches_independent_summary",
+        "tests/acceptance/test_accept_visualization.py::test_time_series_displayed_points_match_stored",
+        "tests/acceptance/test_accept_visualization.py::test_time_series_has_tabular_alternative",
+        "tests/acceptance/test_accept_visualization.py::test_uncertainty_band_display_and_coverage"
+      ]
+    },
+    {
+      "engine": "experimentation",
+      "review_status": "partial",
+      "review_algorithm_count": 6,
+      "proposed_test": "Freeze the experiment plan and distinguish planned from exploratory comparisons. Reproduce the full trial ledger.",
+      "supported_range": "2-factor 2-level full factorial, 4-8 repetitions, noise sd 0.5, common random numbers on and off",
+      "known_failures": [],
+      "gaps": [
+        "no frozen or pre-registered plan object and no planned vs exploratory labelling; only the baseline family is Holm-adjusted",
+        "no persistent ledger store or replay API",
+        "only full-factorial designs audited (no LHS/Sobol/HPO ledgers)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_experimentation.py::test_full_trial_ledger_is_reproducible_row_by_row",
+        "tests/acceptance/test_accept_experimentation.py::test_invalid_plans_and_degraded_ledgers_are_flagged",
+        "tests/acceptance/test_accept_experimentation.py::test_plan_frozen_before_outcomes_and_planned_comparisons"
+      ]
+    },
+    {
+      "engine": "symbolic_computing",
+      "review_status": "implemented",
+      "review_algorithm_count": 10,
+      "proposed_test": "Test domain restrictions, singularities and extraneous roots with symbolic and numeric cross-checks.",
+      "supported_range": "single-variable radical, logarithmic and rational equations; limits at 0 and 1; definite integrals on [-1,1] and [0,1]; series order 4",
+      "known_failures": [],
+      "gaps": [
+        "symbol assumptions limited to sign, nonzero and integer (no rational, prime, finite or bound intervals); dimensional_analysis ignores them"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_symbolic_computing.py::test_extraneous_root_of_squared_radical_is_rejected",
+        "tests/acceptance/test_accept_symbolic_computing.py::test_integrals_through_singularities_and_laurent_series",
+        "tests/acceptance/test_accept_symbolic_computing.py::test_log_equation_real_domain_excludes_extraneous_root",
+        "tests/acceptance/test_accept_symbolic_computing.py::test_oscillatory_singularity_limit_does_not_exist",
+        "tests/acceptance/test_accept_symbolic_computing.py::test_singular_points_are_excluded_and_flagged",
+        "tests/acceptance/test_accept_symbolic_computing.py::test_symbol_assumptions"
+      ]
+    },
+    {
+      "engine": "information_theory",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Measure finite-sample bias on independent and known-dependent variables across estimator settings.",
+      "supported_range": "discrete alphabets K 4-8, n 24-50000, 30-600 replicates; KSG k in {2,4,8} at n=400",
+      "known_failures": [],
+      "gaps": [
+        "finite-sample bias of transfer entropy and PID not covered",
+        "no bias corrections beyond Miller-Madow"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_information_theory.py::test_binned_mi_on_continuous_data_bias_sweep",
+        "tests/acceptance/test_accept_information_theory.py::test_degenerate_and_undersampled_inputs",
+        "tests/acceptance/test_accept_information_theory.py::test_estimator_settings_are_consistent",
+        "tests/acceptance/test_accept_information_theory.py::test_finite_sample_bias_known_dependent_variables",
+        "tests/acceptance/test_accept_information_theory.py::test_finite_sample_mi_bias_independent_variables"
+      ]
+    },
+    {
+      "engine": "signal_processing",
+      "review_status": "implemented",
+      "review_algorithm_count": 11,
+      "proposed_test": "Recover planted frequencies under noise and missing observations. Check aliasing and boundary effects.",
+      "supported_range": "fs 1 kHz, 1000-4000 samples, tones 37-1900 Hz, noise sd 1, 15% missing (imputed in the test), five windows",
+      "known_failures": [],
+      "gaps": [
+        "missing observations handled only by lomb_scargle (drop + uneven-sampling periodogram); the uniform-grid algorithms still reject NaN",
+        "edge-transient span uses a 1e-3 impulse-response envelope; the edge samples themselves are only flagged, not corrected"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_signal_processing.py::test_aliasing_of_undersampled_tones",
+        "tests/acceptance/test_accept_signal_processing.py::test_boundary_effects_spectral_leakage_and_windows",
+        "tests/acceptance/test_accept_signal_processing.py::test_filter_edge_transients_and_padding",
+        "tests/acceptance/test_accept_signal_processing.py::test_lomb_scargle_on_uneven_sampling_with_gaps",
+        "tests/acceptance/test_accept_signal_processing.py::test_missing_values_boundaries_and_degenerate_signals",
+        "tests/acceptance/test_accept_signal_processing.py::test_planted_frequencies_recovered_under_noise_and_gaps"
+      ]
+    },
+    {
+      "engine": "control_systems",
+      "review_status": "partial",
+      "review_algorithm_count": 14,
+      "proposed_test": "Compare analytical and simulated closed-loop responses under bounded disturbances and saturation in simulation.",
+      "supported_range": "first-order SISO plants, kp 0.5-10, ki 3; bounded disturbances |d|<=1 up to 20 s; MPC on a double integrator, |u|<=1 (simulation only)",
+      "known_failures": [],
+      "gaps": [
+        "pid_simulation saturation is time-stepped (first order in dt); no rate limits, measurement noise or setpoint weighting",
+        "no nonlinear plant simulation"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_control_systems.py::test_actuator_saturation_and_anti_windup",
+        "tests/acceptance/test_accept_control_systems.py::test_bounded_disturbance_response_and_bounds",
+        "tests/acceptance/test_accept_control_systems.py::test_closed_loop_step_matches_analytical_solution",
+        "tests/acceptance/test_accept_control_systems.py::test_mpc_saturation_and_disturbance_offset",
+        "tests/acceptance/test_accept_control_systems.py::test_unstable_infeasible_and_invalid_loops_are_flagged"
+      ]
+    },
+    {
+      "engine": "game_theory",
+      "review_status": "partial",
+      "review_algorithm_count": 11,
+      "proposed_test": "Verify regret bounds on mixed strategies, multiple equilibria and degenerate payoffs.",
+      "supported_range": "bimatrix games 2x2-4x4; fictitious play 200-20000 iterations",
+      "known_failures": [],
+      "gaps": [
+        "no-regret learning is full-information Hedge only (no bandit feedback, no swap regret)",
+        "continua of equilibria in degenerate games cannot be represented"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_game_theory.py::test_all_zero_game_vertex_enumeration",
+        "tests/acceptance/test_accept_game_theory.py::test_degenerate_payoffs_are_flagged",
+        "tests/acceptance/test_accept_game_theory.py::test_hedge_regret_bound_and_zero_sum_convergence",
+        "tests/acceptance/test_accept_game_theory.py::test_invariances_value_formula_and_learning_regret",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[0]",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[1]",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[2]",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[3]",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[4]",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[5]",
+        "tests/acceptance/test_accept_game_theory.py::test_mixed_equilibria_match_brute_force_with_zero_regret[6]",
+        "tests/acceptance/test_accept_game_theory.py::test_multiple_equilibria_of_coordination_game",
+        "tests/acceptance/test_accept_game_theory.py::test_support_enumeration_finds_all_equilibria_of_generic_games[1]",
+        "tests/acceptance/test_accept_game_theory.py::test_support_enumeration_finds_all_equilibria_of_generic_games[4]",
+        "tests/acceptance/test_accept_game_theory.py::test_support_enumeration_finds_all_equilibria_of_generic_games[6]"
+      ]
+    },
+    {
+      "engine": "topological",
+      "review_status": "partial",
+      "review_algorithm_count": 10,
+      "proposed_test": "Check known Betti numbers, stability under perturbations and approximation errors under subsampling.",
+      "supported_range": "2-D and 3-D point clouds of 1-300 points, maxdim 1-2, perturbation eps 0.01-0.1, subsamples 20-160",
+      "known_failures": [],
+      "gaps": [
+        "no approximate complexes (witness, alpha, sparse Rips); approximation error tested as subsampling error only",
+        "torus Betti numbers not tested (maxdim 2 capped at 400 points)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_topological.py::test_degenerate_point_clouds_and_truncation",
+        "tests/acceptance/test_accept_topological.py::test_known_betti_numbers_and_h0_equals_mst",
+        "tests/acceptance/test_accept_topological.py::test_stability_under_perturbations",
+        "tests/acceptance/test_accept_topological.py::test_subsampling_approximation_error"
+      ]
+    },
+    {
+      "engine": "multiscale",
+      "review_status": "partial",
+      "review_algorithm_count": 11,
+      "proposed_test": "Audit conservation across coupled scales and repeat at smaller synchronization steps.",
+      "supported_range": "HMM K=5000, macro_dt 1.0-0.25, 1000 replicates; hierarchy 300->12->3; 3000 particles on 8^2-32^2 grids",
+      "known_failures": [],
+      "gaps": [
+        "no conservation audit of the coupled micro-macro time stepping (the HMM model is not conservative); conservation audited on spatial and hierarchical couplings",
+        "model_coupling audited under tolerance refinement on scalar linear loops only; its error bound is an estimate from the last two steps (exact for a linear contraction, conservative for an oscillating one)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_multiscale.py::test_conservation_across_hierarchical_scales",
+        "tests/acceptance/test_accept_multiscale.py::test_hmm_refinement_of_synchronization_step",
+        "tests/acceptance/test_accept_multiscale.py::test_particle_field_conservation_under_grid_refinement",
+        "tests/acceptance/test_accept_multiscale.py::test_scale_coupling_edge_cases",
+        "tests/acceptance/test_accept_multiscale.py::test_model_coupling_fixed_point_under_tolerance_refinement"
+      ]
+    },
+    {
+      "engine": "stochastic_processes",
+      "review_status": "implemented",
+      "review_algorithm_count": 12,
+      "proposed_test": "Check weak and strong convergence separately using paired paths and analytical moments.",
+      "supported_range": "GBM mu 0.05-2.0, sigma 0.2-0.5, T=1, 8-128 steps, 5000-20000 paths, Euler-Maruyama and Milstein",
+      "known_failures": [],
+      "gaps": [
+        "weak error checked through the first two moments only (no general test functions)",
+        "scalar SDEs only (Ito, or Stratonovich by drift conversion); no multidimensional or commutative-noise systems"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_stochastic_processes.py::test_divergence_flagged_and_invalid_inputs_rejected",
+        "tests/acceptance/test_accept_stochastic_processes.py::test_stratonovich_interpretation",
+        "tests/acceptance/test_accept_stochastic_processes.py::test_strong_convergence_with_paired_paths",
+        "tests/acceptance/test_accept_stochastic_processes.py::test_weak_convergence_matches_analytical_em_moments",
+        "tests/acceptance/test_accept_stochastic_processes.py::test_weak_convergence_of_the_second_moment"
+      ]
+    },
+    {
+      "engine": "anomaly_detection",
+      "review_status": "implemented",
+      "review_algorithm_count": 10,
+      "proposed_test": "Assess event-level detection, delay and false alarms under benign regime shifts and missing data.",
+      "supported_range": "Gaussian series length 200-50000, shifts 1 and 5 SD, ramp 3 SD over 1000 steps, CUSUM k=0.5 h=5, EWMA alpha 0.05",
+      "known_failures": [],
+      "gaps": [
+        "the event tolerance window (event_tolerance) is available on time_series_anomalies and streaming_detector only; with missing='skip' events are runs over observed indices",
+        "missing values supported (missing='skip') only in statistical_outliers and rolling_robust_z; multivariate, STL and other detectors still require complete data",
+        "fixed-reference CUSUM reports benign level drift as sustained alarms (documented)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_anomaly_detection.py::test_benign_regime_shifts",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_cusum_events_delay_and_false_alarm_rate",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_event_level_metrics",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_data_and_short_series_are_rejected",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_missing_values_are_skipped_not_scored",
+        "tests/acceptance/test_accept_anomaly_detection.py::test_event_detection_tolerance_window"
+      ]
+    },
+    {
+      "engine": "sensitivity_analysis",
+      "review_status": "implemented",
+      "review_algorithm_count": 4,
+      "proposed_test": "Recheck FAST and Sobol on analytical cases across sample sizes. Reject unsupported dependent-input assumptions.",
+      "supported_range": "2-3 independent uniform inputs; Sobol n_base 64-2048; FAST n 300-3000, M=4",
+      "known_failures": [],
+      "gaps": [
+        "dependent or non-uniform inputs are not supported (refused with a message naming the field and pointing to uncertainty.monte_carlo_propagation); no Shapley effects"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_sensitivity_analysis.py::test_dependent_inputs_and_degenerate_models_rejected",
+        "tests/acceptance/test_accept_sensitivity_analysis.py::test_fast_on_analytical_cases_across_sample_sizes",
+        "tests/acceptance/test_accept_sensitivity_analysis.py::test_morris_matches_analytic_elementary_effects",
+        "tests/acceptance/test_accept_sensitivity_analysis.py::test_sobol_and_fast_invariances",
+        "tests/acceptance/test_accept_sensitivity_analysis.py::test_sobol_on_analytical_cases_across_sample_sizes"
+      ]
+    },
+    {
+      "engine": "inverse_problems",
+      "review_status": "implemented",
+      "review_algorithm_count": 8,
+      "proposed_test": "Use synthetic truth with a different forward discretization. Report non-identifiability and regularization sensitivity.",
+      "supported_range": "64-unknown Gaussian blur, noise 1e-3, lambda 1e-3x-1e3x GCV; 2-parameter linear ODE with 40 observations; 20x2 rank-1 matrix",
+      "known_failures": [],
+      "gaps": [
+        "no explicit coarse-vs-fine ODE solver comparison",
+        "no automatic regularization-sensitivity report in the engine"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_inverse_problems.py::test_global_non_identifiability_reported",
+        "tests/acceptance/test_accept_inverse_problems.py::test_null_space_and_invalid_inputs",
+        "tests/acceptance/test_accept_inverse_problems.py::test_regularization_sensitivity",
+        "tests/acceptance/test_accept_inverse_problems.py::test_tikhonov_with_different_forward_discretization"
+      ]
+    },
+    {
+      "engine": "data_assimilation",
+      "review_status": "implemented",
+      "review_algorithm_count": 9,
+      "proposed_test": "Compare innovation statistics and forecast errors with an open-loop baseline under observation dropout.",
+      "supported_range": "1-D linear-Gaussian AR(1), T 20-2000, dropout 0-100%",
+      "known_failures": [],
+      "gaps": [
+        "the open-loop baseline is built into the five sequential filters only (not 3D-Var, 4D-Var or ode_sequential_assimilation)"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_data_assimilation.py::test_3dvar_without_observations_returns_the_background",
+        "tests/acceptance/test_accept_data_assimilation.py::test_degenerate_observations",
+        "tests/acceptance/test_accept_data_assimilation.py::test_forecast_errors_vs_open_loop_baseline",
+        "tests/acceptance/test_accept_data_assimilation.py::test_innovation_statistics_with_dropout",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[kalman_filter-extra0]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[extended_kalman_filter-extra1]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[unscented_kalman_filter-extra2]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[ensemble_kalman_filter-extra3]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[particle_filter-extra4]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_missing_observation_coverage_is_reported[variational_4dvar-extra5]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[extended_kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[unscented_kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[ensemble_kalman_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_baseline_under_dropout[particle_filter]",
+        "tests/acceptance/test_accept_data_assimilation.py::test_open_loop_flags_an_assimilation_that_degrades_the_state"
+      ]
+    },
+    {
+      "engine": "formal_verification",
+      "review_status": "partial",
+      "review_algorithm_count": 12,
+      "proposed_test": "Independently replay counterexample traces on small state machines. Preserve timeout and unknown outcomes.",
+      "supported_range": "integer transition systems with 16 reachable states, BMC bound 4-10, k-induction max_k 4-10; FSMs with 30-40 states; z3 timeout 300 ms",
+      "known_failures": [],
+      "gaps": [
+        "timeout check depends on z3 failing to decide a Fermat n=3 instance in 300 ms (solver-dependent)",
+        "LTL/CTL/DTMC traces not replayed here"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_formal_verification.py::test_bmc_counterexample_replay_on_small_state_machine[bad0]",
+        "tests/acceptance/test_accept_formal_verification.py::test_bmc_counterexample_replay_on_small_state_machine[bad1]",
+        "tests/acceptance/test_accept_formal_verification.py::test_bmc_counterexample_replay_on_small_state_machine[bad2]",
+        "tests/acceptance/test_accept_formal_verification.py::test_bmc_counterexample_replay_on_small_state_machine[bad3]",
+        "tests/acceptance/test_accept_formal_verification.py::test_fsm_counterexample_replay_against_networkx",
+        "tests/acceptance/test_accept_formal_verification.py::test_fsm_relabeling_invariance",
+        "tests/acceptance/test_accept_formal_verification.py::test_unknown_and_timeout_outcomes_preserved"
+      ]
+    },
+    {
+      "engine": "scientific_discovery",
+      "review_status": "partial",
+      "review_algorithm_count": 15,
+      "proposed_test": "Test noise-only, known equations and out-of-family systems on unseen trajectories. Evaluate structure and prediction independently.",
+      "supported_range": "2-state systems, 2001 samples, polynomial degree 2 with or without trig; noise-only runs 2001x2 and 300x2",
+      "known_failures": [],
+      "gaps": [
+        "with the default hold-out (last 25% of the training trajectory) an out-of-family polynomial model passes validation (R2 ~0.998); it is flagged only on an unseen out-of-range trajectory",
+        "PySR, DMD/EDMD, PDE-FIND not exercised"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_scientific_discovery.py::test_known_equation_structure_and_unseen_prediction",
+        "tests/acceptance/test_accept_scientific_discovery.py::test_noise_only_does_not_yield_a_confident_law",
+        "tests/acceptance/test_accept_scientific_discovery.py::test_out_of_family_system_flagged_on_unseen_trajectory"
+      ]
+    },
+    {
+      "engine": "autonomous_research",
+      "review_status": "partial",
+      "review_algorithm_count": 3,
+      "proposed_test": "Inject a failed winning run and enforce evidence coverage, stop conditions and a complete audit trail.",
+      "supported_range": "1-2 synthetic 200-row datasets, relationship objective; budgets max_jobs=1, max_investigations=1; rank_candidates 2-40 candidates",
+      "known_failures": [],
+      "gaps": [
+        "failure injected by monkeypatching; no built-in fault-injection hook",
+        "the cache key's implementation fingerprint covers the engine and every ucip module it imports (statically, transitively); a fault outside that code (an in-memory patch, the OS, hardware) can still be hidden by a cached success"
+      ],
+      "required_tests": [
+        "tests/acceptance/test_accept_autonomous_research.py::test_failed_candidates_and_unattainable_patterns",
+        "tests/acceptance/test_accept_autonomous_research.py::test_injected_failure_of_winning_run",
+        "tests/acceptance/test_accept_autonomous_research.py::test_job_budget_is_a_hard_cap",
+        "tests/acceptance/test_accept_autonomous_research.py::test_rank_candidates_against_brute_force",
+        "tests/acceptance/test_accept_autonomous_research.py::test_stop_conditions"
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '../lib/api'
-import { Badge, EmptyState, ErrorBox, Input, Loading, PageHeader } from '../components/ui'
+import { Badge, EmptyState, ErrorBox, Loading, PageHeader, SearchInput } from '../components/ui'
 
 export interface DomainSummary {
   id: string
@@ -31,7 +31,7 @@ export default function Domains() {
         subtitle="Domain plugins package an ontology, units, constraints, example datasets and ready-made workflows on top of the shared engines. Plugins never ship their own engines."
       />
       <div className="mb-3 flex gap-2">
-        <Input className="max-w-md" placeholder="Search domains, disciplines…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput className="max-w-md" placeholder="Search domains, disciplines…" value={search} onChange={setSearch} />
         <span className="self-center whitespace-nowrap text-xs text-muted">{list.length} domains</span>
       </div>
       {q.isLoading && <Loading />}

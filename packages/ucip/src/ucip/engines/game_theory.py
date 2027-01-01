@@ -7,6 +7,7 @@ rationality and of the game, correct payoffs); every result states them."""
 
 from __future__ import annotations
 
+import itertools
 import math
 import warnings
 from typing import Any, Literal
@@ -47,6 +48,55 @@ def _dedupe(eqs, tol=1e-8):
         if not any(np.allclose(x, a, atol=tol) and np.allclose(y, b, atol=tol) for a, b in out):
             out.append((x, y))
     return out
+
+
+def _indifferent_mix(M: np.ndarray):
+    """Probabilities p (summing to 1) making every row of M p equal, with that common value, or None if singular."""
+    k = M.shape[1]
+    lhs = np.zeros((M.shape[0] + 1, k + 1))
+    lhs[:-1, :k], lhs[:-1, k], lhs[-1, :k] = M, -1.0, 1.0
+    rhs = np.zeros(M.shape[0] + 1)
+    rhs[-1] = 1.0
+    if lhs.shape[0] != lhs.shape[1] or np.linalg.matrix_rank(lhs) < lhs.shape[0]:
+        return None
+    sol = np.linalg.solve(lhs, rhs)
+    return sol[:k], float(sol[k])
+
+
+def support_enumeration(A: np.ndarray, B: np.ndarray, tol: float = 1e-9):
+    """All Nash equilibria of a non-degenerate bimatrix game by enumeration of equal-size supports.
+
+    For supports I (rows) and J (columns) of size k, y on J makes the row player indifferent over I and x on I makes
+    the column player indifferent over J; the pair is kept only if both are probability vectors and no pure strategy
+    earns more than the support (verified best responses). Returns (equilibria, degenerate): ``degenerate`` is set
+    when an indifference system is singular, a support probability is ~0, or a strategy outside a support ties with
+    it; equilibria of a degenerate game may then be missing (for example continua)."""
+    m, n = A.shape
+    eqs, degenerate = [], False
+    for k in range(1, min(m, n) + 1):
+        for rows in itertools.combinations(range(m), k):
+            for cols in itertools.combinations(range(n), k):
+                ry = _indifferent_mix(A[np.ix_(rows, cols)])
+                rx = _indifferent_mix(B[np.ix_(rows, cols)].T)
+                if ry is None or rx is None:
+                    degenerate = True
+                    continue
+                (yJ, v), (xI, u) = ry, rx
+                if yJ.min() < -tol or xI.min() < -tol:
+                    continue
+                x, y = np.zeros(m), np.zeros(n)
+                x[list(rows)], y[list(cols)] = np.clip(xI, 0, None), np.clip(yJ, 0, None)
+                x, y = x / x.sum(), y / y.sum()
+                Ay, xB = A @ y, x @ B
+                if Ay.max() > v + tol or xB.max() > u + tol:
+                    continue
+                outside_r = np.setdiff1d(np.arange(m), rows)
+                outside_c = np.setdiff1d(np.arange(n), cols)
+                if (min(xI.min(), yJ.min()) <= tol or (outside_r.size and Ay[outside_r].max() >= v - tol)
+                        or (outside_c.size and xB[outside_c].max() >= u - tol)):
+                    degenerate = True
+                eqs.append((x, y))
+    return _dedupe(eqs), degenerate
 
 
 def solve_zero_sum(A: np.ndarray):
@@ -147,9 +197,11 @@ class BargainInputs(Inputs):
 class LearningInputs(Inputs):
     A: list[list[float]]
     B: list[list[float]] | None = None
-    dynamics: Literal["fictitious_play", "best_response"] = "fictitious_play"
+    dynamics: Literal["fictitious_play", "best_response", "hedge"] = "fictitious_play"
     iterations: int = Field(2000, ge=1, le=1_000_000)
     tol: float = Field(0.02, gt=0)
+    learning_rate: float | None = Field(None, gt=0, description="hedge step on payoffs scaled to [0, 1] (default "
+                                                                "sqrt(8 ln k / T), the rate behind the regret bound)")
 
 
 # --------------------------------------------------------------------------- IPD strategies
@@ -216,7 +268,7 @@ class GameTheoryEngine(Engine):
 
     # ------------------------------------------------------------------ Nash
     @algorithm("nash_equilibria", inputs=BimatrixInputs, capabilities=["nash_equilibrium", "mixed_strategies"],
-               backend="nashpy (support enumeration, vertex enumeration, Lemke-Howson)", requires=["nashpy"],
+               backend="numpy support enumeration; nashpy vertex enumeration and Lemke-Howson", requires=["nashpy"],
                complexity="exponential in game size (enumeration); Lemke-Howson worst-case exponential",
                assumptions=RATIONALITY + ["Non-degenerate game for the enumeration to be complete"])
     def nash_equilibria(self, p: BimatrixInputs, ctx) -> Out:
@@ -228,17 +280,24 @@ class GameTheoryEngine(Engine):
         if p.method in ("support_enumeration", "vertex_enumeration") and min(m, n) > 12:
             raise InputValidationError("enumeration limited to games with min(rows, cols) <= 12; use lemke_howson")
         g = nash.Game(A, B)
+        own_degenerate, notes = False, []
         with warnings.catch_warnings(record=True) as wl:
             warnings.simplefilter("always")
             if p.method == "support_enumeration":
-                eqs = list(g.support_enumeration())
+                eqs, own_degenerate = support_enumeration(A, B)
             elif p.method == "vertex_enumeration":
-                eqs = list(g.vertex_enumeration())
+                try:
+                    eqs = list(g.vertex_enumeration())
+                except (TypeError, ValueError, IndexError) as exc:  # nashpy fails on some degenerate games
+                    eqs, own_degenerate = support_enumeration(A, B)
+                    own_degenerate = True
+                    notes.append(f"vertex enumeration failed ({type(exc).__name__}: {exc}); the equilibria listed come "
+                                 "from support enumeration of the same game")
             elif p.method == "lemke_howson":
                 eqs = [g.lemke_howson(initial_dropped_label=0)]
             else:
                 eqs = list(g.lemke_howson_enumeration())
-        degenerate = any("degenerate" in str(w.message).lower() for w in wl)
+        degenerate = own_degenerate or any("degenerate" in str(w.message).lower() for w in wl)
         eqs = _dedupe([(np.asarray(x, float), np.asarray(y, float)) for x, y in eqs
                        if np.all(np.isfinite(x)) and np.all(np.isfinite(y)) and abs(np.sum(x) - 1) < 1e-6])
         rl, cl = self._labels(p.row_labels, m, "r"), self._labels(p.col_labels, n, "c")
@@ -258,6 +317,7 @@ class GameTheoryEngine(Engine):
             out.check("odd_number_of_equilibria", len(res) % 2 == 1, len(res), severity="warning")
         if degenerate:
             out.warnings.append("Degenerate game: enumeration may miss equilibria (continua of equilibria possible).")
+        out.warnings.extend(notes)
         out.visualizations.append(viz.heatmap("Row player payoffs", A.tolist(), x=cl, y=rl))
         return out
 
@@ -342,9 +402,12 @@ class GameTheoryEngine(Engine):
                assumptions=RATIONALITY)
     def n_player_pure_nash(self, p: NPlayerInputs, ctx) -> Out:
         """All pure-strategy Nash equilibria of a small n-player normal-form game."""
-        U = np.asarray(p.payoffs, dtype=float)
+        try:
+            U = np.asarray(p.payoffs, dtype=float)
+        except (TypeError, ValueError):
+            raise InputValidationError("payoffs must be a rectangular numeric array (n_players, s_1, ..., s_n)") from None
         n = U.shape[0]
-        if U.ndim != n + 1:
+        if U.size == 0 or U.ndim != n + 1:
             raise InputValidationError("payoffs must have shape (n_players, s_1, ..., s_n)")
         if U[0].size > 2_000_000:
             raise InputValidationError("too many strategy profiles")
@@ -365,7 +428,7 @@ class GameTheoryEngine(Engine):
     # ------------------------------------------------------------------ IPD
     @algorithm("repeated_game_tournament", inputs=IPDInputs, capabilities=["repeated_games", "iterated_prisoners_dilemma",
                "strategic_simulation"], backend="numpy round-robin simulation (axelrod optional, not required)",
-               deterministic=True, complexity="O(k^2 * rounds * repetitions)",
+               deterministic=False, complexity="O(k^2 * rounds * repetitions)",
                assumptions=["Fixed, known number of rounds per match (end effects ignored by these strategies)",
                             "Noise flips intended moves independently"])
     def repeated_game_tournament(self, p: IPDInputs, ctx) -> Out:
@@ -416,15 +479,13 @@ class GameTheoryEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ replicator
-    @algorithm("replicator_dynamics", inputs=ReplicatorInputs, capabilities=["evolutionary_game_theory",
+    @algorithm("replicator_dynamics", deterministic=False, inputs=ReplicatorInputs, capabilities=["evolutionary_game_theory",
                "replicator_dynamics", "evolutionarily_stable_strategies"],
                backend="scipy solve_ivp + nashpy symmetric equilibria + Haigh ESS test", requires=["nashpy"],
                complexity="O(steps * k^2) + enumeration",
                assumptions=["Infinite well-mixed population", "Payoff = reproductive fitness", "Random pairwise matching"])
     def replicator_dynamics(self, p: ReplicatorInputs, ctx) -> Out:
         """Integrate replicator dynamics and classify symmetric equilibria as ESS or not."""
-        import nashpy as nash
-
         A = as_array(p.A, "A", 2)
         k = A.shape[0]
         if A.shape != (k, k) or k > 10:
@@ -442,7 +503,7 @@ class GameTheoryEngine(Engine):
         sol = integrate.solve_ivp(f, (0, p.t_final), x0, t_eval=ts, rtol=1e-9, atol=1e-12)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            eqs = _dedupe([(np.asarray(a, float), np.asarray(b, float)) for a, b in nash.Game(A, A.T).support_enumeration()])
+            eqs = support_enumeration(A, A.T)[0]
         sym = [x for x, y in eqs if np.allclose(x, y, atol=1e-8)]
         rng = ctx.rng()
         results = []
@@ -478,7 +539,7 @@ class GameTheoryEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ Moran
-    @algorithm("moran_process", inputs=MoranInputs, capabilities=["evolutionary_game_theory", "fixation_probability"],
+    @algorithm("moran_process", deterministic=False, inputs=MoranInputs, capabilities=["evolutionary_game_theory", "fixation_probability"],
                backend="exact birth-death formula (Nowak et al. 2004) + optional seeded simulation",
                complexity="O(N) exact; O(sims * N^2) simulation",
                assumptions=["Finite well-mixed population of size N", "Frequency-dependent Moran birth-death process",
@@ -644,9 +705,12 @@ class GameTheoryEngine(Engine):
                     cons.append({"type": "ineq", "fun": lambda u, eq=eq: -(eq[:2] @ u + eq[2])})
             except Exception:  # noqa: BLE001 - degenerate (collinear) sets
                 cons = []
+        box = None
         if not cons:  # segment between two vertices
             a, b = V[0], V[-1]
-            cons = [{"type": "eq", "fun": lambda u: np.cross(b - a, u - a)}]
+            box = list(zip(np.minimum(a, b), np.maximum(a, b), strict=True))  # the segment, not the whole line
+            # 2-D cross product written out: np.cross no longer accepts 2-vectors
+            cons = [{"type": "eq", "fun": lambda u: (b - a)[0] * (u - a)[1] - (b - a)[1] * (u - a)[0]}]
         al = p.bargaining_power
 
         def neg(u):
@@ -655,11 +719,15 @@ class GameTheoryEngine(Engine):
 
         best = None
         for start in [V.mean(0), *V]:
-            r = optimize.minimize(neg, np.maximum(start, d + 1e-6), method="SLSQP", constraints=cons)
+            x0 = np.maximum(start, d + 1e-6)
+            if box is not None:
+                x0 = np.clip(x0, [lo for lo, _ in box], [hi for _, hi in box])
+            r = optimize.minimize(neg, x0, method="SLSQP", constraints=cons, bounds=box, options={"ftol": 1e-12, "maxiter": 500})
             if r.success and (best is None or r.fun < best.fun):
                 best = r
-        if best is None or np.any(best.x < d - 1e-9):
-            raise InputValidationError("no feasible point improving on the disagreement point")
+        if best is None or np.any(best.x - d <= 1e-9 * max(1.0, float(np.abs(V).max()))):
+            # the Nash solution needs a feasible point strictly better than the disagreement point for both players
+            raise InputValidationError("no feasible point improving on the disagreement point for both players")
         u = best.x
         out = Out({"model": "nash", "solution": u, "gains_over_disagreement": u - d, "nash_product": float(np.prod(u - d)),
                    "bargaining_power": al, "equilibrium_assumptions": ["Nash bargaining axioms", "Convex, compact feasible set"]})
@@ -673,6 +741,8 @@ class GameTheoryEngine(Engine):
     def learning_dynamics(self, p: LearningInputs, ctx) -> Out:
         """Fictitious play or simultaneous best-response dynamics with convergence diagnostics."""
         A, B = _bimatrix(p.A, p.B)
+        if p.dynamics == "hedge":
+            return self._hedge(A, B, p, ctx)
         m, n = A.shape
         cr, cc = np.zeros(m), np.zeros(n)
         i, j = 0, 0
@@ -703,6 +773,62 @@ class GameTheoryEngine(Engine):
                    "note": "Empirical frequencies of fictitious play converge to NE in zero-sum and potential games; "
                            "cycling (e.g. Shapley's game) is possible otherwise."})
         out.check("converged_to_epsilon_nash", regret < p.tol, float(regret), severity="warning")
+        return out
+
+    def _hedge(self, A: np.ndarray, B: np.ndarray, p: LearningInputs, ctx) -> Out:
+        """Both players run Hedge (exponential weights) on full-information expected payoffs."""
+        m, n = A.shape
+        T = p.iterations
+        ra, rb = float(A.max() - A.min()) or 1.0, float(B.max() - B.min()) or 1.0  # payoff ranges for scaling
+        eta_r = p.learning_rate or float(np.sqrt(8 * np.log(max(m, 2)) / T))
+        eta_c = p.learning_rate or float(np.sqrt(8 * np.log(max(n, 2)) / T))
+        Ur, Uc = np.zeros(m), np.zeros(n)  # cumulative (unscaled) payoff of each pure action
+        gain_r = gain_c = 0.0
+        sx, sy = np.zeros(m), np.zeros(n)
+        hist = []
+        for t in range(T):
+            if t % 5000 == 0:
+                ctx.check_cancelled()
+            wr = eta_r * Ur / ra
+            wc = eta_c * Uc / rb
+            x = np.exp(wr - wr.max())
+            x /= x.sum()
+            y = np.exp(wc - wc.max())
+            y /= y.sum()
+            ur, uc = A @ y, x @ B
+            gain_r += float(x @ ur)
+            gain_c += float(uc @ y)
+            Ur += ur
+            Uc += uc
+            sx += x
+            sy += y
+            if t % max(1, T // 200) == 0:
+                hist.append((sx / (t + 1)).tolist())
+        reg_r, reg_c = float(Ur.max() - gain_r), float(Uc.max() - gain_c)
+        bound_r = ra * float(np.sqrt(T * np.log(max(m, 2)) / 2)) if p.learning_rate is None else None
+        bound_c = rb * float(np.sqrt(T * np.log(max(n, 2)) / 2)) if p.learning_rate is None else None
+        xa, ya = sx / T, sy / T
+        gap = max((A @ ya).max() - xa @ A @ ya, (xa @ B).max() - xa @ B @ ya)
+        zero_sum = bool(np.allclose(A + B, 0))
+        out = Out({"dynamics": "hedge", "iterations": T, "learning_rate": {"row": eta_r, "col": eta_c},
+                   "external_regret": {"row": reg_r, "col": reg_c},
+                   "average_regret": {"row": reg_r / T, "col": reg_c / T},
+                   "regret_bound": {"row": bound_r, "col": bound_c,
+                                    "formula": "range * sqrt(T ln k / 2) at eta = sqrt(8 ln k / T) "
+                                               "(Cesa-Bianchi & Lugosi 2006, Thm 2.2)"},
+                   "empirical_row": xa, "empirical_col": ya, "epsilon_nash_gap": float(gap),
+                   "approximately_nash": bool(gap < p.tol), "row_frequency_history": hist, "zero_sum": zero_sum,
+                   "note": "Time-averaged Hedge play converges to the coarse correlated equilibria; in zero-sum games "
+                           "the averages are an epsilon-Nash equilibrium with epsilon <= (R_row + R_col) / T."})
+        if bound_r is not None:
+            out.check("regret_within_bound", reg_r <= bound_r + 1e-9 and reg_c <= bound_c + 1e-9,
+                      {"row": [reg_r, bound_r], "col": [reg_c, bound_c]})
+        if zero_sum:
+            out.check("zero_sum_gap_within_regret", gap <= (reg_r + reg_c) / T + 1e-9, [gap, (reg_r + reg_c) / T])
+        else:
+            out.warnings.append("General-sum game: no-regret averages approach the coarse correlated equilibrium set, "
+                                "not necessarily a Nash equilibrium.")
+        out.check("converged_to_epsilon_nash", gap < p.tol, float(gap), severity="warning")
         return out
 
 

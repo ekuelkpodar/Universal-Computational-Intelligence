@@ -90,3 +90,31 @@ def test_ode_global_error_check(run):
     true = float(np.max(np.abs(np.asarray(r.outputs["y"]["y"]) - np.exp(-np.asarray(r.outputs["t"])))))
     assert 0.3 * true <= est <= 3 * true
     assert {c["name"]: c["passed"] for c in r.validation.checks}["global_error_within_tolerance"]
+
+
+def test_ode_t_eval_reports_exactly_the_requested_irregular_times(run):
+    times = [0.0, 0.3, 1.7, 2.0, 4.5]
+    r = run("numerical", "ode_solve", equations={"y": "-y"}, initial_conditions={"y": 1.0}, t_span=[0, 4.5],
+            t_eval=times, rtol=1e-10, atol=1e-12)
+    assert r.outputs["t"] == times
+    assert np.allclose(r.outputs["y"]["y"], np.exp(-np.asarray(times)), atol=1e-8)
+
+
+@pytest.mark.parametrize("bad", [[0.0, 2.0, 1.0], [0.0, 1.0, 9.0]])
+def test_ode_t_eval_must_be_monotone_and_inside_span(run, bad):
+    r = run("numerical", "ode_solve", equations={"y": "-y"}, initial_conditions={"y": 1.0}, t_span=[0, 2], t_eval=bad,
+            expect_success=False)
+    assert r.status.value == "failed"
+
+
+def test_ode_divergence_bound_stops_blow_up_quickly(run):
+    # LSODA without a bound does not return on y' = y^2 past the singularity at t = 1 (measured: > 60 s)
+    import time
+
+    t0 = time.perf_counter()
+    r = run("numerical", "ode_solve", equations={"y": "y^2"}, initial_conditions={"y": 1.0}, t_span=[0, 3],
+            t_eval=[0.0, 0.5, 2.0, 3.0], method="LSODA", divergence_bound=1e8)
+    assert time.perf_counter() - t0 < 10
+    assert r.outputs["success"] is False and r.outputs["diverged"] is True
+    assert "divergence_bound" in r.outputs["message"]
+    assert r.outputs["t"] == [0.0, 0.5]  # never reports times beyond the stopping point

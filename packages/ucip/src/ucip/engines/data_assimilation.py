@@ -19,9 +19,10 @@ from pydantic import Field
 from scipy import integrate, optimize, stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
+from ucip.core.odeguard import NonFiniteDerivative, guard
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
 
@@ -75,7 +76,7 @@ class SSMInputs(Inputs):
     R: Cov = Field(..., description="measurement-noise covariance")
     x0: list[float] = Field(..., description="prior mean of the state at the first observation time")
     P0: Cov = Field(..., description="prior covariance at the first observation time")
-    observations: list[list[float | None]] = Field(..., min_length=1, max_length=100_000,
+    observations: list[list[Obs | None]] = Field(..., min_length=1, max_length=100_000,
                                                    description="T x p observations (None = missing)")
     x_true: list[list[float]] | None = Field(None, description="optional true states (T x n) for RMSE / NEES")
 
@@ -204,6 +205,87 @@ def _setup(p: SSMInputs):
     return mdl, Q, R, x0, P0, Y, xt
 
 
+def _observation_coverage(out: Out, Y: np.ndarray) -> None:
+    """Report how much of the observation array is present; warn when there is nothing to assimilate.
+
+    With no observations a filter returns the prior propagated through the model (an open-loop forecast);
+    the output must not read as an estimate informed by data.
+    """
+    Y = np.asarray(Y, float)
+    obs = np.isfinite(Y)
+    per_time = obs.any(axis=1)
+    runs, longest = 0, 0
+    for v in per_time:
+        runs = 0 if v else runs + 1
+        longest = max(longest, runs)
+    cov = {"n_times": int(Y.shape[0]), "n_values": int(Y.size), "n_observed_values": int(obs.sum()),
+           "fraction_observed": float(obs.mean()) if Y.size else 0.0,
+           "n_times_without_observation": int((~per_time).sum()), "longest_unobserved_run": int(longest),
+           "fraction_observed_per_channel": obs.mean(axis=0).tolist() if Y.size else []}
+    out.outputs["observation_coverage"] = cov
+    out.check("has_observations", bool(obs.any()), cov["n_observed_values"])
+    if not obs.any():
+        out.warnings.append("No observations at all: every value is missing, so the result is the prior (the "
+                            "background, or the model forecast from x0), not an estimate informed by data.")
+        return
+    dead = [j for j in range(Y.shape[1]) if not obs[:, j].any()]
+    if dead:
+        out.warnings.append(f"Observation channel(s) {dead} have no values at all; those components are not "
+                            "constrained by data.")
+    if Y.shape[0] > 1 and longest >= max(2, Y.shape[0] // 4):
+        out.warnings.append(f"The longest run without any observation is {longest} of {Y.shape[0]} steps; estimates "
+                            "there are model predictions with growing uncertainty.")
+
+
+def _open_loop(out: Out, mdl: _Model, x0, Y: np.ndarray, xt, est: np.ndarray) -> None:
+    """Built-in no-assimilation baseline: the model run forward from x0 with no updates (open loop).
+
+    Both sides are compared as forecasts of data they have not seen: the open loop at step k against y_k, and the
+    one-step model forecast from the previous analysis, h(f(x^a_{k-1})), against y_k. Step 0 is identical for both
+    and is left out. With true states, state RMSE and a skill score 1 - RMSE_filter / RMSE_open_loop are added.
+    """
+    T = len(Y)
+    ol = np.full((T, mdl.n), np.nan)
+    x = np.asarray(x0, float)
+    with np.errstate(all="ignore"):
+        for k in range(T):
+            if k:
+                x = mdl.step(x)
+            if not np.all(np.isfinite(x)):
+                break  # the free-running model diverged; later steps stay NaN
+            ol[k] = x
+        y_ol = np.array([mdl.h(v) if np.all(np.isfinite(v)) else np.full(mdl.m, np.nan) for v in ol])
+        y_fc = np.full_like(Y, np.nan)
+        for k in range(1, T):
+            if np.all(np.isfinite(est[k - 1])):
+                y_fc[k] = mdl.h(mdl.step(est[k - 1]))
+    msk = np.isfinite(Y[1:]) & np.isfinite(y_ol[1:]) & np.isfinite(y_fc[1:])
+    res: dict[str, Any] = {"open_loop_mean": ol, "n_compared_values": int(msk.sum()),
+                           "definition": "open loop = model from x0 with no updates; filter forecast = h(f(analysis at "
+                                         "k-1)); both compared with y_k for k >= 1 at observed entries"}
+    if msk.any():
+        rms = lambda a: float(np.sqrt(np.mean((a[1:][msk] - Y[1:][msk]) ** 2)))  # noqa: E731
+        res["open_loop_observation_rmse"] = rms(y_ol)
+        res["filter_forecast_observation_rmse"] = rms(y_fc)
+        res["observation_skill_vs_open_loop"] = (1 - res["filter_forecast_observation_rmse"]
+                                                 / res["open_loop_observation_rmse"]
+                                                 if res["open_loop_observation_rmse"] > 0 else None)
+        better = res["filter_forecast_observation_rmse"] <= res["open_loop_observation_rmse"]
+        out.check("forecast_beats_open_loop", better, {k: res[k] for k in ("open_loop_observation_rmse",
+                                                                           "filter_forecast_observation_rmse")},
+                  severity="warning")
+        if not better:
+            out.warnings.append("The one-step forecasts from the analyses fit the observations worse than the model run "
+                                "with no assimilation at all (open loop): the assimilation is degrading the state; "
+                                "check Q, R, the observation operator and the observation timing.")
+    if xt is not None and np.all(np.isfinite(ol)):
+        res["open_loop_error"] = _rmse(ol, xt)
+        f_err = float(np.sqrt(np.mean((est - xt) ** 2)))
+        res["state_skill_vs_open_loop"] = (1 - f_err / res["open_loop_error"]["total_rmse"]
+                                           if res["open_loop_error"]["total_rmse"] > 0 else None)
+    out.outputs["open_loop"] = res
+
+
 def _consistency(out: Out, nis, dofs, nees, n):
     """Chi-square consistency tests of time-averaged NIS and NEES (two-sided 95%)."""
     res = {}
@@ -306,7 +388,7 @@ class PFInputs(SSMInputs):
 
 
 class FusionMeasurement(Inputs):
-    value: list[float]
+    value: list[Obs]
     covariance: Cov
     observation_matrix: list[list[float]] | None = Field(None, description="H mapping the state to this sensor (default I)")
     name: str | None = None
@@ -324,7 +406,7 @@ class ThreeDVarInputs(Inputs):
     state_vars: list[str] = Field(..., min_length=1, max_length=2000)
     background: list[float]
     B: Cov
-    observations: list[float | None]
+    observations: list[Obs | None]
     R: Cov
     observation_matrix: list[list[float]] | None = None
     observation: dict[str, str] | None = None
@@ -348,7 +430,7 @@ class ODEAssimInputs(Inputs):
     x0_std: float | list[float]
     t0: float = 0.0
     t_obs: list[float] = Field(..., min_length=1, max_length=20_000)
-    observations: dict[str, list[float | None]] = Field(..., description="state name -> values at t_obs")
+    observations: dict[str, list[Obs | None]] = Field(..., description="state name -> values at t_obs")
     obs_std: float | dict[str, float] = Field(..., description="measurement noise std (scalar or per observed state)")
     process_noise_std: float | list[float] = Field(0.0, description="additive state noise std per unit time")
     n_ensemble: int = Field(100, ge=5, le=5000)
@@ -439,6 +521,8 @@ class DataAssimilationEngine(Engine):
             outputs["smoothed_mean"] = Xs
             outputs["smoothed_std"] = np.sqrt(np.clip(np.einsum("kii->ki", Ps), 0, None))
         out = Out(outputs)
+        _observation_coverage(out, Y)
+        _open_loop(out, mdl, p.x0, Y, xt, Xf)
         outputs["consistency"] = _consistency(out, nis, dofs, nees if xt is not None else None, n)
         if xt is not None:
             outputs["filter_error"] = _rmse(Xf, xt)
@@ -525,6 +609,8 @@ class DataAssimilationEngine(Engine):
                    "linearization_note": "Gaussian approximation via first-order Taylor expansion; can be biased or "
                                          "diverge for strong nonlinearity"}
         out = Out(outputs)
+        _observation_coverage(out, Y)
+        _open_loop(out, mdl, p.x0, Y, xt, Xf)
         outputs["consistency"] = _consistency(out, nis, dofs, nees if xt is not None else None, n)
         if xt is not None:
             outputs["filter_error"] = _rmse(Xf, xt)
@@ -595,6 +681,8 @@ class DataAssimilationEngine(Engine):
                    "log_likelihood": float(ll), "state_names": mdl.names, "final_covariance": P,
                    "sigma_point_parameters": {"alpha": p.alpha, "beta": p.beta, "kappa": p.kappa, "lambda": lam}}
         out = Out(outputs)
+        _observation_coverage(out, Y)
+        _open_loop(out, mdl, p.x0, Y, xt, Xf)
         outputs["consistency"] = _consistency(out, nis, dofs, nees if xt is not None else None, n)
         if xt is not None:
             outputs["filter_error"] = _rmse(Xf, xt)
@@ -659,6 +747,8 @@ class DataAssimilationEngine(Engine):
                    "log_likelihood_gaussian_approx": float(ll), "state_names": mdl.names, "final_ensemble": E.T,
                    "n_ensemble": N, "inflation": p.inflation}
         out = Out(outputs)
+        _observation_coverage(out, Y)
+        _open_loop(out, mdl, p.x0, Y, xt, Xf)
         if N < 10 * n:
             out.warnings.append(f"ensemble size {N} < 10 x state dimension: sampling error and spurious correlations "
                                 "likely (consider inflation/localization)")
@@ -736,6 +826,8 @@ class DataAssimilationEngine(Engine):
                    "log_likelihood": float(ll), "state_names": mdl.names, "n_particles": N,
                    "min_ess_fraction": float(min(ess_hist) / N)}
         out = Out(outputs)
+        _observation_coverage(out, Y)
+        _open_loop(out, mdl, p.x0, Y, xt, Xm)
         if ctx_w:
             out.warnings.append(ctx_w)
         if min(ess_hist) < 0.01 * N:
@@ -939,6 +1031,7 @@ class DataAssimilationEngine(Engine):
         dchi = float(d @ np.linalg.solve(S, d))
         outputs["innovation_chi2"] = dchi
         out = Out(outputs)
+        _observation_coverage(out, y_all[None, :])
         lo, hi = stats.chi2.ppf([0.005, 0.995], max(len(y), 1))
         out.check("innovation_consistent_with_B_R", lo <= dchi <= hi, {"chi2": dchi, "interval": [lo, hi]}, severity="warning")
         out.check("converged", res.success, res.message, severity="warning")
@@ -961,7 +1054,7 @@ class DataAssimilationEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ 4D-Var
-    @algorithm("variational_4dvar", inputs=FourDVarInputs, capabilities=["variational_assimilation", "smoothing",
+    @algorithm("variational_4dvar", deterministic=False, inputs=FourDVarInputs, capabilities=["variational_assimilation", "smoothing",
                                                                           "initial_state_estimation"],
                backend="scipy L-BFGS-B with adjoint (tangent-linear transpose) gradient", complexity="O(iterations * T n^2)",
                assumptions=GAUSS + ["Strong constraint: the model is perfect over the window (Q ignored)",
@@ -1045,6 +1138,7 @@ class DataAssimilationEngine(Engine):
                    "gradient_check_relative_error": grad_rel, "state_names": mdl.names,
                    "n_observations": int(sum(mk.sum() for mk in masks))}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         out.check("adjoint_gradient_matches_finite_difference", grad_rel < 1e-4, grad_rel)
         out.check("converged", res.success, str(res.message), severity="warning")
         out.check("cost_decreased", res.fun <= J0 + 1e-12, [J0, float(res.fun)])
@@ -1125,9 +1219,12 @@ class DataAssimilationEngine(Engine):
                 P[i] = E[n + j]
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                sol = integrate.solve_ivp(rhs_ens, (t_a, t_b), E[:n].ravel(), args=(P,), method="LSODA",
-                                          rtol=1e-6, atol=1e-9)
-            if not sol.success or not np.all(np.isfinite(sol.y[:, -1])):
+                try:
+                    sol = integrate.solve_ivp(guard(rhs_ens), (t_a, t_b), E[:n].ravel(), args=(P,), method="LSODA",
+                                              rtol=1e-6, atol=1e-9)
+                except NonFiniteDerivative as exc:
+                    raise InputValidationError(f"ODE integration failed between t={t_a} and t={t_b}: {exc}") from None
+            if sol.status != 0 or not np.all(np.isfinite(sol.y[:, -1])):
                 raise InputValidationError(f"ODE integration failed between t={t_a} and t={t_b}: {sol.message}")
             En = E.copy()
             En[:n] = sol.y[:, -1].reshape(n, N)
@@ -1180,6 +1277,7 @@ class DataAssimilationEngine(Engine):
             outputs["parameter_estimates"] = {k: {"mean": float(Xa[-1, n + j]), "std": float(Sa[-1, n + j])}
                                               for j, k in enumerate(est)}
         out = Out(outputs)
+        _observation_coverage(out, Y)
         outputs["consistency"] = _consistency(out, nis, dofs, None, n)
         if p.x_true is not None:
             errs = {}

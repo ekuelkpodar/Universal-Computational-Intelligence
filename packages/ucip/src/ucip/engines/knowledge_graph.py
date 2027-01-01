@@ -10,19 +10,60 @@ from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.safexml import check_xml
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 
 UCIP_NS = "https://applied-insight.org/ucip#"
 DATA_NS = "https://applied-insight.org/ucip/data#"
 MAX_TEXT = 2_000_000
 MAX_TRIPLES = 50_000
 MAX_INFERENCE_TRIPLES = 20_000
+
+def _ontology_versions(g, out: Out) -> list[dict[str, Any]]:
+    """OWL 2 ontology header per owl:Ontology: IRI, versionIRI, versionInfo, priorVersion and compatibility links,
+    with the structural rules of OWL 2 (section 3.1) and their common misuses checked."""
+    import re
+
+    from rdflib import OWL, RDF, URIRef
+
+    res = []
+    for ont in sorted(set(g.subjects(RDF.type, OWL.Ontology)), key=str):
+        vi = sorted(str(v) for v in g.objects(ont, OWL.versionIRI))
+        info = sorted(str(v) for v in g.objects(ont, OWL.versionInfo))
+        prior = sorted(str(v) for v in g.objects(ont, OWL.priorVersion))
+        d = {"iri": str(ont) if isinstance(ont, URIRef) else None, "version_iri": vi[0] if len(vi) == 1 else vi or None,
+             "version_info": info, "prior_version": prior,
+             "backward_compatible_with": sorted(str(v) for v in g.objects(ont, OWL.backwardCompatibleWith)),
+             "incompatible_with": sorted(str(v) for v in g.objects(ont, OWL.incompatibleWith)),
+             "imports": sorted(str(v) for v in g.objects(ont, OWL.imports))}
+        name = d["iri"] or "anonymous ontology"
+        problems = []
+        if d["iri"] is None and vi:
+            problems.append("an ontology without an IRI cannot have a version IRI (OWL 2, section 3.1)")
+        if len(vi) > 1:
+            problems.append(f"{len(vi)} version IRIs; OWL 2 allows at most one")
+        own = set(vi) | ({d["iri"]} if d["iri"] else set())
+        for rel in ("prior_version", "backward_compatible_with", "incompatible_with"):
+            if own & set(d[rel]):
+                problems.append(f"{rel.replace('_', ' ')} points to this ontology itself")
+        if set(d["backward_compatible_with"]) & set(d["incompatible_with"]):
+            problems.append("a version is declared both backward compatible and incompatible")
+        if len(vi) == 1 and info:  # a version number spelled in the IRI must match versionInfo
+            nums = re.findall(r"\d+(?:\.\d+)+", vi[0])
+            if nums and not any(nums[-1] == i or i.endswith(nums[-1]) for i in info):
+                problems.append(f"version IRI says {nums[-1]} but owl:versionInfo says {', '.join(info)}")
+        d["problems"] = problems
+        out.check(f"ontology_header:{name}", not problems, problems or None, severity="warning")
+        if not vi and d["iri"]:
+            out.warnings.append(f"{name} declares no owl:versionIRI: imports of it cannot pin a version.")
+        res.append(d)
+    return res
+
 
 UCIP_ONTOLOGY_TTL = """\
 @prefix ucip: <https://applied-insight.org/ucip#> .
@@ -33,7 +74,8 @@ UCIP_ONTOLOGY_TTL = """\
 
 <https://applied-insight.org/ucip> a owl:Ontology ;
     rdfs:label "UCIP scientific ontology" ;
-    owl:versionInfo "0.1.0" .
+    owl:versionIRI <https://applied-insight.org/ucip/0.2.0> ;
+    owl:versionInfo "0.2.0" .
 
 ucip:Concept    a owl:Class ; rdfs:label "Concept" ; rdfs:comment "A scientific concept or construct." .
 ucip:Equation   a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Equation" ; rdfs:comment "A mathematical relation." .
@@ -61,6 +103,42 @@ ucip:HAS_LIMITATION a owl:ObjectProperty ; rdfs:label "has limitation" .
 ucip:GENERALIZES a owl:ObjectProperty , owl:TransitiveProperty ; rdfs:label "generalizes" .
 ucip:IS_INSTANCE_OF a owl:ObjectProperty ; rdfs:label "is instance of" .
 
+# --- scientific evidence extension (0.2.0)
+ucip:Theory        a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Theory" ; rdfs:comment "A body of explanation that equations and claims belong to." .
+ucip:Variable      a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Variable" ; rdfs:comment "A measured or latent quantity, with units where known." .
+ucip:Constraint    a owl:Class ; rdfs:subClassOf ucip:Concept ; rdfs:label "Constraint" ; rdfs:comment "A conservation law, bound or admissibility condition." .
+ucip:Observation   a owl:Class ; rdfs:label "Observation" ; rdfs:comment "A recorded measurement from a dataset." .
+ucip:Claim         a owl:Class ; rdfs:label "Claim" ; rdfs:comment "A statement asserted by a source or by a UCIP result. A claim is never a measurement." .
+ucip:Intervention  a owl:Class ; rdfs:label "Intervention" ; rdfs:comment "A deliberate change applied in an experiment or proposed as an action." .
+ucip:ApprovalRecord a owl:Class ; rdfs:label "Approval record" ; rdfs:comment "A decision by an accountable approver; generated text cannot create one." .
+ucip:Source        a owl:Class ; rdfs:label "Source" ; rdfs:comment "A cited document; each version is a separate SourceVersion." .
+ucip:SourceVersion a owl:Class ; rdfs:label "Source version" ; rdfs:comment "One dated version of a source, with its correction status." .
+ucip:Passage       a owl:Class ; rdfs:label "Passage" ; rdfs:comment "A located span of a source version that grounds a claim." .
+
+ucip:HAS_VERSION a owl:ObjectProperty ; rdfs:label "has version" ; rdfs:domain ucip:Source ; rdfs:range ucip:SourceVersion .
+ucip:SUPERSEDES a owl:ObjectProperty ; rdfs:label "supersedes" ; rdfs:domain ucip:SourceVersion ; rdfs:range ucip:SourceVersion .
+ucip:IN_VERSION a owl:ObjectProperty ; rdfs:label "in version" ; rdfs:domain ucip:Passage ; rdfs:range ucip:SourceVersion .
+ucip:GROUNDED_IN a owl:ObjectProperty ; rdfs:label "grounded in" ; rdfs:domain ucip:Claim ; rdfs:range ucip:Passage .
+ucip:CONTRADICTS a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:label "contradicts" ; rdfs:domain ucip:Claim ; rdfs:range ucip:Claim .
+ucip:ABOUT a owl:ObjectProperty ; rdfs:label "about" ; rdfs:domain ucip:Claim .
+ucip:PART_OF_THEORY a owl:ObjectProperty ; rdfs:label "part of theory" ; rdfs:range ucip:Theory .
+ucip:RELATES_VARIABLE a owl:ObjectProperty ; rdfs:label "relates variable" ; rdfs:domain ucip:Equation ; rdfs:range ucip:Variable .
+ucip:CONSTRAINED_BY a owl:ObjectProperty ; rdfs:label "constrained by" ; rdfs:range ucip:Constraint .
+ucip:OBSERVES a owl:ObjectProperty ; rdfs:label "observes" ; rdfs:domain ucip:Observation ; rdfs:range ucip:Variable .
+ucip:IN_DATASET a owl:ObjectProperty ; rdfs:label "in dataset" ; rdfs:domain ucip:Observation ; rdfs:range ucip:Dataset .
+ucip:TESTS a owl:ObjectProperty ; rdfs:label "tests" ; rdfs:domain ucip:Experiment .
+ucip:APPLIES_INTERVENTION a owl:ObjectProperty ; rdfs:label "applies intervention" ; rdfs:domain ucip:Experiment ; rdfs:range ucip:Intervention .
+ucip:USED_INPUT a owl:ObjectProperty ; rdfs:label "used input" ; rdfs:comment "a result or claim used this dataset, observation, job or claim" .
+ucip:APPROVES a owl:ObjectProperty ; rdfs:label "approves" ; rdfs:domain ucip:ApprovalRecord .
+
+ucip:published a owl:DatatypeProperty ; rdfs:label "published (date)" ; rdfs:domain ucip:SourceVersion ; rdfs:range xsd:date .
+ucip:versionLabel a owl:DatatypeProperty ; rdfs:label "version label" ; rdfs:domain ucip:SourceVersion .
+ucip:correctionStatus a owl:DatatypeProperty ; rdfs:label "correction status" ; rdfs:domain ucip:SourceVersion ; rdfs:comment "none | corrected | retracted | unknown" .
+ucip:locator a owl:DatatypeProperty ; rdfs:label "locator" ; rdfs:domain ucip:Passage ; rdfs:comment "section and character offsets within the version" .
+ucip:text a owl:DatatypeProperty ; rdfs:label "text" .
+ucip:units a owl:DatatypeProperty ; rdfs:label "units" ; rdfs:domain ucip:Variable .
+ucip:decision a owl:DatatypeProperty ; rdfs:label "decision" ; rdfs:domain ucip:ApprovalRecord .
+
 ucip:status a owl:DatatypeProperty ; rdfs:label "status" ; rdfs:domain ucip:Hypothesis ; rdfs:range xsd:string .
 ucip:confidence a owl:DatatypeProperty ; rdfs:label "confidence" ; rdfs:range xsd:decimal .
 ucip:source a owl:DatatypeProperty ; rdfs:label "source" .
@@ -82,6 +160,23 @@ ucip:HypothesisShape a sh:NodeShape ;
                 "inconclusive" "independently_replicated" ) ;
         sh:message "Every Hypothesis needs exactly one status from the allowed set." ;
     ] .
+
+ucip:ClaimShape a sh:NodeShape ;
+    sh:targetClass ucip:Claim ;
+    sh:property [ sh:path ucip:text ; sh:minCount 1 ; sh:maxCount 1 ; sh:message "A claim states exactly one text." ] ;
+    sh:or ( [ sh:path ucip:GROUNDED_IN ; sh:minCount 1 ] [ sh:path ucip:USED_INPUT ; sh:minCount 1 ] ) ;
+    sh:message "A claim must be grounded in a passage or derived from recorded inputs." .
+
+ucip:SourceVersionShape a sh:NodeShape ;
+    sh:targetClass ucip:SourceVersion ;
+    sh:property [ sh:path ucip:versionLabel ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path ucip:correctionStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "none" "corrected" "retracted" "unknown" ) ] .
+
+ucip:ApprovalRecordShape a sh:NodeShape ;
+    sh:targetClass ucip:ApprovalRecord ;
+    sh:property [ sh:path ucip:decision ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "approve" "deny" ) ] ;
+    sh:property [ sh:path ucip:APPROVES ; sh:minCount 1 ] .
 
 ucip:EvidenceShape a sh:NodeShape ;
     sh:targetClass ucip:Evidence ;
@@ -116,7 +211,7 @@ _FORBIDDEN_SPARQL = re.compile(r"\b(INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|COPY|MO
 
 
 # ----------------------------------------------------------------------------- input models
-class Triple(BaseModel):
+class Triple(Spec):
     s: str = Field(..., max_length=2000)
     p: str = Field(..., max_length=2000)
     o: str | float | int | bool = Field(..., description="object IRI/CURIE/name, or literal value")
@@ -129,15 +224,18 @@ class Triple(BaseModel):
 
 class GraphSource(Inputs):
     triples: list[Triple] = Field([], max_length=MAX_TRIPLES)
-    rdf_text: str | None = Field(None, max_length=MAX_TEXT, description="Turtle / N-Triples / JSON-LD text")
-    rdf_format: Literal["turtle", "nt", "json-ld", "xml"] = "turtle"
+    rdf_text: str | None = Field(None, max_length=MAX_TEXT, description="Turtle / N-Triples / JSON-LD / RDF-XML text, "
+                                                                     "or TriG / N-Quads with named graphs")
+    rdf_format: Literal["turtle", "nt", "json-ld", "xml", "trig", "nquads"] = Field(
+        "turtle", description="trig and nquads keep named graphs; only build_graph and sparql_query accept them")
     prefixes: dict[str, str] = Field({}, description="extra prefix -> namespace IRI used to expand CURIEs in triples")
     include_ucip_ontology: bool = False
 
 
 class BuildInputs(GraphSource):
     reify_provenance: bool = Field(False, description="reify triples that carry source/confidence (rdf:Statement)")
-    serialize_format: Literal["turtle", "nt", "json-ld"] = "turtle"
+    serialize_format: Literal["turtle", "nt", "json-ld", "trig", "nquads"] = Field(
+        "turtle", description="trig or nquads is required when the input has named graphs")
     max_serialized_chars: int = Field(200_000, ge=1000, le=2_000_000)
 
 
@@ -162,20 +260,20 @@ class OntologyInputs(GraphSource):
     use_ucip_ontology_if_empty: bool = True
 
 
-class PGNode(BaseModel):
+class PGNode(Spec):
     id: str = Field(..., max_length=500)
     labels: list[str] = []
     properties: dict[str, Any] = {}
 
 
-class PGEdge(BaseModel):
+class PGEdge(Spec):
     source: str
     target: str
     type: str = "RELATED_TO"
     properties: dict[str, Any] = {}
 
 
-class PGFilter(BaseModel):
+class PGFilter(Spec):
     var: str
     property: str
     op: Literal["=", "!=", "<", "<=", ">", ">=", "contains", "in"] = "="
@@ -190,7 +288,7 @@ class PropertyGraphInputs(Inputs):
     limit: int = Field(1000, ge=1, le=10_000)
 
 
-class Record(BaseModel):
+class Record(Spec):
     id: str
     name: str = Field(..., max_length=500)
     attributes: dict[str, Any] = {}
@@ -206,7 +304,7 @@ class EntityResolutionInputs(Inputs):
     ground_truth: dict[str, str] | None = Field(None, description="record id -> true cluster id; enables precision/recall")
 
 
-class RelationTrigger(BaseModel):
+class RelationTrigger(Spec):
     predicate: str
     triggers: list[str] = Field(..., min_length=1, max_length=50)
     subject_types: list[str] | None = None
@@ -235,7 +333,7 @@ class EmbeddingInputs(Inputs):
     top_k: int = Field(5, ge=1, le=100)
 
 
-class Document(BaseModel):
+class Document(Spec):
     id: str
     label: str = ""
     description: str = ""
@@ -334,7 +432,39 @@ def _new_graph():
     return g
 
 
+QUAD_FORMATS = ("trig", "nquads")
+
+
+def _build_dataset(p: GraphSource) -> tuple[Any, dict[str, str]]:
+    """An rdflib Dataset that keeps named graphs (TriG / N-Quads). JSON triples go to the default graph. SPARQL over
+    it uses the standard dataset semantics: the default graph is the unnamed graph; GRAPH reaches the named ones."""
+    from rdflib import Dataset, Namespace
+
+    prefixes = {**_STD_PREFIXES, **p.prefixes}
+    ds = Dataset(default_union=False)
+    for k, v in _STD_PREFIXES.items():
+        ds.bind(k, Namespace(v), override=True)
+    if p.include_ucip_ontology:
+        ds.default_context.parse(data=UCIP_ONTOLOGY_TTL, format="turtle")
+    if p.rdf_text:
+        try:
+            ds.parse(data=p.rdf_text, format=p.rdf_format, publicID="urn:ucip:input/")
+        except Exception as exc:
+            raise InputValidationError(f"could not parse {p.rdf_format}: {type(exc).__name__}: {exc}") from None
+    for tr in p.triples:
+        ds.default_context.add((_expand(tr.s, prefixes), _expand(tr.p, prefixes), _object(tr, prefixes)))
+    n = sum(1 for _ in ds.quads((None, None, None, None)))
+    if n > MAX_TRIPLES * 2:
+        raise InputValidationError(f"dataset has {n} quads (> {MAX_TRIPLES * 2})")
+    for k, v in p.prefixes.items():
+        ds.bind(k, v, override=True)
+    return ds, prefixes
+
+
 def _build(p: GraphSource) -> tuple[Any, dict[str, str]]:
+    if p.rdf_format in QUAD_FORMATS:
+        raise InputValidationError(f"rdf_format '{p.rdf_format}' holds named graphs; only build_graph and sparql_query "
+                                   "accept it (this algorithm works on one graph and would merge them)")
     prefixes = {**_STD_PREFIXES, **p.prefixes}
     g = _new_graph()
     if p.include_ucip_ontology:
@@ -623,6 +753,8 @@ class KnowledgeGraphEngine(Engine):
         from rdflib import RDF, BNode, URIRef
         from rdflib import Literal as Lit
 
+        if p.rdf_format in QUAD_FORMATS:
+            return self._build_named(p)
         g, prefixes = _build(p)
         reified = 0
         if p.reify_provenance:
@@ -661,6 +793,30 @@ class KnowledgeGraphEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ SPARQL
+    def _build_named(self, p: BuildInputs) -> Out:
+        """build_graph for TriG / N-Quads input: per-graph statistics; serialized only in a quad format."""
+        if p.serialize_format not in QUAD_FORMATS:
+            raise InputValidationError(f"the input has named graphs; serialize_format '{p.serialize_format}' would drop "
+                                       "their names: use trig or nquads")
+        if p.reify_provenance:
+            raise InputValidationError("reify_provenance is not supported with named graphs")
+        ds, _ = _build_dataset(p)
+        per: dict[str, int] = {}
+        default_id = ds.default_context.identifier
+        for _s, _p, _o, ctxg in ds.quads((None, None, None, None)):
+            ident = getattr(ctxg, "identifier", ctxg)  # a Graph or its identifier, depending on the rdflib version
+            name = "default" if ident is None or ident == default_id else str(ident)
+            per[name] = per.get(name, 0) + 1
+        text = ds.serialize(format=p.serialize_format)
+        trunc = len(text) > p.max_serialized_chars
+        out = Out({"n_quads": sum(per.values()), "named_graphs": {k: v for k, v in sorted(per.items()) if k != "default"},
+                   "default_graph_triples": per.get("default", 0), "serialization_format": p.serialize_format,
+                   "serialized": text[: p.max_serialized_chars], "serialized_truncated": trunc})
+        out.check("non_empty_graph", sum(per.values()) > 0, sum(per.values()), severity="warning")
+        if trunc:
+            out.warnings.append(f"serialization truncated to {p.max_serialized_chars} characters")
+        return out
+
     @algorithm("sparql_query", inputs=SparqlInputs, capabilities=["sparql_query", "semantic_query"],
                backend="rdflib SPARQL 1.1 (+ owlrl closure)", requires=["rdflib", "owlrl"],
                assumptions=["Query results reflect only the supplied graph (and inferred triples when inference is on)"])
@@ -669,7 +825,12 @@ class KnowledgeGraphEngine(Engine):
         from rdflib.plugins.sparql import prepareQuery
 
         _check_query(p.query)
-        g, _ = _build(p)
+        if p.rdf_format in QUAD_FORMATS:
+            if p.inference != "none":
+                raise InputValidationError("inference over named graphs is not supported; use inference='none'")
+            g, _ = _build_dataset(p)
+        else:
+            g, _ = _build(p)
         n_in = _infer(g, p.inference)
         try:
             pq = prepareQuery(p.query, initNs={k: v for k, v in g.namespaces()})
@@ -680,7 +841,9 @@ class KnowledgeGraphEngine(Engine):
             raise InputValidationError(f"only SELECT and ASK queries are allowed (got {qtype})")
         res = g.query(pq)
         out_d: dict[str, Any] = {"query_type": "ASK" if qtype == "AskQuery" else "SELECT", "inference": p.inference,
-                                 "inferred_triples": n_in, "graph_size": len(g)}
+                                 "inferred_triples": n_in,
+                                 "graph_size": sum(1 for _ in g.quads((None, None, None, None)))
+                                 if p.rdf_format in QUAD_FORMATS else len(g)}
         if qtype == "AskQuery":
             out_d["answer"] = bool(res.askAnswer)
             return Out(out_d)
@@ -708,7 +871,7 @@ class KnowledgeGraphEngine(Engine):
         g, _ = _build(p)
         before = set(g)
         n_new = _infer(g, p.semantics)
-        new = [t for t in g if t not in before]
+        new = sorted((t for t in g if t not in before), key=lambda t: tuple(str(x) for x in t))  # graph order is hash-dependent
         informative = [t for t in new if not any(isinstance(x, BNode) for x in t) and t[0] != t[2]]
         sample = [[_short(g, x) for x in t] for t in informative[: p.sample]]
         out = Out({"semantics": p.semantics, "input_triples": len(before), "closure_triples": len(g),
@@ -796,7 +959,9 @@ class KnowledgeGraphEngine(Engine):
             kids = sorted(dg.successors(n)) if depth < 20 else []
             return {"class": n, "children": [tree(k, depth + 1) for k in kids]}
 
-        cycles = list(nx.simple_cycles(dg)) if dg.number_of_nodes() < 5000 else []
+        from ucip.engines._shared.graphs import canonical_cycles
+
+        cycles = canonical_cycles(nx.simple_cycles(dg)) if dg.number_of_nodes() < 5000 else []
         class_info = [{"iri": _short(g, c), "label": str(g.value(c, RDFS.label) or ""),
                        "comment": str(g.value(c, RDFS.comment) or ""),
                        "superclasses": sorted(_short(g, o) for o in g.objects(c, RDFS.subClassOf) if isinstance(o, URIRef)),
@@ -806,6 +971,7 @@ class KnowledgeGraphEngine(Engine):
                    "hierarchy": [tree(r) for r in roots], "subclass_cycles": cycles[:20],
                    "max_depth": max((nx.dag_longest_path_length(dg) if nx.is_directed_acyclic_graph(dg) else -1), 0) if len(dg) else 0})
         out.check("hierarchy_acyclic", not cycles, cycles[:5], severity="warning")
+        out.outputs["ontologies"] = _ontology_versions(g, out)
         out.visualizations.append(viz.network("Class hierarchy", [{"id": n, "label": n} for n in dg.nodes],
                                               [{"source": u, "target": v} for u, v in dg.edges], directed=True))
         return out
@@ -1021,7 +1187,7 @@ class KnowledgeGraphEngine(Engine):
 
     # ------------------------------------------------------------------ embeddings
     @algorithm("transe_link_prediction", inputs=EmbeddingInputs, capabilities=["knowledge_graph_embeddings", "link_prediction",
-               "knowledge_graph_completion"], backend="numpy TransE (margin ranking, minibatch SGD)", deterministic=True,
+               "knowledge_graph_completion"], backend="numpy TransE (margin ranking, minibatch SGD)", deterministic=False,
                complexity="O(epochs * n_triples * dim) training; O(n_test * n_entities * dim) evaluation",
                references=["Bordes et al. 2013, Translating Embeddings for Modeling Multi-relational Data"],
                assumptions=["Relations act as translations h + r ≈ t; held-out triples come from the same distribution"])
@@ -1265,11 +1431,14 @@ def _reify_into(g, statements: list[Triple], prefixes: dict[str, str], assert_ba
     from rdflib import Literal as Lit
 
     n = 0
+    # deterministic blank-node labels: rdflib's default ids are random, which made the serialized order of
+    # reified statements differ between processes. Numbering continues after statements already in the graph.
+    base = sum(1 for _ in g.subjects(RDF.type, RDF.Statement))
     for t in statements:
         s, pr, o = _expand(t.s, prefixes), _expand(t.p, prefixes), _object(t, prefixes)
         if assert_base:
             g.add((s, pr, o))
-        st = BNode()
+        st = BNode(f"stmt{base + n}")
         g.add((st, RDF.type, RDF.Statement))
         g.add((st, RDF.subject, s))
         g.add((st, RDF.predicate, pr))

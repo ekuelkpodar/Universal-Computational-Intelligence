@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Literal
 
 import numpy as np
@@ -14,7 +15,7 @@ from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.expressions import compile_numeric, parse_expression
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
-from ucip.engines._shared import as_array, downsample, ode_rhs
+from ucip.engines._shared import as_array, downsample, ode_jacobian, ode_rhs, ode_structure
 
 
 class ODEInputs(Inputs):
@@ -24,17 +25,32 @@ class ODEInputs(Inputs):
     parameters: dict[str, float] = {}
     method: Literal["RK45", "RK23", "DOP853", "Radau", "BDF", "LSODA"] = "RK45"
     rtol: float = Field(1e-8, gt=0, lt=1)
-    atol: float = Field(1e-10, gt=0)
+    atol: float | dict[str, float] = Field(1e-10, description="absolute tolerance: one value, or one per state "
+                                                              "variable (state -> atol, every state given)")
+    jacobian: Literal["finite_difference", "symbolic"] = Field(
+        "finite_difference", description="implicit methods (Radau, BDF, LSODA): 'symbolic' passes the exact Jacobian "
+                                         "of the RHS, derived by differentiating the expressions")
+    jac_sparsity: Literal["dense", "structural"] = Field(
+        "dense", description="Radau and BDF with finite-difference Jacobians: 'structural' tells the solver which "
+                             "entries can be non-zero (state j appears in the RHS of state i), so a sparse system "
+                             "needs far fewer RHS evaluations per Jacobian; the pattern is a superset of the true "
+                             "non-zeros, so no dependency is dropped")
     n_points: int = Field(500, ge=2, le=100_000)
+    t_eval: list[float] | None = Field(None, min_length=2, max_length=100_000,
+                                       description="report the solution at exactly these strictly increasing times "
+                                                   "inside t_span (overrides n_points); use for irregular observation times")
     max_step: float | None = Field(None, gt=0)
+    divergence_bound: float | None = Field(None, gt=0, description="stop the integration (reported as incomplete, "
+                                           "success=false) when any |state| exceeds this bound; guards against "
+                                           "finite-time blow-up, on which some methods otherwise stall")
     global_error_check: bool = Field(False, description="re-solve with rtol and atol 100x tighter and report the "
                                                         "difference as an estimate of the global error (about 2-5x cost)")
 
 
 class QuadInputs(Inputs):
     expression: str = Field(..., description="integrand in variable x, e.g. 'exp(-x^2)'")
-    lower: float
-    upper: float
+    lower: float = Field(..., allow_inf_nan=True, description="lower limit; -inf for an improper integral")
+    upper: float = Field(..., allow_inf_nan=True, description="upper limit; inf for an improper integral")
     epsabs: float = 1e-10
     epsrel: float = 1e-10
 
@@ -155,27 +171,85 @@ class NumericalEngine(Engine):
     def ode_solve(self, p: ODEInputs, ctx) -> Out:
         """Solve an initial-value problem with adaptive step size."""
         state = list(p.initial_conditions)
-        f = ode_rhs(p.equations, state, p.parameters)
-        t_eval = np.linspace(p.t_span[0], p.t_span[1], p.n_points)
-        y0 = [p.initial_conditions[v] for v in state]
-        kw = {"max_step": p.max_step} if p.max_step else {}
+        f_raw = ode_rhs(p.equations, state, p.parameters)
+        calls = [0]
 
-        def solve(rtol: float, atol: float):
+        def f(t, y):  # counts every RHS evaluation, including those of finite-difference Jacobians (scipy's nfev
+            calls[0] += 1  # leaves those out)
+            return f_raw(t, y)
+        if isinstance(p.atol, dict):
+            if set(p.atol) != set(state):
+                raise InputValidationError(f"per-state atol must give exactly the state variables {state}")
+            atol0 = np.array([p.atol[v] for v in state], float)
+        else:
+            atol0 = np.array([p.atol] * len(state), float)
+        if not np.all(np.isfinite(atol0)) or np.any(atol0 <= 0):
+            raise InputValidationError("atol must be positive and finite")
+        if p.t_eval is not None:
+            t_eval = np.asarray(p.t_eval, float)
+            lo, hi = min(p.t_span), max(p.t_span)
+            step = np.diff(t_eval)
+            monotone = np.all(step > 0) if p.t_span[1] > p.t_span[0] else np.all(step < 0)
+            if not np.all(np.isfinite(t_eval)) or not monotone:
+                raise InputValidationError("t_eval must be finite and strictly monotone in the direction of t_span")
+            if t_eval.min() < lo or t_eval.max() > hi:
+                raise InputValidationError("t_eval must lie inside t_span")
+        else:
+            t_eval = np.linspace(p.t_span[0], p.t_span[1], p.n_points)
+        y0 = [p.initial_conditions[v] for v in state]
+        kw: dict = {"max_step": p.max_step} if p.max_step else {}
+        if p.jacobian == "symbolic":
+            if p.method not in ("Radau", "BDF", "LSODA"):
+                raise InputValidationError(f"jacobian='symbolic' is used only by implicit methods (Radau, BDF, LSODA); "
+                                           f"{p.method} does not use a Jacobian")
+            kw["jac"] = ode_jacobian(p.equations, state, p.parameters)
+        sparsity = None
+        if p.jac_sparsity == "structural":
+            if p.method not in ("Radau", "BDF"):
+                raise InputValidationError(f"jac_sparsity='structural' is used only by Radau and BDF; {p.method} "
+                                           "ignores a sparsity pattern")
+            if p.jacobian == "symbolic":
+                raise InputValidationError("jac_sparsity applies to finite-difference Jacobians; with "
+                                           "jacobian='symbolic' the exact Jacobian is used instead")
+            from scipy.sparse import csc_matrix
+
+            sparsity = csc_matrix(ode_structure(p.equations, state, p.parameters))
+            kw["jac_sparsity"] = sparsity
+        if p.divergence_bound:
+            bound = p.divergence_bound
+
+            def diverged(_t, y):
+                return bound - float(np.max(np.abs(y))) if np.all(np.isfinite(y)) else -1.0
+
+            diverged.terminal = True
+            kw["events"] = diverged
+
+        def solve(rtol: float, atol):
             sol = integrate.solve_ivp(f, p.t_span, y0, method=p.method, t_eval=t_eval, rtol=rtol, atol=atol, **kw)
             # On failure scipy can return y as an empty list; keep the (n_state, n_points) shape.
             return sol, np.asarray(sol.y, dtype=float).reshape(len(state), -1)
 
-        sol, Y = solve(p.rtol, p.atol)
-        out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": bool(sol.success),
-                   "message": sol.message, "nfev": int(sol.nfev), "method": p.method,
-                   "tolerances": {"rtol": p.rtol, "atol": p.atol}})
-        out.check("solver_success", sol.success, sol.message)
+        sol, Y = solve(p.rtol, atol0 if isinstance(p.atol, dict) else float(p.atol))
+        rhs_evaluations = calls[0]
+        stopped = bool(p.divergence_bound and sol.status == 1)
+        success = bool(sol.success) and not stopped
+        message = (f"stopped: |state| exceeded divergence_bound {p.divergence_bound:g} at t={float(sol.t_events[0][0]):.6g}"
+                   if stopped and sol.t_events and len(sol.t_events[0]) else sol.message)
+        out = Out({"t": sol.t, "y": {v: Y[i] for i, v in enumerate(state)}, "success": success, "diverged": stopped,
+                   "message": message, "nfev": int(sol.nfev), "njev": int(sol.njev), "nlu": int(sol.nlu),
+                   "rhs_evaluations": rhs_evaluations,
+                   "method": p.method, "jacobian": p.jacobian if p.method in ("Radau", "BDF", "LSODA") else None,
+                   "tolerances": {"rtol": p.rtol, "atol": p.atol},
+                   "jac_sparsity": None if sparsity is None else
+                   {"pattern": "structural", "nonzeros": int(sparsity.nnz), "density": sparsity.nnz / len(state) ** 2}})
+        out.check("solver_success", success, message)
         out.check("finite_solution", bool(np.all(np.isfinite(Y))), None)
-        if p.global_error_check and sol.success:
-            fine, Yf = solve(p.rtol / 100, max(p.atol / 100, 1e-300))
+        if p.global_error_check and success:
+            fine_atol = np.maximum(atol0 / 100, 1e-300)
+            fine, Yf = solve(p.rtol / 100, fine_atol if isinstance(p.atol, dict) else float(fine_atol[0]))
             if fine.success and Yf.shape == Y.shape:
                 diff = np.abs(Y - Yf)
-                scale = p.atol + p.rtol * np.abs(Yf)
+                scale = atol0[:, None] + p.rtol * np.abs(Yf)
                 ratio = float(np.max(diff / scale))
                 out.outputs["global_error_estimate"] = {
                     "max_abs": float(np.max(diff)), "max_weighted": ratio, "nfev_reference": int(fine.nfev),
@@ -198,9 +272,24 @@ class NumericalEngine(Engine):
     @algorithm("quad", inputs=QuadInputs, capabilities=["numerical_integration"], backend="scipy.integrate.quad (QUADPACK)")
     def quad(self, p: QuadInputs, ctx) -> Out:
         """Adaptive Gauss-Kronrod quadrature with error estimate."""
+        if np.isnan(p.lower) or np.isnan(p.upper):
+            raise InputValidationError("integration limits must be numbers (+-inf allowed for improper integrals)")
         fn = compile_numeric(parse_expression(p.expression, ["x"]), ["x"])
-        val, err = integrate.quad(lambda x: float(fn(x)), p.lower, p.upper, epsabs=p.epsabs, epsrel=p.epsrel, limit=500)
-        out = Out({"value": val, "abs_error_estimate": err})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", integrate.IntegrationWarning)
+            res = integrate.quad(lambda x: float(fn(x)), p.lower, p.upper, epsabs=p.epsabs, epsrel=p.epsrel, limit=500,
+                                 full_output=1)
+        val, err = res[0], res[1]
+        # full_output returns a 4th item (QUADPACK's message) only when ier != 0: subdivision limit, roundoff, bad
+        # integrand, no convergence of the extrapolation, or "probably divergent". The value is then not an
+        # integral estimate (a divergent improper integral such as 1/x on [1, inf) still returns a finite number).
+        converged = len(res) == 3
+        out = Out({"value": val, "abs_error_estimate": err, "quadpack_converged": converged})
+        out.check("quadpack_converged", converged, None if converged else str(res[3]).strip().split("\n")[0])
+        if not converged:
+            msg = str(res[3]).strip().split("\n")[0]
+            out.warnings.append(f"QUADPACK did not converge ({msg}). The value is not a reliable estimate of the "
+                                "integral; an improper integral may diverge.")
         out.uncertainty.append(UncertaintyEstimate(quantity="integral", estimate=val, std=err, kind="tolerance",
                                                    source="numerical", method="QUADPACK QAGS",
                                                    interpretation="Absolute error estimate reported by QUADPACK."))
@@ -256,6 +345,10 @@ class NumericalEngine(Engine):
         else:
             raise InputValidationError("provide A (dense) or coo (sparse)")
         b = as_array(p.b, "b", 1)
+        if b.shape != (A.shape[0],):
+            raise InputValidationError(f"b has {b.size} entries for {A.shape[0]} rows of A")
+        if p.method not in ("direct", "lsqr") and A.shape[0] != A.shape[1]:
+            raise InputValidationError(f"method '{p.method}' needs a square A (got {A.shape[0]} x {A.shape[1]})")
         info = 0
         if p.method == "direct":
             x = spla.spsolve(A.tocsc(), b) if A.shape[0] == A.shape[1] else spla.lsqr(A, b, atol=p.tol)[0]
@@ -424,6 +517,9 @@ class NumericalEngine(Engine):
         names = ["x", *p.variables, *p.parameters]
         fns = [compile_numeric(parse_expression(p.equations[v], names), names) for v in p.variables]
         bnames = [f"ya_{v}" for v in p.variables] + [f"yb_{v}" for v in p.variables] + list(p.parameters)
+        if len(p.boundary) != len(p.variables) + len(p.parameters):
+            raise InputValidationError(f"need {len(p.variables) + len(p.parameters)} boundary conditions (one per "
+                                       f"variable plus one per unknown parameter), got {len(p.boundary)}")
         bfns = [compile_numeric(parse_expression(b, bnames), bnames) for b in p.boundary]
         pv = list(p.parameters.values())
 

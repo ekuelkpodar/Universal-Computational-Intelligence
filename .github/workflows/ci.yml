@@ -12,7 +12,18 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python ${{ matrix.python }} && uv pip install -e ".[all,development]"
       - run: uv run ruff check packages tests scripts benchmarks examples
-      - run: uv run pytest -q -p no:cacheprovider
+      # Reference files for the E5 acceptance tests. Their licence (research use only) rules out committing them;
+      # the script checks each against the SHA-256 in the committed manifest and fails on any difference.
+      - uses: actions/cache@v4
+        with:
+          path: validation/reference_data/ivp_testset/cache
+          key: ivp-testset-${{ hashFiles('validation/reference_data/ivp_testset/MANIFEST.json') }}
+      - name: IVP test set reference files
+        run: uv run python scripts/fetch_ivp_testset.py
+      - name: Tests (with the coverage trace)
+        run: UCIP_COVERAGE_TRACE=coverage-trace.json uv run pytest -q -ra -p no:cacheprovider
+      - name: Scientific coverage registry (missing engine mappings, required tests that did not run)
+        run: uv run python scripts/check_coverage.py --trace coverage-trace.json
       - name: Examples (each asserts its scientific claims)
         run: UCIP_RUN_EXAMPLES=1 uv run pytest -q -p no:cacheprovider tests/integration/test_examples.py
       - name: Benchmarks
@@ -24,18 +35,21 @@ jobs:
   postgres:
     # The same suite with metadata in PostgreSQL (UCIP_DATABASE_URL), plus the backend contract and concurrency tests.
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # the official image through the AWS public mirror: anonymous Docker Hub pulls hit rate limits (429)
-        image: public.ecr.aws/docker/library/postgres:16
-        env: { POSTGRES_USER: ucip, POSTGRES_DB: ucip, POSTGRES_HOST_AUTH_METHOD: trust }
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U ucip" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       UCIP_TEST_DATABASE_URL: postgresql://ucip@localhost:5432/ucip
     steps:
       - uses: actions/checkout@v4
+      # PostgreSQL from the Ubuntu archive rather than a service container: anonymous pulls failed on Docker Hub
+      # (429) and then on the AWS public mirror ("Data limit exceeded"). Superuser ucip, trust on loopback only.
+      - name: Start PostgreSQL
+        run: |
+          command -v pg_ctlcluster >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql; }
+          ver=$(ls /etc/postgresql | sort -V | tail -1)
+          sudo sed -i -E 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+(127\.0\.0\.1\/32|::1\/128)[[:space:]]+)[a-z0-9-]+/\1trust/' \
+            /etc/postgresql/$ver/main/pg_hba.conf
+          sudo pg_ctlcluster $ver main restart || sudo pg_ctlcluster $ver main start
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ucip LOGIN SUPERUSER" -c "CREATE DATABASE ucip OWNER ucip"
+          pg_isready -h localhost -p 5432 && psql -h localhost -U ucip -d ucip -c "SELECT version()"
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.12 && uv pip install -e ".[all,development]"
       - name: Store backend contract and concurrency tests
@@ -60,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
-      - run: npm ci && npm run build
+      - run: npm ci && npm run build && npm test
         working-directory: apps/web
   security:
     runs-on: ubuntu-latest
@@ -68,11 +82,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.12 && uv pip install -e ".[all]" pip-audit cyclonedx-bom bandit detect-secrets
-      - name: Dependency vulnerability scan (fails on any known vulnerability)
-        # Audit the pinned third-party set; the editable ucip checkout itself is not on PyPI.
+      - name: Dependency vulnerability scan (fails on any known vulnerability not in security/audit_exceptions.json)
+        # Audit the pinned third-party set; the editable ucip checkout itself is not on PyPI. An exception lapses
+        # when a fix is published, its review date passes, or UCIP code references the affected API.
         run: |
           uv pip freeze --exclude-editable > audit-requirements.txt
-          uv run pip-audit --strict --no-deps -r audit-requirements.txt
+          uv run python scripts/audit_python.py --requirements audit-requirements.txt
       - name: Static analysis (bandit; fails on medium or high findings)
         run: uv run bandit -q -r packages/ucip/src -ll
       - name: Secret scan (detect-secrets; fails on any finding)

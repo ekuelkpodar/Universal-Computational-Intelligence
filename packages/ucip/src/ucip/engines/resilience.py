@@ -6,19 +6,20 @@ analysis, dependency/criticality analysis, stress testing and restoration orderi
 from __future__ import annotations
 
 import heapq
+import itertools
 import math
 from typing import Any, Literal
 
 import networkx as nx
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy import integrate, optimize, sparse, special, stats
 from scipy.sparse.csgraph import connected_components
 
 from ucip.core import viz
 from ucip.core.engine import Engine, Inputs, Out, algorithm
 from ucip.core.errors import InputValidationError
-from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
+from ucip.core.schemas import ImplementationStatus, Spec, UncertaintyEstimate
 from ucip.core.systems import GraphInput
 from ucip.engines._shared import build_graph, motter_lai
 
@@ -187,7 +188,7 @@ class RedundancyInputs(Inputs):
     exact_connectivity_max_nodes: int = Field(2000, ge=10, le=20_000)
 
 
-class Block(BaseModel):
+class Block(Spec):
     type: Literal["component", "series", "parallel", "k_out_of_n"] = "component"
     name: str | None = None
     reliability: float | None = Field(None, ge=0, le=1, description="fixed probability of working")
@@ -232,7 +233,7 @@ class DependencyInputs(Inputs):
     top_k: int = Field(20, ge=1, le=1000)
 
 
-class StressScenario(BaseModel):
+class StressScenario(Spec):
     name: str
     remove_nodes: list[Any] = []
     remove_edges: list[tuple[Any, Any]] = []
@@ -250,13 +251,19 @@ class StressInputs(Inputs):
     efficiency_max_nodes: int = Field(2000, ge=10, le=20_000)
 
 
+EXACT_MAX_DAMAGED = 12
+
+
 class RestorationInputs(Inputs):
     graph: GraphInput
     damaged: list[Any] | None = None
     n_damaged_random: int = Field(10, ge=1, le=2000)
     sources: list[Any] = []
     demands: dict[str, float] = {}
-    strategies: list[Literal["greedy", "degree", "betweenness", "random"]] = ["greedy", "degree", "random"]
+    strategies: list[Literal["greedy", "degree", "betweenness", "random", "exact"]] = Field(
+        ["greedy", "degree", "random"],
+        description="'exact' maximises the area by dynamic programming over restored sets (at most "
+                    f"{EXACT_MAX_DAMAGED} damaged nodes); the others are heuristics")
     crews: int = Field(1, ge=1, le=100)
     n_random_runs: int = Field(30, ge=1, le=500)
 
@@ -329,6 +336,13 @@ def _rbd_validate(b: Block, comps: list[Block], path: str = "system") -> None:
 
 
 # ============================================================================ engine
+class StructuralChangeStudyInputs(Inputs):
+    calibration_seeds: list[int] = Field([0, 1, 2], min_length=1, max_length=4)
+    test_seeds: list[int] = Field([100, 101, 102], min_length=1, max_length=4)
+    false_alarm_budget_per_day: float = Field(0.05, gt=0, lt=1)
+    warning_window: int = Field(10, ge=1, le=30)
+
+
 class ResilienceEngine(Engine):
     id = "resilience"
     number = 21
@@ -958,6 +972,8 @@ class ResilienceEngine(Engine):
         G = build_graph(p.graph, max_nodes=MAX_SIM_NODES)
         out = Out({})
         U = _undirected(G, out)
+        if U.number_of_edges() == nx.number_of_selfloops(U):
+            raise InputValidationError("the graph has no edges between distinct nodes: there is no network to stress")
         n = U.number_of_nodes()
         rng = ctx.rng()
         srcs = [_resolve(U, s) for s in p.sources]
@@ -997,10 +1013,11 @@ class ResilienceEngine(Engine):
                     H.remove_edges_from([el[i] for i in rng.choice(len(el), int(round(sc.random_edge_failure_fraction * len(el))), replace=False)])
                 reps.append(metrics(H))
             keys = reps[0].keys()
-            mean = {k: float(np.mean([r[k] for r in reps])) for k in keys}
+            # a metric can be undefined (None) for a graph left without edges; average the defined values only
+            mean = {k: (float(np.mean(v)) if (v := [r[k] for r in reps if r[k] is not None]) else None) for k in keys}
             std = {k: float(np.std([r[k] for r in reps], ddof=1)) if len(reps) > 1 else 0.0 for k in keys}
             results.append({"scenario": sc.name, "mean": mean, "std": std, "replications": len(reps)})
-            rows.append([sc.name, *[round(mean[k], 4) for k in keys]])
+            rows.append([sc.name, *[round(mean[k], 4) if mean[k] is not None else None for k in keys]])
         out.outputs.update({"baseline": metrics(U), "scenarios": results})
         cols = ["scenario", *results[0]["mean"].keys()]
         out.visualizations.append(viz.table("Stress-test results", cols, rows))
@@ -1008,8 +1025,11 @@ class ResilienceEngine(Engine):
         return out
 
     # ------------------------------------------------------------------ restoration ordering
-    @algorithm("restoration_ordering", inputs=RestorationInputs, capabilities=["restoration", "recovery_scheduling", "greedy_heuristic"],
-               backend="networkx (greedy marginal gain)", deterministic=False, complexity="greedy O(d^2 (n + m)) for d damaged nodes")
+    @algorithm("restoration_ordering", inputs=RestorationInputs,
+               capabilities=["restoration", "recovery_scheduling", "greedy_heuristic", "exact_small_instance_scheduling"],
+               backend="networkx (greedy marginal gain; exact: dynamic programming over restored sets)", deterministic=False,
+               complexity="greedy O(d^2 (n + m)); exact O(sum over reachable sets of C(remaining, crews) (n + m)), "
+                          f"d <= {EXACT_MAX_DAMAGED}")
     def restoration_ordering(self, p: RestorationInputs, ctx) -> Out:
         """Compare restoration orders (greedy marginal gain, degree, betweenness) with a random baseline by area under the recovery curve."""
         G = build_graph(p.graph, max_nodes=MAX_SIM_NODES)
@@ -1055,6 +1075,51 @@ class ResilienceEngine(Engine):
                 P.append(perf(H))
             return np.array(P)
 
+        if "exact" in p.strategies and len(dmg) > EXACT_MAX_DAMAGED:
+            raise InputValidationError(f"strategy 'exact' supports at most {EXACT_MAX_DAMAGED} damaged nodes "
+                                       f"({len(dmg)} given); use the heuristics for larger instances")
+
+        def exact_order():
+            # Maximise the sum of performance after each step (the area up to the fixed initial term) over all
+            # schedules restoring min(crews, remaining) nodes per step, as curve() batches them. State: the set of
+            # restored nodes as a bitmask; perf of each set is computed once.
+            d = len(dmg)
+            full = (1 << d) - 1
+            perf_of: dict[int, float] = {}
+
+            def perf_set(mask):
+                if mask not in perf_of:
+                    H = H0.copy()
+                    for i in range(d):
+                        if mask >> i & 1:
+                            add(H, dmg[i])
+                    perf_of[mask] = perf(H)
+                return perf_of[mask]
+
+            best: dict[int, tuple[float, tuple[int, ...]]] = {full: (0.0, ())}
+
+            def solve(mask):
+                if mask in best:
+                    return best[mask][0]
+                ctx.check_cancelled()
+                rem = [i for i in range(d) if not mask >> i & 1]
+                top, choice = -1.0, ()
+                for batch in itertools.combinations(rem, min(p.crews, len(rem))):
+                    nxt = mask | sum(1 << i for i in batch)
+                    val = perf_set(nxt) + solve(nxt)
+                    if val > top + 1e-12:
+                        top, choice = val, batch
+                best[mask] = (top, choice)
+                return top
+
+            solve(0)
+            order, mask = [], 0
+            while mask != full:
+                batch = best[mask][1]
+                order += [dmg[i] for i in batch]
+                mask |= sum(1 << i for i in batch)
+            return order, len(perf_of)
+
         res: dict[str, Any] = {}
         for strat in p.strategies:
             ctx.check_cancelled()
@@ -1065,6 +1130,8 @@ class ResilienceEngine(Engine):
                 continue
             if strat == "degree":
                 order = sorted(dmg, key=lambda v: -U.degree(v))
+            elif strat == "exact":
+                order, n_sets = exact_order()
             elif strat == "betweenness":
                 b = nx.betweenness_centrality(U, k=min(n, 300) if n > 1000 else None, seed=int(rng.integers(2**31 - 1)))
                 order = sorted(dmg, key=lambda v: -b[v])
@@ -1093,13 +1160,46 @@ class ResilienceEngine(Engine):
             for s, v in res.items():
                 if s != "random":
                     v["improvement_over_random"] = v["area"] - res["random"]["area"]
+        if "exact" in res:
+            out.outputs["exact_sets_evaluated"] = n_sets
+            for s, v in res.items():
+                if s != "exact":
+                    v["optimality_gap"] = res["exact"]["area"] - v["area"]  # >= 0: no schedule beats the optimum
         for s, v in res.items():
             out.check(f"{s}_restores_baseline", abs(v["curve"][-1] - base_perf) < 1e-9, float(v["curve"][-1]))
+        if not res:
+            raise InputValidationError("give at least one restoration strategy")
         steps = np.arange(len(next(iter(res.values()))["curve"]))
         out.visualizations.append(viz.line("Restoration curves", steps, {k: v["curve"] for k, v in res.items()}, "step", "performance", mode="lines+markers"))
         return out
 
     # ------------------------------------------------------------------ indicators
+    @algorithm("structural_change_study", inputs=StructuralChangeStudyInputs,
+               capabilities=["early_warning_study", "structural_change_detection", "frozen_calibration"],
+               backend="ucip.studies.structural_change (synthetic, offline)",
+               complexity="O(runs * days * detector cost); about 40 s for the default small study",
+               assumptions=["Synthetic dependency networks and simulated service loss only; no real-outage claim",
+                            "Seeds of the calibration and test splits must be disjoint"])
+    def structural_change_study(self, p: StructuralChangeStudyInputs, ctx) -> Out:
+        """Flagship M5 study: do structural-change detectors warn of simulated service loss earlier than traffic or
+        degree thresholds at the same calibrated false-alarm budget?"""
+        from ucip.studies.structural_change import StudyConfig, run_study
+
+        if set(p.calibration_seeds) & set(p.test_seeds):
+            raise InputValidationError("calibration and test seeds must be disjoint")
+        cfg = StudyConfig(calibration_seeds=tuple(p.calibration_seeds), test_seeds=tuple(p.test_seeds),
+                          false_alarm_budget_per_day=p.false_alarm_budget_per_day, warning_window=p.warning_window,
+                          label="workflow")
+        res = run_study(cfg, progress=lambda f, m: (ctx.check_cancelled(), ctx.progress(f, m)))
+        out = Out({k: res[k] for k in ("verdict", "best_baseline", "paired_vs_best_baseline", "detectors", "events",
+                                       "split_check", "frozen_calibration", "policy_benefit", "negative_results",
+                                       "temporal_link_prediction", "evidence", "results_digest", "limitations")})
+        out.check("splits_disjoint", all(res["split_check"].values()), res["split_check"])
+        out.check("test_controls_have_no_loss", res["events"]["test_controls_with_loss"] == 0, res["events"],
+                  severity="warning")
+        out.warnings.append("Synthetic study: results say nothing about real outages.")
+        return out
+
     @algorithm("resilience_indicators", inputs=IndicatorInputs, capabilities=["resilience_metrics", "resilience_triangle", "recovery_time"],
                backend="numpy", complexity="O(n)", references=["Bruneau et al. 2003", "Ouyang, Duenas-Osorio & Min 2012"])
     def resilience_indicators(self, p: IndicatorInputs, ctx) -> Out:

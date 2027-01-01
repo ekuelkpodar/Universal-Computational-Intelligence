@@ -42,11 +42,11 @@ export function UncertaintyTable({ items }: { items: UncertaintyEstimate[] }) {
             <Td>
               <Badge tone="info">{u.kind.replace(/_/g, ' ')}</Badge>
             </Td>
-            <Td mono>{num(u.estimate)}</Td>
-            <Td mono>{num(u.lower)}</Td>
-            <Td mono>{num(u.upper)}</Td>
-            <Td mono>{num(u.std)}</Td>
-            <Td mono>{u.level != null ? fmtNum(u.level) : '—'}</Td>
+            <Td num>{num(u.estimate)}</Td>
+            <Td num>{num(u.lower)}</Td>
+            <Td num>{num(u.upper)}</Td>
+            <Td num>{num(u.std)}</Td>
+            <Td num>{u.level != null ? fmtNum(u.level) : '—'}</Td>
             <Td>{u.source ?? '—'}</Td>
             <Td mono>{u.method || '—'}</Td>
             <Td className="max-w-md text-xs">{u.interpretation || '—'}</Td>

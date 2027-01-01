@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDatasets } from '../lib/queries'
 import type { Dataset } from '../lib/types'
-import { Badge, Button, Dialog, EmptyState, ErrorBox, Input, Loading, Select, cx } from './ui'
+import { Badge, Button, cx, Dialog, EmptyState, ErrorBox, Loading, SearchInput, Select } from './ui'
 
 export type RefMode = 'column' | 'columns' | 'table'
 
@@ -69,7 +69,7 @@ export function DatasetPicker({
     >
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
-          <Input placeholder="Search datasets…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SearchInput placeholder="Search datasets…" value={search} onChange={setSearch} />
           {isLoading && <Loading />}
           <ErrorBox error={error} />
           {data && data.length === 0 && (

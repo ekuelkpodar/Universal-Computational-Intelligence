@@ -11,7 +11,7 @@ from pydantic import Field
 from scipy import signal
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array, downsample
@@ -21,7 +21,7 @@ Window = Literal["hann", "hamming", "blackman", "boxcar", "flattop", "tukey"]
 
 
 class _Sig(Inputs):
-    signal: list[float] = Field(..., min_length=4, description="uniformly sampled signal")
+    signal: list[Obs] = Field(..., min_length=4, description="uniformly sampled signal")
     sampling_rate: float = Field(1.0, gt=0, description="samples per second (Hz)")
     unit: str = Field("", max_length=40, description="physical unit of the signal values, e.g. 'mV'")
 
@@ -58,6 +58,20 @@ class STFTInputs(_Sig):
     noverlap: int | None = Field(None, ge=0)
 
 
+def _settling_samples(sos: np.ndarray, tol: float = 1e-3, max_n: int = 1_000_000) -> int:
+    """Length of an IIR impulse response: last sample whose magnitude exceeds tol times the peak."""
+    n = 1024
+    while True:
+        imp = np.zeros(n)
+        imp[0] = 1.0
+        h = np.abs(signal.sosfilt(sos, imp))
+        above = np.flatnonzero(h > tol * h.max())
+        last = int(above[-1]) + 1 if above.size else 1
+        if last < n // 2 or n >= max_n:
+            return last
+        n *= 4
+
+
 class FilterInputs(_Sig):
     design: Literal["butter", "cheby1", "ellip", "fir"] = "butter"
     btype: Literal["lowpass", "highpass", "bandpass", "bandstop"] = "lowpass"
@@ -66,6 +80,11 @@ class FilterInputs(_Sig):
     ripple_db: float = Field(1.0, gt=0, le=20, description="passband ripple (cheby1, ellip)")
     stopband_db: float = Field(40.0, gt=0, le=200, description="stopband attenuation (ellip)")
     zero_phase: bool = True
+    padding: Literal["odd", "even", "constant", "none"] = Field(
+        "odd", description="zero-phase edge extension (scipy padtype): odd reflection, even reflection, repeat the end "
+                           "value, or none")
+    padlen: int | None = Field(None, ge=0, description="samples of extension at each end (zero-phase only); default "
+                                                       "scipy's short 3 * (2 * sections + 1), or 3 * taps for FIR")
 
 
 class DWTInputs(_Sig):
@@ -91,7 +110,7 @@ class PeakInputs(_Sig):
 
 
 class XCorrInputs(_Sig):
-    other: list[float] = Field(..., min_length=4, description="second signal (same sampling rate)")
+    other: list[Obs] = Field(..., min_length=4, description="second signal (same sampling rate)")
     max_lag_s: float | None = Field(None, gt=0)
 
 
@@ -101,6 +120,38 @@ class HilbertInputs(_Sig):
 
 class FeatureInputs(_Sig):
     pass
+
+
+class LombScargleInputs(Inputs):
+    times: list[float] = Field(..., min_length=4, description="sample times in seconds; any spacing, any order")
+    values: list[Obs | None] = Field(..., min_length=4, description="sample values; null or NaN marks a missing "
+                                       "sample, which is dropped (with its time)")
+    f_min: float | None = Field(None, gt=0, description="lowest frequency in Hz (default 1 / time span)")
+    f_max: float | None = Field(None, gt=0, description="highest frequency in Hz (default the mean-rate pseudo-Nyquist "
+                                "n / (2 span); uneven sampling can resolve higher frequencies)")
+    oversampling: float = Field(5.0, ge=1, le=50, description="frequency grid step = 1 / (oversampling * span)")
+    n_bootstrap: int = Field(199, ge=0, le=2000, description="permutations for the false-alarm probability of the "
+                             "highest peak (0 = skip)")
+    unit: str = Field("", max_length=40)
+
+
+def _gls(t: np.ndarray, y: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Generalised (floating-mean) Lomb-Scargle power (Zechmeister & Kuerster 2009), equal to the R^2 of a
+    least-squares fit of a + b cos(2 pi f t) + c sin(2 pi f t) against a constant."""
+    w = np.full(t.size, 1.0 / t.size)
+    Y = w @ y
+    YY = w @ (y * y) - Y * Y
+    out = np.empty(f.size)
+    for i0 in range(0, f.size, 512):
+        om = 2 * np.pi * f[i0:i0 + 512, None] * t[None, :]
+        c, s = np.cos(om), np.sin(om)
+        C, S = c @ w, s @ w
+        YC, YS = (c * y) @ w - Y * C, (s * y) @ w - Y * S
+        CC, SS, CS = (c * c) @ w - C * C, (s * s) @ w - S * S, (c * s) @ w - C * S
+        D = CC * SS - CS**2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out[i0:i0 + 512] = np.where(D > 1e-12, (SS * YC**2 + CC * YS**2 - 2 * CS * YC * YS) / (YY * D), 0.0)
+    return np.clip(out, 0.0, 1.0)
 
 
 class ResampleInputs(_Sig):
@@ -236,7 +287,10 @@ class SignalProcessingEngine(Engine):
                 ntaps = max(3, (x.size // 3) | 1)
             pass_zero = {"lowpass": True, "highpass": False, "bandpass": False, "bandstop": True}[p.btype]
             b = signal.firwin(ntaps, Wn, pass_zero=pass_zero, fs=p.sampling_rate)
-            y = signal.filtfilt(b, [1.0], x) if p.zero_phase else signal.lfilter(b, [1.0], x)
+            padlen = self._padlen(p, 3 * ntaps, x.size)
+            y = (signal.filtfilt(b, [1.0], x, padtype=self._padtype(p), padlen=padlen) if p.zero_phase
+                 else signal.lfilter(b, [1.0], x))
+            settle = ntaps
             w, h = signal.freqz(b, worN=1024, fs=p.sampling_rate)
             design = {"taps": b, "n_taps": ntaps}
             stable = True
@@ -247,8 +301,10 @@ class SignalProcessingEngine(Engine):
                 sos = signal.cheby1(p.order, p.ripple_db, Wn, btype=p.btype, fs=p.sampling_rate, output="sos")
             else:
                 sos = signal.ellip(p.order, p.ripple_db, p.stopband_db, Wn, btype=p.btype, fs=p.sampling_rate, output="sos")
-            padlen = min(3 * (2 * sos.shape[0] + 1), x.size - 1)
-            y = signal.sosfiltfilt(sos, x, padlen=padlen) if p.zero_phase else signal.sosfilt(sos, x)
+            padlen = self._padlen(p, 3 * (2 * sos.shape[0] + 1), x.size)
+            y = (signal.sosfiltfilt(sos, x, padtype=self._padtype(p), padlen=padlen) if p.zero_phase
+                 else signal.sosfilt(sos, x))
+            settle = _settling_samples(sos)
             w, h = signal.sosfreqz(sos, worN=1024, fs=p.sampling_rate)
             z, pz, _ = signal.sos2zpk(sos)
             stable = bool(np.all(np.abs(pz) < 1))
@@ -257,14 +313,44 @@ class SignalProcessingEngine(Engine):
         res = {**_meta(p, x.size), "filtered": y, "design": p.design, "btype": p.btype, "cutoff_hz": cut, "order": p.order,
                "zero_phase": p.zero_phase, "coefficients": design, "frequency_response": {"frequencies_hz": w, "magnitude_db": mag_db,
                "phase_rad": np.unwrap(np.angle(h))}, "effective_order": 2 * p.order if p.zero_phase else p.order}
+        # Edge transients: the impulse response (envelope above 1e-3 of its peak) lasts `settle` samples. Within that
+        # distance of an edge the output depends on what is assumed beyond the record (zero initial state for a
+        # causal filter; the padding for a zero-phase one, which only approximates the unseen signal: a longer pad
+        # does not fix a wrong extension). Farther in, the output does not depend on the edge treatment.
+        affected = min(settle, x.size) if not p.zero_phase else min(settle, x.size // 2)
+        res["edge_transient"] = {
+            "impulse_response_samples": int(settle), "impulse_response_s": settle / p.sampling_rate,
+            "padding": p.padding if p.zero_phase else "none (causal)", "padlen": padlen if p.zero_phase else 0,
+            "ends": "both" if p.zero_phase else "start", "affected_samples_per_end": int(affected),
+            "definition": "impulse-response envelope above 1e-3 of its peak; outside this many samples from an edge "
+                          "the output does not depend on the edge treatment"}
         out = Out(res)
         out.check("filter_stable", stable, None)
         out.check("output_finite", bool(np.all(np.isfinite(y))), None)
+        if affected > 0.05 * x.size:
+            out.warnings.append(f"The filter's impulse response lasts {settle} samples ({settle / p.sampling_rate:.3g} s): "
+                                f"about {affected} samples at {'each end' if p.zero_phase else 'the start'} carry edge "
+                                "transients. Discard them, lengthen padlen, or use a longer record.")
         t = np.arange(x.size) / p.sampling_rate
         td, xd, yd = downsample(t, x, y, max_points=3000)
         out.visualizations.append(viz.line("Filtered signal", td.tolist(), {"input": xd.tolist(), "filtered": yd.tolist()}, "time (s)", p.unit or "value"))
         out.visualizations.append(viz.line("Frequency response", w.tolist(), {"|H| (dB)": mag_db.tolist()}, "frequency (Hz)", "dB"))
         return out
+
+    @staticmethod
+    def _padtype(p: FilterInputs) -> str | None:
+        return None if p.padding == "none" else p.padding
+
+    @staticmethod
+    def _padlen(p: FilterInputs, default: int, n: int) -> int | None:
+        if not p.zero_phase or p.padding == "none":
+            return 0 if p.zero_phase else None
+        want = default if p.padlen is None else p.padlen
+        if want > n - 1:
+            if p.padlen is not None:
+                raise InputValidationError(f"padlen must be below the signal length ({n})")
+            want = n - 1
+        return want
 
     @algorithm("wavelet_dwt", inputs=DWTInputs, capabilities=["wavelet_transform", "multiresolution_analysis", "wavelet_denoising"],
                backend="PyWavelets wavedec/waverec", requires=["pywt"], complexity="O(n)",
@@ -441,6 +527,77 @@ class SignalProcessingEngine(Engine):
         res["notes"] = {"zero_crossing_rate_hz": "zero crossings of the demeaned signal / duration / 2 (equals frequency for a sinusoid)",
                         "units": f"amplitude features in [{p.unit}]"}
         return Out(res)
+
+    @algorithm("lomb_scargle", inputs=LombScargleInputs,
+               capabilities=["lomb_scargle", "unevenly_sampled_spectrum", "missing_data", "periodicity_detection"],
+               backend="numpy generalised Lomb-Scargle (floating mean) + permutation false-alarm probability",
+               complexity="O(n * n_freq * (n_bootstrap + 1))", deterministic=False,
+               assumptions=["One sinusoid plus a constant at each trial frequency; noise exchangeable under permutation "
+                            "(no serial correlation) for the false-alarm probability"])
+    def lomb_scargle(self, p: LombScargleInputs, ctx) -> Out:
+        """Periodogram of unevenly sampled or gappy data, with the best-fit sinusoid and a permutation false-alarm probability."""
+        if len(p.times) != len(p.values):
+            raise InputValidationError(f"times has {len(p.times)} entries for {len(p.values)} values")
+        t = as_array(p.times, "times", 1)
+        y = np.array([np.nan if v is None else v for v in p.values], dtype=float)
+        keep = np.isfinite(y)
+        if np.any(np.isinf(y)):
+            raise InputValidationError("values must be finite or missing (null/NaN); infinity is not a sample")
+        t, y = t[keep], y[keep]
+        order = np.argsort(t, kind="stable")
+        t, y = t[order], y[order]
+        n = t.size
+        if n < 4:
+            raise InputValidationError(f"only {n} non-missing samples; at least 4 are needed")
+        if np.unique(t).size < n:
+            raise InputValidationError("duplicate sample times: average them first")
+        if np.ptp(y) == 0:
+            raise InputValidationError("constant signal: no periodicity to detect")
+        span = float(t[-1] - t[0])
+        f_min = p.f_min or 1.0 / span
+        f_max = p.f_max or 0.5 * n / span
+        if f_max <= f_min:
+            raise InputValidationError(f"f_max ({f_max:g} Hz) must exceed f_min ({f_min:g} Hz)")
+        f = np.arange(f_min, f_max, 1.0 / (p.oversampling * span))
+        if f.size < 2 or f.size > 200_000 or n * f.size * (p.n_bootstrap + 1) > 2e9:
+            raise InputValidationError(f"{f.size} frequencies x {n} samples x {p.n_bootstrap + 1} periodograms is "
+                                       "outside the supported range; narrow the band or lower n_bootstrap")
+        tc = t - t[0]
+        P = _gls(tc, y, f)
+        k = int(np.argmax(P))
+        fb = float(f[k])
+        X = np.c_[np.ones(n), np.cos(2 * np.pi * fb * tc), np.sin(2 * np.pi * fb * tc)]
+        coef = np.linalg.lstsq(X, y, rcond=None)[0]
+        amp, phase = float(np.hypot(coef[1], coef[2])), float(np.arctan2(-coef[2], coef[1]))
+        res = {"frequencies_hz": f, "power": P, "power_normalisation": "R^2 of sinusoid + constant vs constant (0..1)",
+               "best_frequency_hz": fb, "best_period_s": 1.0 / fb, "best_power": float(P[k]),
+               "fit_at_best": {"offset": float(coef[0]), "amplitude": amp, "phase_rad": phase,
+                               "model": "offset + amplitude * cos(2 pi f (t - t0) + phase)", "t0": float(t[0])},
+               "n_used": n, "n_missing": int((~keep).sum()), "time_span_s": span, "f_min_hz": f_min, "f_max_hz": f_max,
+               "unit": p.unit}
+        out = Out(res)
+        if p.n_bootstrap:
+            rng = ctx.rng()
+            ge = 0
+            for b in range(p.n_bootstrap):
+                if b % 20 == 0:
+                    ctx.check_cancelled()
+                    ctx.progress(b / p.n_bootstrap, "permutation false-alarm probability")
+                ge += _gls(tc, rng.permutation(y), f).max() >= P[k]
+            fap = (1 + ge) / (p.n_bootstrap + 1)
+            out.outputs["false_alarm_probability"] = {"value": float(fap), "method": "permutation of values over "
+                                                      "times, max over the same grid", "n_permutations": p.n_bootstrap,
+                                                      "resolution": 1 / (p.n_bootstrap + 1)}
+            out.check("peak_significant_at_0.01", fap <= 0.01, fap, severity="info")
+        else:
+            out.warnings.append("No false-alarm probability (n_bootstrap=0): a high peak alone is not evidence of "
+                                "periodicity.")
+        if res["n_missing"]:
+            out.warnings.append(f"{res['n_missing']} missing samples dropped; the periodogram uses the {n} remaining.")
+        fd, Pd = downsample(f, P, max_points=4000)
+        out.visualizations.append(viz.line("Lomb-Scargle periodogram", fd.tolist(), {"power": Pd.tolist()},
+                                           "frequency (Hz)", "normalised power"))
+        return out
 
     @algorithm("resample", inputs=ResampleInputs, capabilities=["resampling", "decimation", "interpolation"],
                backend="scipy.signal.resample_poly / resample", complexity="O(n log n)",

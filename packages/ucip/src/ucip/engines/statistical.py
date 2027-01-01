@@ -10,7 +10,7 @@ from pydantic import Field
 from scipy import stats
 
 from ucip.core import viz
-from ucip.core.engine import Engine, Inputs, Out, algorithm
+from ucip.core.engine import Engine, Inputs, Obs, Out, algorithm
 from ucip.core.errors import InputValidationError
 from ucip.core.schemas import ImplementationStatus, UncertaintyEstimate
 from ucip.engines._shared import as_array
@@ -115,11 +115,17 @@ class TestInputs(Inputs):
 
 class RegressionInputs(Inputs):
     X: dict[str, list[float]] = Field(..., description="predictor name -> values")
-    y: list[float]
+    y: list[Obs]
     model: Literal["ols", "logistic", "glm"] = "ols"
     family: Literal["gaussian", "binomial", "poisson", "gamma"] = "gaussian"
     add_intercept: bool = True
-    robust_se: Literal["none", "HC3"] = "none"
+    robust_se: Literal["none", "HC0", "HC1", "HC2", "HC3", "HAC", "cluster"] = Field(
+        "none", description="HC0 (White), HC1 (HC0 * n/(n-k)), HC2 (1/(1-h_ii)), HC3 (1/(1-h_ii)^2), HAC (Newey-West, "
+                            "Bartlett kernel, rows in time order), cluster (CR1)")
+    hac_maxlags: int | None = Field(None, ge=0, description="HAC lag truncation; default floor(4 (n/100)^(2/9)) "
+                                                            "(Newey and West 1994)")
+    clusters: list[str | int] | None = Field(None, description="cluster label per observation (robust_se='cluster'): "
+                                                              "CR1 sandwich, t inference with G - 1 df")
     confidence_level: float = Field(0.95, gt=0.5, lt=1)
 
 
@@ -142,7 +148,7 @@ class NonlinearRegressionInputs(Inputs):
     model: str = Field(..., max_length=2000, description="expression for y in the predictors and parameters, e.g. "
                        "'b1*(1 - exp(-b2*x))' (parsed by the safe expression parser, never eval)")
     X: dict[str, list[float]] = Field(..., min_length=1, max_length=20, description="predictor name -> values")
-    y: list[float] = Field(..., min_length=2, max_length=MAX_N)
+    y: list[Obs] = Field(..., min_length=2, max_length=MAX_N)
     start: dict[str, float] = Field(..., min_length=1, max_length=50, description="parameter name -> starting value")
     method: Literal["lm", "trf"] = Field("lm", description="lm: MINPACK Levenberg-Marquardt; trf: trust-region reflective")
     max_evaluations: int = Field(20_000, ge=10, le=1_000_000)
@@ -169,8 +175,8 @@ class PowerInputs(Inputs):
 
 
 class BootstrapInputs(Inputs):
-    x: list[float] = Field(..., min_length=3)
-    y: list[float] | None = Field(None, description="second sample (paired) for correlation / mean difference")
+    x: list[Obs] = Field(..., min_length=3)
+    y: list[Obs] | None = Field(None, description="second sample (paired) for correlation / mean difference")
     statistic: Literal["mean", "median", "std", "var", "trimmed_mean", "pearson_r", "mean_difference"] = "mean"
     method: Literal["percentile", "basic", "BCa"] = "BCa"
     n_resamples: int = Field(5000, ge=100, le=100_000)
@@ -184,14 +190,14 @@ class MultipleTestingInputs(Inputs):
 
 
 class FitInputs(Inputs):
-    x: list[float] = Field(..., min_length=5)
+    x: list[Obs] = Field(..., min_length=5)
     candidates: list[str] = Field(["norm", "lognorm", "expon", "gamma", "weibull_min"], min_length=1, max_length=14)
 
 
 class EffectInputs(Inputs):
-    x: list[float] | None = None
-    y: list[float] | None = None
-    groups: list[list[float]] | None = None
+    x: list[Obs] | None = None
+    y: list[Obs] | None = None
+    groups: list[list[Obs]] | None = None
 
 
 class StatisticalEngine(Engine):
@@ -505,9 +511,38 @@ class StatisticalEngine(Engine):
         if y.size <= X.shape[1]:
             raise InputValidationError("need more observations than parameters")
         alpha = 1 - p.confidence_level
-        kw = {"cov_type": "HC3"} if p.robust_se == "HC3" else {}
+        kw: dict = {"cov_type": p.robust_se} if p.robust_se in ("HC0", "HC1", "HC2", "HC3") else {}
+        hac_lags = None
+        if p.robust_se == "HAC":
+            hac_lags = p.hac_maxlags if p.hac_maxlags is not None else int(np.floor(4 * (y.size / 100) ** (2 / 9)))
+            if hac_lags >= y.size:
+                raise InputValidationError(f"hac_maxlags must be below the number of observations ({y.size})")
+            # plain Newey-West: Bartlett weights 1 - l/(L+1), no n/(n-k) small-sample factor
+            kw = {"cov_type": "HAC", "cov_kwds": {"maxlags": hac_lags, "kernel": "bartlett", "use_correction": False}}
+        elif p.hac_maxlags is not None:
+            raise InputValidationError("hac_maxlags is only used with robust_se='HAC'")
+        n_clusters = None
+        if p.robust_se == "cluster":
+            if p.clusters is None or len(p.clusters) != y.size:
+                raise InputValidationError("robust_se='cluster' needs one cluster label per observation (clusters)")
+            codes = np.unique(np.asarray([str(c) for c in p.clusters]), return_inverse=True)[1]
+            n_clusters = int(codes.max()) + 1
+            if n_clusters < 2:
+                raise InputValidationError("cluster-robust standard errors need at least 2 clusters")
+            # CR1: G/(G-1) * (N-1)/(N-K) small-sample factor; t (and F) inference with G - 1 degrees of freedom
+            kw = {"cov_type": "cluster", "cov_kwds": {"groups": codes, "use_correction": True, "df_correction": True},
+                  "use_t": True}
+        elif p.clusters is not None:
+            raise InputValidationError("clusters is only used with robust_se='cluster'")
+        # Coefficients with a component in the null space of X are not identifiable. Whether statsmodels' QR fit
+        # raises or returns NaN for them depends on the LAPACK build (numpy 2.4 raises, 2.5 returns NaN), so the
+        # rank-deficient case is decided here, the same way on every stack.
+        sv, Vt = np.linalg.svd(X, full_matrices=False)[1:]
+        x_rank = int(np.sum(sv > sv[0] * max(X.shape) * np.finfo(float).eps)) if sv.size and sv[0] > 0 else 0
+        unidentified = (np.any(np.abs(Vt[x_rank:]) > 1e-8, axis=0) if x_rank < X.shape[1]
+                        else np.zeros(X.shape[1], bool))
         if p.model == "ols":
-            fit = sm.OLS(y, X).fit(method="qr", **kw)
+            fit = sm.OLS(y, X).fit(method="qr" if x_rank == X.shape[1] else "pinv", **kw)
         elif p.model == "logistic":
             if not np.all(np.isin(y, [0, 1])):
                 raise InputValidationError("logistic regression needs y in {0, 1}")
@@ -519,6 +554,9 @@ class StatisticalEngine(Engine):
         ci = np.asarray(fit.conf_int(alpha))
         coefs = {n: {"estimate": float(fit.params[i]), "std_error": float(fit.bse[i]), "statistic": float(fit.tvalues[i]),
                      "p_value": float(fit.pvalues[i]), "ci": [float(ci[i, 0]), float(ci[i, 1])]} for i, n in enumerate(names)}
+        for i, n in enumerate(names):
+            if unidentified[i]:
+                coefs[n].update(std_error=None, statistic=None, p_value=None, ci=[None, None])
         qr = _ols_qr(X, y) if p.model == "ols" else None
         if qr is not None and p.robust_se == "none":
             # Householder QR with standard errors from R^-1, never from (X'X)^-1: this keeps ill-conditioned designs
@@ -534,6 +572,40 @@ class StatisticalEngine(Engine):
                      "aic": float(fit.aic), "bic": float(fit.bic), "log_likelihood": float(fit.llf),
                      "covariance_type": p.robust_se}
         out = Out(res)
+        res["design_rank"] = x_rank
+        for i, n in enumerate(names):
+            coefs[n]["identifiable"] = not bool(unidentified[i])
+        out.check("full_rank_design", x_rank == X.shape[1], {"rank": x_rank, "parameters": X.shape[1]},
+                  severity="warning")
+        if x_rank < X.shape[1]:
+            out.warnings.append(f"the design has rank {x_rank} < {X.shape[1]} parameters: coefficients "
+                                f"{[n for i, n in enumerate(names) if unidentified[i]]} are not identifiable. Their "
+                                "estimates are one (minimum-norm) solution among infinitely many and carry no "
+                                "standard error, p-value or interval; drop or combine the collinear predictors")
+        if hac_lags is not None:
+            res["hac_maxlags"] = hac_lags
+            out.assumptions.append("HAC: observations are in time order and serial correlation dies out within "
+                                   f"{hac_lags} lags")
+        if n_clusters is not None:
+            res["n_clusters"] = n_clusters
+            res["inference_df"] = n_clusters - 1
+            if n_clusters < 30:
+                out.warnings.append(f"only {n_clusters} clusters: CR1 cluster-robust standard errors are biased "
+                                    "downward with few clusters, so intervals may be too narrow (consider a wild "
+                                    "cluster bootstrap)")
+        if p.robust_se in ("HC2", "HC3") and p.model == "ols":
+            # HC2/HC3 weight each squared residual by 1 / (1 - h_ii) or 1 / (1 - h_ii)^2. A point with h_ii = 1 is fitted
+            # exactly (residual 0), so its contribution is 0 / 0: the robust covariance, and every SE, CI and p-value,
+            # is not estimable.
+            q = np.linalg.qr(X)[0]
+            h = np.sum(q * q, axis=1)
+            res["max_leverage"] = float(h.max())
+            bad = np.flatnonzero(h > 1 - 1e-8)
+            out.check(f"{p.robust_se.lower()}_leverage_below_one", bad.size == 0, res["max_leverage"])
+            if bad.size:
+                out.warnings.append(f"{p.robust_se} is not estimable: observations {bad.tolist()} have leverage 1 (each is fitted "
+                                    "exactly), so the reported robust standard errors, intervals and p-values are "
+                                    "meaningless; remove or model these points, or use robust_se='none'")
         for n, c in coefs.items():
             out.uncertainty.append(UncertaintyEstimate(quantity=f"coef[{n}]", estimate=c["estimate"], lower=c["ci"][0],
                                                        upper=c["ci"][1], std=c["std_error"], level=p.confidence_level,
@@ -638,8 +710,12 @@ class StatisticalEngine(Engine):
         tq = float(stats.t.ppf(0.5 + p.confidence_level / 2, dof))
         coefs = {b: {"estimate": float(sol.x[i]), "std_error": float(se[i]),
                      "ci": [float(sol.x[i] - tq * se[i]), float(sol.x[i] + tq * se[i])]} for i, b in enumerate(params)}
+        # correlation from the unscaled (J^T J)^-1: the residual variance s2 cancels, so an exact fit (s2 = 0,
+        # all standard errors 0) still has a defined parameter correlation
+        C0 = (Vt[:rank].T / sv[:rank] ** 2) @ Vt[:rank] if rank else np.full((k, k), np.nan)
+        d0 = np.sqrt(np.clip(np.diag(C0), 0, None))
         with np.errstate(all="ignore"):
-            corr = cov / np.outer(se, se)
+            corr = C0 / np.outer(d0, d0)
         ss_tot = float(np.sum((y - y.mean()) ** 2))
         res = {"model": p.model, "n": n, "n_parameters": k, "degrees_of_freedom": dof, "coefficients": coefs,
                "residual_sum_of_squares": rss, "residual_std": float(np.sqrt(s2)),
@@ -780,7 +856,7 @@ class StatisticalEngine(Engine):
 
     # --------------------------------------------------------------- bootstrap
     @algorithm("bootstrap_ci", inputs=BootstrapInputs, capabilities=["bootstrap", "confidence_intervals"],
-               backend="scipy.stats.bootstrap", deterministic=True, complexity="O(B n)",
+               backend="scipy.stats.bootstrap", deterministic=False, complexity="O(B n)",
                assumptions=["Observations are i.i.d. (pairs for two-sample statistics)",
                             "The statistic is smooth enough for bootstrap consistency"])
     def bootstrap_ci(self, p: BootstrapInputs, ctx) -> Out:

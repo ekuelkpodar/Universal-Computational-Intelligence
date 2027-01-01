@@ -1,0 +1,2232 @@
+{
+  "schema": "ucip.study.structural-change/1",
+  "config": {
+    "days": 90,
+    "calibration_families": [
+      "ring4",
+      "ring5",
+      "ring6"
+    ],
+    "test_families": [
+      "ring4_dense",
+      "ring5_sparse",
+      "ring6_dense"
+    ],
+    "calibration_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "test_seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107
+    ],
+    "calibration_window": [
+      0,
+      90
+    ],
+    "test_window": [
+      45,
+      90
+    ],
+    "churn_rate": 0.02,
+    "missing_rate": 0.03,
+    "ingestion_delay_max": 1,
+    "false_alarm_budget_per_day": 0.05,
+    "warning_window": 10,
+    "lag_range": [
+      3,
+      8
+    ],
+    "repair_budget": 2,
+    "restoration_days": 5,
+    "n_bootstrap": 500,
+    "label": "large"
+  },
+  "protocol": {
+    "warning_window": 10,
+    "duplicate_policy": "alerts merge into episodes of consecutive days; only the first alert of an episode counts",
+    "matching": "an episode is a true warning if its first alert lies in [onset - W, onset); an episode that starts at or after onset is late and counts neither as warning nor false alarm",
+    "missed": "an event without a warning is a miss; its lead time is excluded (not imputed) and misses are reported",
+    "false_alarm": "every alerted day outside every [onset - W, onset + restoration] window of the same run counts as one false alarm (so a constant alarm cannot meet the budget); precision is computed on episodes: warning episodes / (warning episodes + episodes starting outside those windows)",
+    "alert_rule": "a day alerts when |score| is strictly greater than the frozen threshold"
+  },
+  "protocol_digest": "b3b67fcc16da234a250bc3c86004b429fdc11a6dc9a6ce19337012797e3c2fbb",
+  "split_check": {
+    "families_disjoint": true,
+    "seeds_disjoint": true,
+    "test_changes_in_later_window": true
+  },
+  "n_runs": {
+    "calibration": 48,
+    "test": 48
+  },
+  "events": {
+    "calibration": 19,
+    "test": 18,
+    "test_controls_with_loss": 0
+  },
+  "frozen_calibration": {
+    "thresholds": {
+      "persistence": 0.0,
+      "traffic": 2.2792469271314673,
+      "degree": 2.023472278429786,
+      "oddball": 6.733793940744975,
+      "spectral_drift": 2.74715855364539,
+      "role_change": 2.6979630379063813,
+      "community_drift": 39153.56050528818,
+      "redundancy_loss": 2000000.0,
+      "structural_combined": 2000000.0,
+      "traffic_or_degree": 6.241246804469569,
+      "ablate_spectral_drift": 2000000.0,
+      "ablate_role_change": 2000000.0,
+      "ablate_community_drift": 2000000.0,
+      "ablate_redundancy_loss": 39153.56050528818
+    },
+    "false_alarm_budget_per_day": 0.05,
+    "protocol_digest": "b3b67fcc16da234a250bc3c86004b429fdc11a6dc9a6ce19337012797e3c2fbb",
+    "digest": "940529972df4ccdbeb4ed9ab35963b750260615bcdc8783601fcb7a1a4bbc391"
+  },
+  "detectors": {
+    "persistence": {
+      "events": 18,
+      "warned": 0,
+      "missed": 18,
+      "recall": 0.0,
+      "precision": null,
+      "false_alarms_per_day": 0.004166666666666667,
+      "median_lead_days": null,
+      "ci95": {
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "precision": null,
+        "false_alarms_per_day": [
+          0.001851851851851852,
+          0.006944444444444444
+        ],
+        "median_lead_days": null
+      },
+      "calibration_false_alarms_per_day": 0.001644736842105263,
+      "post_hoc_test_matched": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      }
+    },
+    "traffic": {
+      "events": 18,
+      "warned": 14,
+      "missed": 4,
+      "recall": 0.7777777777777778,
+      "precision": 0.1891891891891892,
+      "false_alarms_per_day": 0.05324074074074074,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.5625,
+          0.9411764705882353
+        ],
+        "precision": [
+          0.10583471760797343,
+          0.29154293381037566
+        ],
+        "false_alarms_per_day": [
+          0.03564814814814815,
+          0.07222222222222222
+        ],
+        "median_lead_days": [
+          4.0,
+          6.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.04577850877192982,
+      "post_hoc_test_matched": {
+        "recall": 0.7222222222222222,
+        "false_alarms_per_day": 0.04351851851851852
+      }
+    },
+    "degree": {
+      "events": 18,
+      "warned": 8,
+      "missed": 10,
+      "recall": 0.4444444444444444,
+      "precision": 0.1509433962264151,
+      "false_alarms_per_day": 0.06620370370370371,
+      "median_lead_days": 6.0,
+      "ci95": {
+        "recall": [
+          0.2329185520361991,
+          0.6666666666666666
+        ],
+        "precision": [
+          0.06666666666666667,
+          0.25305232558139523
+        ],
+        "false_alarms_per_day": [
+          0.03864583333333334,
+          0.09863425925925924
+        ],
+        "median_lead_days": [
+          5.0,
+          7.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.04550438596491228,
+      "post_hoc_test_matched": {
+        "recall": 0.4444444444444444,
+        "false_alarms_per_day": 0.017592592592592594
+      }
+    },
+    "oddball": {
+      "events": 18,
+      "warned": 2,
+      "missed": 16,
+      "recall": 0.1111111111111111,
+      "precision": 0.05128205128205128,
+      "false_alarms_per_day": 0.027777777777777776,
+      "median_lead_days": 7.0,
+      "ci95": {
+        "recall": [
+          0.0,
+          0.2727272727272727
+        ],
+        "precision": [
+          0.0,
+          0.10714285714285714
+        ],
+        "false_alarms_per_day": [
+          0.010868055555555556,
+          0.04561342592592592
+        ],
+        "median_lead_days": [
+          6.0,
+          8.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.04577850877192982,
+      "post_hoc_test_matched": {
+        "recall": 0.2777777777777778,
+        "false_alarms_per_day": 0.04351851851851852
+      }
+    },
+    "spectral_drift": {
+      "events": 18,
+      "warned": 5,
+      "missed": 13,
+      "recall": 0.2777777777777778,
+      "precision": 0.05952380952380952,
+      "false_alarms_per_day": 0.06666666666666667,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.06674107142857144,
+          0.4886904761904756
+        ],
+        "precision": [
+          0.013237100737100738,
+          0.11193270735524254
+        ],
+        "false_alarms_per_day": [
+          0.05392361111111112,
+          0.0824074074074074
+        ],
+        "median_lead_days": [
+          3.0,
+          10.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.04577850877192982,
+      "post_hoc_test_matched": {
+        "recall": 0.16666666666666666,
+        "false_alarms_per_day": 0.04351851851851852
+      }
+    },
+    "role_change": {
+      "events": 18,
+      "warned": 6,
+      "missed": 12,
+      "recall": 0.3333333333333333,
+      "precision": 0.09375,
+      "false_alarms_per_day": 0.04583333333333333,
+      "median_lead_days": 7.0,
+      "ci95": {
+        "recall": [
+          0.11314102564102564,
+          0.5625
+        ],
+        "precision": [
+          0.031746031746031744,
+          0.16393442622950818
+        ],
+        "false_alarms_per_day": [
+          0.03309027777777778,
+          0.058113425925925916
+        ],
+        "median_lead_days": [
+          4.475000000000001,
+          9.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.04577850877192982,
+      "post_hoc_test_matched": {
+        "recall": 0.3333333333333333,
+        "false_alarms_per_day": 0.04351851851851852
+      }
+    },
+    "community_drift": {
+      "events": 18,
+      "warned": 0,
+      "missed": 18,
+      "recall": 0.0,
+      "precision": null,
+      "false_alarms_per_day": 0.0,
+      "median_lead_days": null,
+      "ci95": {
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "precision": null,
+        "false_alarms_per_day": [
+          0.0,
+          0.0
+        ],
+        "median_lead_days": null
+      },
+      "calibration_false_alarms_per_day": 0.04577850877192982,
+      "post_hoc_test_matched": {
+        "recall": 0.2222222222222222,
+        "false_alarms_per_day": 0.043055555555555555
+      }
+    },
+    "redundancy_loss": {
+      "events": 18,
+      "warned": 9,
+      "missed": 9,
+      "recall": 0.5,
+      "precision": 0.21428571428571427,
+      "false_alarms_per_day": 0.025925925925925925,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.3,
+          0.75
+        ],
+        "precision": [
+          0.11231060606060606,
+          0.3477407094594593
+        ],
+        "false_alarms_per_day": [
+          0.012962962962962963,
+          0.040520833333333325
+        ],
+        "median_lead_days": [
+          5.0,
+          6.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.031524122807017545,
+      "post_hoc_test_matched": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      }
+    },
+    "structural_combined": {
+      "events": 18,
+      "warned": 9,
+      "missed": 9,
+      "recall": 0.5,
+      "precision": 0.21428571428571427,
+      "false_alarms_per_day": 0.025925925925925925,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.3,
+          0.75
+        ],
+        "precision": [
+          0.11231060606060606,
+          0.3477407094594593
+        ],
+        "false_alarms_per_day": [
+          0.012962962962962963,
+          0.040520833333333325
+        ],
+        "median_lead_days": [
+          5.0,
+          6.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.031524122807017545,
+      "post_hoc_test_matched": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      }
+    },
+    "traffic_or_degree": {
+      "events": 18,
+      "warned": 9,
+      "missed": 9,
+      "recall": 0.5,
+      "precision": 0.15254237288135594,
+      "false_alarms_per_day": 0.07037037037037037,
+      "median_lead_days": 6.0,
+      "ci95": {
+        "recall": [
+          0.28154761904761905,
+          0.7142857142857143
+        ],
+        "precision": [
+          0.0722560975609756,
+          0.2555789213260762
+        ],
+        "false_alarms_per_day": [
+          0.04351851851851852,
+          0.10324074074074074
+        ],
+        "median_lead_days": [
+          5.0,
+          7.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.04550438596491228,
+      "post_hoc_test_matched": {
+        "recall": 0.4444444444444444,
+        "false_alarms_per_day": 0.017592592592592594
+      }
+    },
+    "ablate_spectral_drift": {
+      "events": 18,
+      "warned": 9,
+      "missed": 9,
+      "recall": 0.5,
+      "precision": 0.21428571428571427,
+      "false_alarms_per_day": 0.025925925925925925,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.3,
+          0.75
+        ],
+        "precision": [
+          0.11231060606060606,
+          0.3477407094594593
+        ],
+        "false_alarms_per_day": [
+          0.012962962962962963,
+          0.040520833333333325
+        ],
+        "median_lead_days": [
+          5.0,
+          6.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.031524122807017545,
+      "post_hoc_test_matched": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      }
+    },
+    "ablate_role_change": {
+      "events": 18,
+      "warned": 9,
+      "missed": 9,
+      "recall": 0.5,
+      "precision": 0.21428571428571427,
+      "false_alarms_per_day": 0.025925925925925925,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.3,
+          0.75
+        ],
+        "precision": [
+          0.11231060606060606,
+          0.3477407094594593
+        ],
+        "false_alarms_per_day": [
+          0.012962962962962963,
+          0.040520833333333325
+        ],
+        "median_lead_days": [
+          5.0,
+          6.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.031524122807017545,
+      "post_hoc_test_matched": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      }
+    },
+    "ablate_community_drift": {
+      "events": 18,
+      "warned": 9,
+      "missed": 9,
+      "recall": 0.5,
+      "precision": 0.21428571428571427,
+      "false_alarms_per_day": 0.025925925925925925,
+      "median_lead_days": 5.0,
+      "ci95": {
+        "recall": [
+          0.3,
+          0.75
+        ],
+        "precision": [
+          0.11231060606060606,
+          0.3477407094594593
+        ],
+        "false_alarms_per_day": [
+          0.012962962962962963,
+          0.040520833333333325
+        ],
+        "median_lead_days": [
+          5.0,
+          6.0
+        ]
+      },
+      "calibration_false_alarms_per_day": 0.031524122807017545,
+      "post_hoc_test_matched": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      }
+    },
+    "ablate_redundancy_loss": {
+      "events": 18,
+      "warned": 0,
+      "missed": 18,
+      "recall": 0.0,
+      "precision": null,
+      "false_alarms_per_day": 0.0,
+      "median_lead_days": null,
+      "ci95": {
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "precision": null,
+        "false_alarms_per_day": [
+          0.0,
+          0.0
+        ],
+        "median_lead_days": null
+      },
+      "calibration_false_alarms_per_day": 0.04577850877192982,
+      "post_hoc_test_matched": {
+        "recall": 0.3333333333333333,
+        "false_alarms_per_day": 0.04351851851851852
+      }
+    }
+  },
+  "per_run": {
+    "structural_combined": [
+      {
+        "run_id": "ring4_dense-s100-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s100-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s101-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s101-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s102-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 3,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s102-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s103-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s103-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s104-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s104-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s105-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 2,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s105-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s106-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s106-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s107-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s107-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s100-load_concentration-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s100-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s101-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 1,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s101-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s102-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 0,
+        "late": 2,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s102-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 4,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s103-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s103-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s104-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 9,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s104-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 7,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s105-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s105-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s106-load_concentration-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 1,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s106-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 9,
+        "false_alarm_episodes": 4,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s107-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 6,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 1,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s107-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 7,
+        "false_alarm_episodes": 5,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s100-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 6,
+        "false_alarms": 2,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s100-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s101-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s101-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s102-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s102-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s103-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 5,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s103-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s104-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s104-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s105-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s105-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s106-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 6,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s106-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s107-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 1,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s107-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      }
+    ],
+    "traffic": [
+      {
+        "run_id": "ring4_dense-s100-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 6,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s100-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 3,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s101-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 9,
+        "false_alarm_episodes": 3,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s101-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s102-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 4,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s102-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s103-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 2,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 1,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s103-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s104-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 5,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s104-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s105-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s105-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 5,
+        "false_alarm_episodes": 3,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s106-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 1,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s106-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s107-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 11,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring4_dense-s107-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 6,
+        "false_alarm_episodes": 4,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s100-load_concentration-chg",
+        "event": true,
+        "warned": true,
+        "lead": 6,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 1,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s100-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s101-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s101-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s102-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 8,
+        "false_alarms": 2,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s102-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 3,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s103-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 6,
+        "false_alarm_episodes": 4,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s103-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s104-path_removal-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 5,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s104-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s105-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 2,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s105-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s106-load_concentration-chg",
+        "event": true,
+        "warned": true,
+        "lead": 5,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 1,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s106-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 5,
+        "false_alarm_episodes": 3,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s107-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 4,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring5_sparse-s107-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s100-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 6,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 2,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s100-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s101-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 10,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 2,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s101-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s102-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 8,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s102-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s103-path_removal-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 3,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s103-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s104-shared_dependency-chg",
+        "event": true,
+        "warned": true,
+        "lead": 2,
+        "false_alarms": 5,
+        "false_alarm_episodes": 2,
+        "late": 1,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s104-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 10,
+        "false_alarm_episodes": 5,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s105-load_concentration-chg",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 5,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s105-load_concentration-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 2,
+        "false_alarm_episodes": 2,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s106-path_removal-chg",
+        "event": true,
+        "warned": true,
+        "lead": 3,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 1,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s106-path_removal-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 1,
+        "false_alarm_episodes": 1,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s107-shared_dependency-chg",
+        "event": true,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 4,
+        "false_alarm_episodes": 3,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      },
+      {
+        "run_id": "ring6_dense-s107-shared_dependency-ctl",
+        "event": false,
+        "warned": false,
+        "lead": null,
+        "false_alarms": 0,
+        "false_alarm_episodes": 0,
+        "late": 0,
+        "warnings": 0,
+        "days": 45
+      }
+    ]
+  },
+  "best_baseline": "traffic",
+  "verdict": "structural change did not beat the best baseline at the same calibrated budget",
+  "paired_vs_best_baseline": {
+    "difference": -0.2777777777777778,
+    "ci95": [
+      -0.5555555555555556,
+      0.0
+    ],
+    "n_events": 18
+  },
+  "negative_results": [
+    "spectral_drift: recall 0.2777777777777778 at 0.067 false alarms/day",
+    "role_change: recall 0.3333333333333333 at 0.046 false alarms/day",
+    "community_drift: recall 0.0 at 0.000 false alarms/day",
+    "redundancy_loss: recall 0.5 at 0.026 false alarms/day"
+  ],
+  "over_budget_on_test": [],
+  "sensitivity": [
+    {
+      "warning_window": 5,
+      "budget": 0.02,
+      "structural_combined": {
+        "recall": 0.2222222222222222,
+        "false_alarms_per_day": 0.01712962962962963
+      },
+      "traffic_or_degree": {
+        "recall": 0.1111111111111111,
+        "false_alarms_per_day": 0.02175925925925926
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.05555555555555555,
+        "false_alarms_per_day": 0.016203703703703703
+      }
+    },
+    {
+      "warning_window": 5,
+      "budget": 0.05,
+      "structural_combined": {
+        "recall": 0.2777777777777778,
+        "false_alarms_per_day": 0.027777777777777776
+      },
+      "traffic_or_degree": {
+        "recall": 0.1111111111111111,
+        "false_alarms_per_day": 0.07407407407407407
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.1111111111111111,
+        "false_alarms_per_day": 0.029166666666666667
+      }
+    },
+    {
+      "warning_window": 5,
+      "budget": 0.1,
+      "structural_combined": {
+        "recall": 0.3333333333333333,
+        "false_alarms_per_day": 0.08425925925925926
+      },
+      "traffic_or_degree": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.12175925925925926
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.3888888888888889,
+        "false_alarms_per_day": 0.05416666666666667
+      }
+    },
+    {
+      "warning_window": 10,
+      "budget": 0.02,
+      "structural_combined": {
+        "recall": 0.2777777777777778,
+        "false_alarms_per_day": 0.016666666666666666
+      },
+      "traffic_or_degree": {
+        "recall": 0.4444444444444444,
+        "false_alarms_per_day": 0.017592592592592594
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.05555555555555555,
+        "false_alarms_per_day": 0.015277777777777777
+      }
+    },
+    {
+      "warning_window": 10,
+      "budget": 0.05,
+      "structural_combined": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      },
+      "traffic_or_degree": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.07037037037037037
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.1111111111111111,
+        "false_alarms_per_day": 0.027777777777777776
+      }
+    },
+    {
+      "warning_window": 10,
+      "budget": 0.1,
+      "structural_combined": {
+        "recall": 0.8888888888888888,
+        "false_alarms_per_day": 0.07685185185185185
+      },
+      "traffic_or_degree": {
+        "recall": 0.8888888888888888,
+        "false_alarms_per_day": 0.11481481481481481
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.4444444444444444,
+        "false_alarms_per_day": 0.05185185185185185
+      }
+    },
+    {
+      "warning_window": 15,
+      "budget": 0.02,
+      "structural_combined": {
+        "recall": 0.2777777777777778,
+        "false_alarms_per_day": 0.016666666666666666
+      },
+      "traffic_or_degree": {
+        "recall": 0.4444444444444444,
+        "false_alarms_per_day": 0.017592592592592594
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.05555555555555555,
+        "false_alarms_per_day": 0.015277777777777777
+      }
+    },
+    {
+      "warning_window": 15,
+      "budget": 0.05,
+      "structural_combined": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.025925925925925925
+      },
+      "traffic_or_degree": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.06944444444444445
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.16666666666666666,
+        "false_alarms_per_day": 0.026851851851851852
+      }
+    },
+    {
+      "warning_window": 15,
+      "budget": 0.1,
+      "structural_combined": {
+        "recall": 0.8888888888888888,
+        "false_alarms_per_day": 0.0763888888888889
+      },
+      "traffic_or_degree": {
+        "recall": 0.9444444444444444,
+        "false_alarms_per_day": 0.1111111111111111
+      },
+      "persistence": {
+        "recall": 0.0,
+        "false_alarms_per_day": 0.004166666666666667
+      },
+      "oddball": {
+        "recall": 0.5,
+        "false_alarms_per_day": 0.05092592592592592
+      }
+    }
+  ],
+  "policy_benefit": {
+    "note": "simulated policy outcomes on test events, paired by run; separate from detector performance",
+    "summary": {
+      "no_action": {
+        "mean_loss_area": 1.1148245635643343,
+        "mean_cost": 0.0,
+        "mean_restoration_days": 5.722222222222222
+      },
+      "reactive_repair": {
+        "mean_loss_area": 0.5730545464435948,
+        "mean_cost": 11.444444444444445,
+        "mean_restoration_days": 3.111111111111111
+      },
+      "alert_reinforce": {
+        "mean_loss_area": 0.628334998947601,
+        "mean_cost": 1.1666666666666667,
+        "mean_restoration_days": 3.388888888888889
+      }
+    },
+    "per_run": [
+      {
+        "run_id": "ring4_dense-s100-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.5367790761547018,
+          "max_loss": 0.25612984602578365,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.5367790761547018,
+          "max_loss": 0.25612984602578365,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.5367790761547018,
+          "max_loss": 0.25612984602578365,
+          "restoration_days": 6,
+          "cost_edits": 0
+        }
+      },
+      {
+        "run_id": "ring4_dense-s102-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.4732564109954212,
+          "max_loss": 0.24554273516590353,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring4_dense-s103-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.5649229562856073,
+          "max_loss": 0.2608204927142679,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.5649229562856073,
+          "max_loss": 0.2608204927142679,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.5649229562856073,
+          "max_loss": 0.2608204927142679,
+          "restoration_days": 6,
+          "cost_edits": 0
+        }
+      },
+      {
+        "run_id": "ring4_dense-s105-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.6443516531878535,
+          "max_loss": 0.27405860886464223,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring4_dense-s106-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.5003538583716824,
+          "max_loss": 0.2500589763952804,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.5003538583716824,
+          "max_loss": 0.2500589763952804,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.5003538583716824,
+          "max_loss": 0.2500589763952804,
+          "restoration_days": 6,
+          "cost_edits": 0
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s100-load_concentration-chg",
+        "no_action": {
+          "loss_area": 0.040689471181672265,
+          "max_loss": 0.0067815785302787115,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.040689471181672265,
+          "max_loss": 0.0067815785302787115,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.040689471181672265,
+          "max_loss": 0.0067815785302787115,
+          "restoration_days": 6,
+          "cost_edits": 1
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s101-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.2319604111925635,
+          "max_loss": 0.2053267351987606,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s102-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.0727323530963437,
+          "max_loss": 0.1787887255160573,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.0727323530963437,
+          "max_loss": 0.1787887255160573,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.0727323530963437,
+          "max_loss": 0.1787887255160573,
+          "restoration_days": 6,
+          "cost_edits": 1
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s104-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.274799233490991,
+          "max_loss": 0.21246653891516518,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.274799233490991,
+          "max_loss": 0.21246653891516518,
+          "restoration_days": 6,
+          "cost_edits": 1
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s105-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.1745687673665293,
+          "max_loss": 0.19576146122775487,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.1745687673665293,
+          "max_loss": 0.19576146122775487,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.1745687673665293,
+          "max_loss": 0.19576146122775487,
+          "restoration_days": 6,
+          "cost_edits": 1
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s106-load_concentration-chg",
+        "no_action": {
+          "loss_area": 0.04379034151304118,
+          "max_loss": 0.04379034151304118,
+          "restoration_days": 1,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        },
+        "alert_reinforce": {
+          "loss_area": 0.04379034151304118,
+          "max_loss": 0.04379034151304118,
+          "restoration_days": 1,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring5_sparse-s107-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.3177729453922011,
+          "max_loss": 0.2196288242320335,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring6_dense-s100-path_removal-chg",
+        "no_action": {
+          "loss_area": 0.9314010079446526,
+          "max_loss": 0.15523350132410876,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.15523350132410876,
+          "max_loss": 0.15523350132410876,
+          "restoration_days": 1,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring6_dense-s101-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 0.9674211509969455,
+          "max_loss": 0.1612368584994909,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.9674211509969455,
+          "max_loss": 0.1612368584994909,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.9674211509969455,
+          "max_loss": 0.1612368584994909,
+          "restoration_days": 6,
+          "cost_edits": 0
+        }
+      },
+      {
+        "run_id": "ring6_dense-s103-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.009847571646867,
+          "max_loss": 0.16830792860781116,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.16830792860781116,
+          "max_loss": 0.16830792860781116,
+          "restoration_days": 1,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring6_dense-s104-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.0977960078869236,
+          "max_loss": 0.18296600131448726,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.0977960078869236,
+          "max_loss": 0.18296600131448726,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.0977960078869236,
+          "max_loss": 0.18296600131448726,
+          "restoration_days": 6,
+          "cost_edits": 0
+        }
+      },
+      {
+        "run_id": "ring6_dense-s106-path_removal-chg",
+        "no_action": {
+          "loss_area": 1.1482221627416425,
+          "max_loss": 0.1913703604569404,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 0.0,
+          "max_loss": 0.0,
+          "restoration_days": 0,
+          "cost_edits": 2
+        }
+      },
+      {
+        "run_id": "ring6_dense-s107-shared_dependency-chg",
+        "no_action": {
+          "loss_area": 1.0361767647123807,
+          "max_loss": 0.17269612745206345,
+          "restoration_days": 6,
+          "cost_edits": 0
+        },
+        "reactive_repair": {
+          "loss_area": 1.0361767647123807,
+          "max_loss": 0.17269612745206345,
+          "restoration_days": 6,
+          "cost_edits": 12
+        },
+        "alert_reinforce": {
+          "loss_area": 1.0361767647123807,
+          "max_loss": 0.17269612745206345,
+          "restoration_days": 6,
+          "cost_edits": 1
+        }
+      }
+    ]
+  },
+  "runtime_s": {
+    "persistence": 0.010019238043241785,
+    "traffic": 0.04795390793151455,
+    "degree": 0.1370759619439923,
+    "oddball": 45.94015047710491,
+    "spectral_drift": 9.870133528882434,
+    "role_change": 3.2938343279474793,
+    "community_drift": 43.437812170988764,
+    "redundancy_loss": 6.523567547015773
+  },
+  "peak_python_memory_mib_one_run": {
+    "persistence": 0.0951995849609375,
+    "traffic": 0.10342025756835938,
+    "degree": 0.09751510620117188,
+    "oddball": 0.20791244506835938,
+    "spectral_drift": 0.26984214782714844,
+    "role_change": 0.13167572021484375,
+    "community_drift": 0.25151634216308594,
+    "redundancy_loss": 0.20312881469726562
+  },
+  "temporal_link_prediction": {
+    "status": "skipped",
+    "reason": "temporal link prediction is optional and separate from this resilience study; the TGB package is not installed and no download was attempted (no licensed copy in the offline environment)",
+    "claim": "none: link prediction on public data would not validate outage warning"
+  },
+  "evidence": {
+    "data_digest": "031cca23cf916303a96e0355ff3d40555113eb69e024a9375f4fdc5d40e583c9",
+    "labels_digest": "e49b40e5c347cb81e0ba0475e5c8acbf12b18afee3ad688e95237e9e172d111d",
+    "calibration_digest": "940529972df4ccdbeb4ed9ab35963b750260615bcdc8783601fcb7a1a4bbc391",
+    "code_fingerprint": "78836bd64a03c49edca9a191ac345785d2cfa4187d5f7e9570a4de4e0ba56c41"
+  },
+  "limitations": [
+    "synthetic networks and simulated service loss only; no claim about real outages",
+    "small example: few independent graphs, so intervals are wide",
+    "detectors see daily snapshots; sub-daily dynamics are not modelled"
+  ],
+  "results_digest": "0ce5bad840b738595bc5abe6cf89c77775af9ccce41534c5bdb14bbb7cb3facd",
+  "wall_s": 135.64274184500027
+}

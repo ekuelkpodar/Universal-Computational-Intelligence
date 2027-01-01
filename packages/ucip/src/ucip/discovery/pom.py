@@ -17,17 +17,19 @@ from __future__ import annotations
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import Field
 from scipy.integrate import solve_ivp
 
 from ucip.core.errors import InputValidationError
+from ucip.core.odeguard import guard
+from ucip.core.schemas import Spec
 from ucip.engines._shared import ode_rhs
 
 Statistic = Literal["mean", "final", "max", "min", "std", "time_of_max", "time_of_min", "dominant_period",
                     "value_at", "n_peaks"]
 
 
-class Pattern(BaseModel):
+class Pattern(Spec):
     name: str
     variable: str
     statistic: Statistic
@@ -36,7 +38,7 @@ class Pattern(BaseModel):
     at_time: float | None = Field(None, description="for statistic 'value_at'")
 
 
-class Prior(BaseModel):
+class Prior(Spec):
     low: float
     high: float
     log: bool = False
@@ -109,8 +111,8 @@ def run_pom(equations: dict[str, str], initial_conditions: dict[str, float], t_s
         params = {**fixed, **dict(zip(names, theta[i], strict=False))}
         f = ode_rhs(equations, state, params)
         try:
-            sol = solve_ivp(f, t_span, y0, t_eval=t_eval, method="LSODA", rtol=1e-6, atol=1e-9)
-        except Exception:
+            sol = solve_ivp(guard(f), t_span, y0, t_eval=t_eval, method="LSODA", rtol=1e-6, atol=1e-9)
+        except Exception:  # includes NonFiniteDerivative: the sample is counted as a failed simulation
             failures += 1
             continue
         if not sol.success or sol.y.shape[1] != n_points or not np.all(np.isfinite(sol.y)):

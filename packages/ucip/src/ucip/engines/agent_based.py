@@ -914,6 +914,9 @@ class AgentBasedEngine(Engine):
             raise InputValidationError(f"{total} runs exceed max_runs={p.max_runs}")
         if set(keys) & set(p.base_parameters):
             raise InputValidationError("grid keys must not also appear in base_parameters")
+        empty = [k for k, v in p.grid.items() if len(v) == 0]
+        if empty:
+            raise InputValidationError(f"grid entries need at least one value: {empty}")
         root = np.random.SeedSequence(int(ctx.rng().integers(0, 2**63 - 1)))
         rows = []
         done = 0
