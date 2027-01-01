@@ -1779,3 +1779,14 @@ Requested: make the workbench easier to use and more professional. Interface-onl
   interaction scripted: "kaplan" + Enter opens `statistical?algorithm=kaplan_meier` on the Run tab. The sweep
   script is a scratch tool, not committed. README screenshots regenerated from real runs (derivative and series,
   Lotka–Volterra ODE, that ODE job's validation tab).
+
+### CI postgres failure on the PR run for c213d19: publication race in a test
+
+`test_job_manager_records_attempts_and_publication[postgresql]` failed once (`KeyError: 'published_at'`) on the
+pull-request run of c213d19; the push run of the same commit passed. Cause: the worker writes the terminal status and
+then publication (`publish_once` only publishes terminal jobs; RUNBOOK: publication follows the result, and
+`maintain()` publishes one a dead worker missed). `wait()` returns on the terminal status, so the test could read the
+record between the two writes. The product behaviour matches its documented contract; the test asserted more than
+the contract. The test now waits up to 10 s for publication and also checks the publication record (status
+`succeeded`, attempt 1). Evidence: with a 0.5 s delay injected before `publish_once`, the old test failed on SQLite and
+PostgreSQL and the new one passed; 20 undelayed runs of the new test passed on both.

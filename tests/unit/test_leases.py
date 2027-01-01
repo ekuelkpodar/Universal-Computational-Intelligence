@@ -1,7 +1,7 @@
 """Leases, fencing tokens, transient-only retry and idempotent publication (M6). SQLite always; PostgreSQL when
 ``UCIP_TEST_DATABASE_URL`` is set."""
-
 import os
+import time
 import uuid
 from datetime import timedelta
 
@@ -123,7 +123,14 @@ def test_job_manager_records_attempts_and_publication(store):
     assert done["status"] == "succeeded"
     assert done["lease"] is None and done["attempt"] == 1
     assert done["attempts"][0]["outcome"] == "succeeded"
-    assert store.jobs.get(job["id"])["published_at"] is not None
+    # Publication is written by the same worker just after the terminal status (docs/operations/RUNBOOK.md), so a
+    # waiter can see "succeeded" a moment before "published_at": wait for it, with a deadline.
+    deadline = time.time() + 10
+    while store.jobs.get(job["id"]).get("published_at") is None and time.time() < deadline:
+        time.sleep(0.02)
+    rec = store.jobs.get(job["id"])
+    assert rec.get("published_at") is not None
+    assert rec["publication"]["status"] == "succeeded" and rec["publication"]["attempt"] == 1
 
 
 def test_job_manager_stale_worker_cannot_overwrite(store):
