@@ -6,6 +6,7 @@ API key, stores it as the Space secret UCIP_API_KEYS and writes it to --key-file
 refuses to start without that secret (deploy/huggingface/start.sh).
 
     python scripts/deploy_hf_space.py --space OWNER/NAME --key-file ~/ucip_admin_key.txt
+    python scripts/deploy_hf_space.py --space OWNER/NAME --code-only   # update code, keep the existing key
 
 The Hugging Face token is read from HF_TOKEN, or injected by an HTTPS proxy.
 """
@@ -35,13 +36,20 @@ def files() -> list[tuple[str, pathlib.Path]]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--space", required=True, help="OWNER/NAME")
-    ap.add_argument("--key-file", required=True, help="where to write a newly created admin key")
+    ap.add_argument("--key-file", help="where to write a newly created admin key")
     ap.add_argument("--new-key", action="store_true", help="replace the admin key even if the Space has one")
+    ap.add_argument("--code-only", action="store_true",
+                    help="upload the code and leave the Space's admin key untouched (for machines without the key file)")
     args = ap.parse_args()
+    if args.code_only and args.new_key:
+        ap.error("--code-only and --new-key cannot be combined")
+    if not args.code_only and not args.key_file:
+        ap.error("--key-file is required unless --code-only is given")
     api = HfApi(token=os.environ.get("HF_TOKEN", "proxy-injected"))
     api.create_repo(args.space, repo_type="space", space_sdk="docker", exist_ok=True)
-    key_path = pathlib.Path(args.key_file).expanduser()
-    if args.new_key or not key_path.exists():
+    # a missing key file would otherwise create a new admin key and lock out the current one
+    key_path = pathlib.Path(args.key_file).expanduser() if args.key_file else None
+    if key_path is not None and (args.new_key or not key_path.exists()):
         key = secrets.token_urlsafe(32)
         api.add_space_secret(args.space, "UCIP_API_KEYS", f"{key}:admin:owner",
                              description="UCIP admin API key (key:role:name)")
