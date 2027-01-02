@@ -153,11 +153,30 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{md.number:02d} {md.id:24s} {md.status.value:13s} {avail}/{len(md.algorithms)} algorithms available")
         return 0
     if args.cmd == "run":
+        from ucip.core.errors import EngineNotFoundError, UCIPError
         from ucip.core.registry import get_registry
         from ucip.core.schemas import EngineRequest
 
-        res = get_registry().get(args.engine).execute(EngineRequest(engine_id=args.engine, algorithm_id=args.algorithm,
-                                                                    inputs=json.loads(args.inputs), seed=args.seed))
+        # mistakes in the command line get one line on stderr and exit status 2, not a traceback
+        try:
+            inputs = json.loads(args.inputs)
+        except json.JSONDecodeError as exc:
+            print(f"ucip run: inputs are not valid JSON ({exc.msg} at character {exc.pos + 1}); "
+                  """write them as a JSON object, e.g. '{"expression": "x", "lower": 0, "upper": 1}'""", file=sys.stderr)
+            return 2
+        if not isinstance(inputs, dict):
+            print(f"ucip run: inputs must be a JSON object, not {type(inputs).__name__}", file=sys.stderr)
+            return 2
+        try:
+            engine = get_registry().get(args.engine)
+            res = engine.execute(EngineRequest(engine_id=args.engine, algorithm_id=args.algorithm, inputs=inputs,
+                                               seed=args.seed))
+        except EngineNotFoundError as exc:
+            print(f"ucip run: {exc}; `ucip engines` lists them", file=sys.stderr)
+            return 2
+        except UCIPError as exc:  # an unknown algorithm's message already lists the engine's algorithms
+            print(f"ucip run: {exc}", file=sys.stderr)
+            return 2
         json.dump(res.model_dump(mode="json", exclude={"visualizations"}), sys.stdout, indent=2)
         print()
         return 0 if res.status.value == "succeeded" else 1

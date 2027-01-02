@@ -1924,3 +1924,11 @@ algorithm" button (to the Engine Explorer), and "No jobs match these filters" wi
 hides everything. Both checked in the browser: an empty install, and the populated install filtered to zero jobs
 (clearing brought back its 62). Note for later sweeps: opening the math lab runs one example job, so an "empty"
 install has a job after a full sweep.
+
+### `ucip run` mistakes
+
+Malformed JSON inputs and an unknown engine ended `ucip run` with a Python traceback. They, inputs that are not a
+JSON object, and an unknown algorithm now print one line on stderr (`ucip run: inputs are not valid JSON
+(Expecting property name enclosed in double quotes at character 2); …`) and exit 2. A run that fails (for example
+invalid inputs) still prints its result JSON and exits 1; success exits 0. README documents the three codes.
+`tests/unit/test_cli_run_errors.py`: 6 tests; the 4 mistake cases fail against the previous CLI.

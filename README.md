@@ -74,6 +74,8 @@ flowchart LR
 pip install -e ".[all]"            # or: uv pip install -e ".[all]"
 ucip engines                       # list engines and backend availability
 ucip run numerical quad '{"expression": "exp(-x^2)", "lower": -3, "upper": 3}'
+                                   # prints the result as JSON; exit 0 succeeded, 1 the run failed
+                                   # (its errors say why), 2 a mistake in the command line
 ucip serve                         # API + workbench on http://127.0.0.1:8000 (local-dev mode: no keys set);
                                    # the workbench home page walks you through a first calculation
 ```
