@@ -1914,3 +1914,13 @@ now have a chunk of their own. JavaScript per first visit: home 537 → 359 KiB,
 both themes pass the sweep, and the builder's canvas renders and accepts two nodes with no console errors.
 Compressed sizes were not measured in the browser; Vite reports 67.9 kB gzip for the React chunk and 58.5 kB
 for React Flow.
+
+### Empty install
+
+Swept all routes against an API on an empty data folder (`ucip serve --port 8001` serving the built workbench):
+27/27 load with no console errors or failed requests. Every list page explains what to do next, except Jobs,
+which said "No jobs match" with no filter set and offered no action. It now says "No jobs yet" with a "Run an
+algorithm" button (to the Engine Explorer), and "No jobs match these filters" with "Clear filters" when a filter
+hides everything. Both checked in the browser: an empty install, and the populated install filtered to zero jobs
+(clearing brought back its 62). Note for later sweeps: opening the math lab runs one example job, so an "empty"
+install has a job after a full sweep.

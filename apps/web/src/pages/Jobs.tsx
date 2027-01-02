@@ -5,7 +5,7 @@ import { get } from '../lib/api'
 import { fmtDuration, fmtTime } from '../lib/format'
 import { useEngines } from '../lib/queries'
 import type { Job } from '../lib/types'
-import { Badge, EmptyState, ErrorBox, Loading, PageHeader, Select, StatusBadge, Table, Td, Th, Tr } from '../components/ui'
+import { Badge, Button, EmptyState, ErrorBox, Loading, PageHeader, Select, StatusBadge, Table, Td, Th, Tr } from '../components/ui'
 
 const STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled', 'timed_out']
 
@@ -41,7 +41,17 @@ export default function Jobs() {
       </div>
       {q.isLoading && <Loading />}
       <ErrorBox error={q.error} />
-      {q.data && q.data.length === 0 && <EmptyState title="No jobs match">Run an algorithm from the Engine Explorer or a laboratory.</EmptyState>}
+      {q.data && q.data.length === 0 &&
+        (status || engine ? (
+          <EmptyState
+            title="No jobs match these filters"
+            action={<Button onClick={() => { setStatus(''); setEngine('') }}>Clear filters</Button>}
+          />
+        ) : (
+          <EmptyState title="No jobs yet" action={<Button variant="primary" onClick={() => nav('/engines')}>Run an algorithm</Button>}>
+            Every run from the Engine Explorer, a laboratory or a workflow is listed here with its inputs, result and provenance.
+          </EmptyState>
+        ))}
       {q.data && q.data.length > 0 && (
         <Table>
           <thead>
