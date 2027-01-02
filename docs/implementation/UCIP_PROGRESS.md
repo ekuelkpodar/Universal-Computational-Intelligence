@@ -1932,3 +1932,13 @@ JSON object, and an unknown algorithm now print one line on stderr (`ucip run: i
 (Expecting property name enclosed in double quotes at character 2); …`) and exit 2. A run that fails (for example
 invalid inputs) still prints its result JSON and exits 1; success exits 0. README documents the three codes.
 `tests/unit/test_cli_run_errors.py`: 6 tests; the 4 mistake cases fail against the previous CLI.
+
+### SDK remote errors
+
+`UCIP.connect(...)` raised `UCIPError("HTTP 404: {\"detail\": ...}")` with up to 500 characters of the raw body,
+while `UCIP.local()` raised the specific class. Remote mode now raises the class the server names in its `error`
+field (looked up only among `ucip.core.errors` subclasses of `UCIPError`, otherwise plain `UCIPError`), with the
+message (`HTTP 404: unknown engine 'nope'`; FastAPI's list form as `algorithm_id: Field required`) and a
+`status_code` attribute. The "HTTP nnn:" prefix is kept. Test `test_remote_sdk_raises_the_error_the_server_named`
+drives the SDK against the app in-process; it fails against the previous client. Nothing in the repository
+matched on the old text.

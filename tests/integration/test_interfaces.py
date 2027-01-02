@@ -224,3 +224,22 @@ def test_malformed_request_is_not_echoed_back(client):
     detail = r.json()["detail"]
     assert detail == [{"type": "missing", "loc": ["body", "algorithm_id"], "msg": "Field required"}]
     assert "secret-looking-value" not in r.text
+
+
+def test_remote_sdk_raises_the_error_the_server_named(client):
+    """Remote mode raises the same error classes as local mode, with the server's message instead of raw JSON."""
+    from ucip.core.errors import EngineNotFoundError, InputValidationError, UCIPError
+    from ucip.sdk.client import UCIP, _Remote
+
+    remote = _Remote.__new__(_Remote)
+    remote.c = TestClient(client.app, base_url="http://testserver/api/v1", headers={"X-API-Key": "res-key"})
+    sdk = UCIP(remote)
+    with pytest.raises(EngineNotFoundError, match=r"^HTTP 404: unknown engine 'nope'$"):
+        sdk.engine("nope")
+    with pytest.raises(InputValidationError) as bad:
+        sdk._b.upload("name,value\nZürich,1\n".encode("latin-1"), "d.csv")
+    assert bad.value.status_code == 422 and "is not UTF-8 text" in str(bad.value) and "{" not in str(bad.value)
+    # FastAPI's own 422 (a malformed body) has no error class: plain UCIPError, locations without "body"
+    with pytest.raises(UCIPError) as malformed:
+        remote._j(remote.c.post("/engines/numerical/execute", json={"inputs": {}}))
+    assert type(malformed.value) is UCIPError and str(malformed.value) == "HTTP 422: algorithm_id: Field required"

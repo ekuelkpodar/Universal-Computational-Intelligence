@@ -348,6 +348,38 @@ class _Local:
         return self.p.store.get_artifact_bytes(aid)
 
 
+def _http_error(r) -> UCIPError:
+    """The error a server answer stands for: the class the server named (so remote and local mode raise the same
+    ``InputValidationError``, ``EngineNotFoundError`` ...), with its message rather than the raw JSON body."""
+    from ucip.core import errors
+
+    try:
+        body = r.json()
+    except ValueError:
+        body = None
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(detail, list):  # FastAPI's list of {loc, msg} items
+        parts = []
+        for d in detail[:20]:
+            if isinstance(d, dict) and "msg" in d:
+                loc = [str(x) for x in d.get("loc", []) if x != "body"]
+                parts.append(f"{'.'.join(loc) + ': ' if loc else ''}{d['msg']}")
+            else:
+                parts.append(str(d))
+        text = "; ".join(parts)
+    elif detail is not None:
+        text = str(detail)
+    else:
+        text = (r.text or getattr(r, "reason_phrase", "") or "").strip()[:500]
+    name = body.get("error") if isinstance(body, dict) else None
+    cls = getattr(errors, name, None) if isinstance(name, str) and name.isidentifier() else None
+    if not (isinstance(cls, type) and issubclass(cls, UCIPError)):
+        cls = UCIPError
+    exc = cls(f"HTTP {r.status_code}: {text}" if text else f"HTTP {r.status_code}")
+    exc.status_code = r.status_code
+    return exc
+
+
 class _Remote:
     def __init__(self, url: str, api_key: str | None, timeout: float) -> None:
         import httpx
@@ -357,7 +389,7 @@ class _Remote:
 
     def _j(self, r):
         if r.status_code >= 400:
-            raise UCIPError(f"HTTP {r.status_code}: {r.text[:500]}")
+            raise _http_error(r)
         return r.json()
 
     def engines(self):
@@ -440,5 +472,5 @@ class _Remote:
     def artifact(self, aid):
         r = self.c.get(f"/artifacts/{aid}")
         if r.status_code >= 400:
-            raise UCIPError(f"HTTP {r.status_code}")
+            raise _http_error(r)
         return r.content
