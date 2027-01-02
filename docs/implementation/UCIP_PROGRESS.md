@@ -1886,3 +1886,11 @@ The job page showed a failed job's error twice (above the tabs and again under "
 Python class name. A shared `ProblemBox` (run form and job page) titles input-validation failures "Invalid input",
 lists the problems, and the "Errors" list leaves out the entry already shown above. Checked on a job submitted
 with `lower: "a"` and no `upper`.
+
+### Malformed requests are not echoed back
+
+FastAPI's default 422 answer copies the offending input into every error item, so a request with a large inline
+payload and a missing field came back with the payload in the response. A `RequestValidationError` handler keeps the
+list shape clients already read (`type`, `loc`, `msg`; at most 50 items) without the input. Test
+`test_malformed_request_is_not_echoed_back` (integration) fails against the previous app and passes now. Full suite
+with PostgreSQL: 1352 passed, 0 failed, 21 skipped, 1 xfailed.

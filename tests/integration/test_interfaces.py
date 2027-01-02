@@ -206,3 +206,13 @@ def test_external_connection_needs_approval(client, monkeypatch):
     log = client.get("/api/v1/admin/audit", headers=A).json()
     entries = log if isinstance(log, list) else log.get("items", log.get("entries", []))
     assert any(e.get("action") == "approval_granted" for e in entries)
+
+
+def test_malformed_request_is_not_echoed_back(client):
+    """A 422 for a malformed body names each problem (type, loc, msg) without copying the request into the answer."""
+    big = {"algorithm_oops": "quad", "inputs": {"rows": ["secret-looking-value"] * 500}}
+    r = client.post("/api/v1/engines/numerical/execute", json=big, headers={"X-API-Key": "res-key"})
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert detail == [{"type": "missing", "loc": ["body", "algorithm_id"], "msg": "Field required"}]
+    assert "secret-looking-value" not in r.text

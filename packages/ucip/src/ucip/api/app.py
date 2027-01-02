@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -136,6 +137,13 @@ def create_app(platform: Platform | None = None, *, serve_web: bool = True, reco
     # and queue, which the load test showed as a large share of the time spent on catalog responses
     app.add_middleware(ObserveMiddleware)
     app.add_middleware(BodyLimitMiddleware)
+
+    @app.exception_handler(RequestValidationError)
+    async def request_invalid(_: Request, exc: RequestValidationError):
+        # FastAPI's default answer copies the offending input into every error item; a request with a large inline
+        # dataset came back once per problem. Keep the usual list shape (type, loc, msg) without it.
+        items = [{"type": e.get("type"), "loc": list(e.get("loc", ())), "msg": e.get("msg")} for e in exc.errors()[:50]]
+        return JSONResponse({"detail": items}, status_code=422)
 
     @app.exception_handler(UCIPError)
     async def ucip_error(_: Request, exc: UCIPError):
