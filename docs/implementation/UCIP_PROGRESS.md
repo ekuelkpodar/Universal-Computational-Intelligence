@@ -1942,3 +1942,15 @@ message (`HTTP 404: unknown engine 'nope'`; FastAPI's list form as `algorithm_id
 `status_code` attribute. The "HTTP nnn:" prefix is kept. Test `test_remote_sdk_raises_the_error_the_server_named`
 drives the SDK against the app in-process; it fails against the previous client. Nothing in the repository
 matched on the old text.
+
+### MCP tool failures reach the client
+
+The MCP library passes a tool's failure message to the client only for its own `ToolError`; any other exception
+reads as "Error executing tool describe_algorithm". An agent asking for an unknown engine, a missing job or a path
+outside the data directory could not tell that from a crash. Each UCIP tool is now registered through a wrapper that
+turns `UCIPError`, `PermissionError`, `FileNotFoundError`, `KeyError` (the "not found" the tools raise) and pydantic
+`ValidationError` (formatted as in the engines) into `ToolError` with the message; anything else stays a crash,
+logged with its traceback and hidden from the client. The 17 tools' descriptions and input/output schemas were
+compared before and after: identical. Test `test_mcp_tool_failures_reach_the_client` (unknown engine, unknown
+algorithm, missing job) fails against the previous server. Full suite with PostgreSQL: 1361 passed, 0 failed,
+21 skipped, 1 xfailed.

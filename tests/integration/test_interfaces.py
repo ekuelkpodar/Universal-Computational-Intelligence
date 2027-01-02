@@ -201,6 +201,24 @@ def test_mcp_tools(plat):
     assert not any("shell" in n or "exec" in n for n in names)
 
 
+def test_mcp_tool_failures_reach_the_client(plat):
+    """A deliberate failure comes back with its reason; the library would otherwise show only "Error executing tool"."""
+    from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+    from ucip.mcp.server import build_server
+
+    srv = build_server(plat)
+    cases = [
+        ("describe_algorithm", {"engine_id": "nope", "algorithm_id": "x"}, "unknown engine 'nope'"),
+        ("describe_algorithm", {"engine_id": "numerical", "algorithm_id": "nope"}, "has no algorithm 'nope'"),
+        ("get_job", {"job_id": "job_missing"}, "job job_missing not found"),
+    ]
+    for name, args, reason in cases:
+        with pytest.raises(ToolError) as err:
+            asyncio.run(srv.call_tool(name, args))
+        assert not isinstance(err.value, UnexpectedToolError), name
+        assert str(err.value) == reason or reason in str(err.value), (name, str(err.value))
+
+
 def test_external_connection_needs_approval(client, monkeypatch):
     monkeypatch.delenv("UCIP_INDUSTRIAL_ENDPOINTS", raising=False)
     body = {"algorithm_id": "opcua_read", "inputs": {"endpoint": "opc.tcp://127.0.0.1:4840", "nodes": {"t": "ns=2;i=2"}}}

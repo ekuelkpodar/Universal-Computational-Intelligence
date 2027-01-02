@@ -19,6 +19,7 @@ Guardrails
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 from pathlib import Path
@@ -54,8 +55,12 @@ def _summarize_job(job: dict[str, Any], fields: list[str] | None = None) -> dict
 
 def build_server(platform=None):
     from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
+    from pydantic import ValidationError
 
     from ucip.core.access import Principal, can_read, can_write
+    from ucip.core.engine import format_validation_error
+    from ucip.core.errors import UCIPError
     from ucip.runtime.platform import Platform
 
     # the MCP client acts as the user "mcp": it sees its own records, unowned ones and anything shared with it
@@ -86,17 +91,37 @@ def build_server(platform=None):
                                   "Results include assumptions, validation and uncertainty: report them; do not present candidate "
                                   "discoveries or causal graphs as proven."))
 
-    @srv.tool(description="List computational engines with status and algorithm availability.")
+    def tool(**kw: Any):
+        # The MCP library shows the client only a ToolError's message; any other exception reads as "Error executing
+        # tool X", so an agent could not tell an unknown engine from a crash. Failures these tools raise on purpose
+        # (and UCIP's own errors) become ToolErrors with their message; anything else stays a crash.
+        def register(fn):
+            @functools.wraps(fn)
+            def guarded(*args: Any, **kwargs: Any):
+                try:
+                    return fn(*args, **kwargs)
+                except (UCIPError, PermissionError, FileNotFoundError) as exc:
+                    raise ToolError(str(exc)) from exc
+                except KeyError as exc:  # str(KeyError) adds quotes around the message
+                    raise ToolError(str(exc.args[0]) if exc.args else "not found") from exc
+                except ValidationError as exc:
+                    raise ToolError(f"invalid request: {format_validation_error(exc)}") from exc
+
+            return srv.tool(**kw)(guarded)
+
+        return register
+
+    @tool(description="List computational engines with status and algorithm availability.")
     def list_engines(subsystem: str | None = None) -> list[dict[str, Any]]:
         return [{"id": m.id, "name": m.name, "subsystem": m.subsystem, "status": m.status.value, "description": m.description,
                  "algorithms": [a.id for a in m.algorithms if a.available]}
                 for m in plat.registry.describe_all() if (not subsystem or m.subsystem == subsystem) and (not allowed or m.id in allowed)]
 
-    @srv.tool(description="Search algorithms across all engines by keywords or capability.")
+    @tool(description="Search algorithms across all engines by keywords or capability.")
     def search_algorithms(query: str, capability: str | None = None) -> list[dict[str, Any]]:
         return [h for h in plat.registry.search(query, capability=capability) if not allowed or h["engine_id"] in allowed][:50]
 
-    @srv.tool(description="Describe one algorithm: description, assumptions, availability and JSON input schema.")
+    @tool(description="Describe one algorithm: description, assumptions, availability and JSON input schema.")
     def describe_algorithm(engine_id: str, algorithm_id: str) -> dict[str, Any]:
         check_engine(engine_id)
         e = plat.registry.get(engine_id)
@@ -104,7 +129,7 @@ def build_server(platform=None):
         return _clip({**md.model_dump(mode="json"), "input_schema": e.get_input_schema(algorithm_id),
                       "resources": e.estimate_resources(algorithm_id).model_dump()})
 
-    @srv.tool(description="Run an algorithm and wait up to wait_s seconds (max 120). Returns results or a job_id to poll.")
+    @tool(description="Run an algorithm and wait up to wait_s seconds (max 120). Returns results or a job_id to poll.")
     def run_algorithm(engine_id: str, algorithm_id: str, inputs: dict[str, Any], seed: int | None = 0,
                       wait_s: float = 60.0, fields: list[str] | None = None) -> dict[str, Any]:
         check_engine(engine_id)
@@ -113,7 +138,7 @@ def build_server(platform=None):
         job = plat.jobs.wait(job["id"], timeout=min(max(wait_s, 0.0), 120.0))
         return _summarize_job(job, fields)
 
-    @srv.tool(description="Submit a long-running computation; returns a job_id. Poll with get_job.")
+    @tool(description="Submit a long-running computation; returns a job_id. Poll with get_job.")
     def submit_job(engine_id: str, algorithm_id: str, inputs: dict[str, Any], seed: int | None = 0,
                    timeout_s: float | None = None) -> dict[str, Any]:
         check_engine(engine_id)
@@ -122,22 +147,22 @@ def build_server(platform=None):
                                owner="mcp")
         return {"job_id": job["id"], "status": job["status"]}
 
-    @srv.tool(description="Get status and (when finished) results of a job. Optionally select output fields.")
+    @tool(description="Get status and (when finished) results of a job. Optionally select output fields.")
     def get_job(job_id: str, fields: list[str] | None = None) -> dict[str, Any]:
         return _summarize_job(visible(plat.store.jobs.get(job_id), "job", job_id), fields)
 
-    @srv.tool(description="Cancel a queued or running job.")
+    @tool(description="Cancel a queued or running job.")
     def cancel_job(job_id: str) -> dict[str, Any]:
         if not can_write(mcp_principal, visible(plat.store.jobs.get(job_id), "job", job_id)):
             raise PermissionError("only the job's owner can cancel it")
         return {"job_id": job_id, "status": plat.jobs.cancel(job_id)["status"]}
 
-    @srv.tool(description="List registered datasets (id, name, modality, dimensions).")
+    @tool(description="List registered datasets (id, name, modality, dimensions).")
     def list_datasets() -> list[dict[str, Any]]:
         return [{k: d.get(k) for k in ("id", "name", "modality", "dimensions", "domain", "license", "version")}
                 for d in plat.store.datasets.list(limit=200) if can_read(mcp_principal, d)]
 
-    @srv.tool(description="Register a dataset from a file inside the permitted data directory (UCIP_MCP_DATA_DIR).")
+    @tool(description="Register a dataset from a file inside the permitted data directory (UCIP_MCP_DATA_DIR).")
     def register_dataset(relative_path: str, name: str | None = None, license: str = "unspecified") -> dict[str, Any]:
         p = (data_dir / relative_path).resolve()
         if data_dir not in p.parents or not p.is_file():
@@ -145,7 +170,7 @@ def build_server(platform=None):
         doc = plat.datasets.register_bytes(p.read_bytes(), p.name, name=name, license=license, owner="mcp", source=f"mcp:{p.name}")
         return {k: doc[k] for k in ("id", "name", "modality", "dimensions", "quality")}
 
-    @srv.tool(description="Profile a dataset and recommend engines/algorithms with reasons and validation methods.")
+    @tool(description="Profile a dataset and recommend engines/algorithms with reasons and validation methods.")
     def analyze_dataset(dataset_id: str, objective: str | None = None) -> dict[str, Any]:
         from ucip.runtime.selector import recommend
 
@@ -156,13 +181,13 @@ def build_server(platform=None):
         brief["columns"] = [{k: c.get(k) for k in ("name", "kind", "missing_frac", "mean", "std")} for c in prof.get("columns", [])][:50]
         return _clip({"profile": brief, "recommendation": recommend(prof, objective)})
 
-    @srv.tool(description="Execute a saved workflow by id; returns the run record (node statuses and outputs).")
+    @tool(description="Execute a saved workflow by id; returns the run record (node statuses and outputs).")
     def run_workflow(workflow_id: str) -> dict[str, Any]:
         run = plat.workflows.start(plat.workflows.load(workflow_id), owner="mcp")
         return _clip({"run_id": run["id"], "status": run["status"],
                       "nodes": {k: {"status": v["status"], "error": v.get("error")} for k, v in run["nodes"].items()}})
 
-    @srv.tool(description="Start an automated scientific investigation of a dataset (returns run id; poll get_investigation).")
+    @tool(description="Start an automated scientific investigation of a dataset (returns run id; poll get_investigation).")
     def investigate(question: str, dataset_id: str, objective: str = "auto", target_columns: list[str] | None = None,
                     time_column: str | None = None) -> dict[str, Any]:
         import threading
@@ -175,12 +200,12 @@ def build_server(platform=None):
         threading.Thread(target=plat.discovery.run, args=(rec["id"],), daemon=True).start()
         return {"run_id": rec["id"], "status": rec["status"]}
 
-    @srv.tool(description="Get an investigation's stage results, candidate models, hypotheses and report.")
+    @tool(description="Get an investigation's stage results, candidate models, hypotheses and report.")
     def get_investigation(run_id: str) -> dict[str, Any]:
         doc = visible(plat.store.research_projects.get(run_id), "investigation", run_id)
         return _clip({k: doc.get(k) for k in ("id", "status", "stage", "stages", "hypothesis_ids", "report_markdown", "error")})
 
-    @srv.tool(description="Evidence summary of an investigation (ucip.result-summary/1): split timeline, policies, "
+    @tool(description="Evidence summary of an investigation (ucip.result-summary/1): split timeline, policies, "
                           "baseline, native errors, uncertainty, passed/missing checks, conflicts, reproducibility, jobs.")
     def get_evidence_summary(run_id: str) -> dict[str, Any]:
         from ucip.evidence.summary import summarize
@@ -192,18 +217,18 @@ def build_server(platform=None):
         out["series"] = {**out["series"], "observed": "omitted in MCP; use full_resolution_export", "predictions": "omitted"}
         return _clip(out)
 
-    @srv.tool(description="Compare runs in an experiment: parameters, status and validation per run.")
+    @tool(description="Compare runs in an experiment: parameters, status and validation per run.")
     def compare_experiment(experiment_id: str) -> dict[str, Any]:
         return _clip(plat.experiments.get(experiment_id))
 
-    @srv.tool(description="List hypotheses with status and evidence counts.")
+    @tool(description="List hypotheses with status and evidence counts.")
     def list_hypotheses(status: str | None = None) -> list[dict[str, Any]]:
         return [{"id": h["id"], "statement": h["statement"], "status": h["status"], "origin": h.get("origin"),
                  "supporting": sum(e["kind"] == "supporting" for e in h["evidence"]),
                  "contradicting": sum(e["kind"] == "contradicting" for e in h["evidence"])}
                 for h in plat.store.hypotheses.list(status=status, limit=200) if can_read(mcp_principal, h)]
 
-    @srv.tool(description="Query the scientific knowledge graph with read-only SPARQL, or search entities by text.")
+    @tool(description="Query the scientific knowledge graph with read-only SPARQL, or search entities by text.")
     def knowledge_query(sparql: str | None = None, search: str | None = None) -> dict[str, Any]:
         if sparql:
             return _clip(plat.knowledge.sparql(sparql, limit=200, **mcp_view))
