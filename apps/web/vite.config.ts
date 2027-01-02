@@ -21,6 +21,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
+          // React goes in a chunk of its own: grouped with a library that uses it (React Flow), every page had to
+          // load that library too
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react'
           if (id.includes('plotly.js-dist-min')) return 'plotly'
           if (id.includes('node_modules/cytoscape')) return 'cytoscape'
           if (id.includes('node_modules/katex')) return 'katex'

@@ -1903,3 +1903,14 @@ byte, its position and line in the file, and says to save it as "CSV UTF-8". The
 whole file: pandas reports it within its current chunk (it said position 1 for a byte at position 12). Test
 `test_non_utf8_upload_says_how_to_fix_it`; checked on the Datasets page with a real upload. Files in other
 encodings are still refused, not guessed: guessing an encoding can silently change the data.
+
+### First-load size of the workbench
+
+Measured on the production build (`vite preview`, Playwright counting `/assets/*.js` responses, uncompressed): every
+page loaded the React Flow chunk (189 KiB), which only the Workflow Builder uses. The manual chunk rule for
+`@xyflow` had drawn React itself into that chunk, so the entry bundle imported it. React, React DOM and the scheduler
+now have a chunk of their own. JavaScript per first visit: home 537 → 359 KiB, dashboard 537 → 360, engines
+534 → 357; the Workflow Builder still loads React Flow (589 KiB). Checked on the production build: all 28 routes in
+both themes pass the sweep, and the builder's canvas renders and accepts two nodes with no console errors.
+Compressed sizes were not measured in the browser; Vite reports 67.9 kB gzip for the React chunk and 58.5 kB
+for React Flow.
