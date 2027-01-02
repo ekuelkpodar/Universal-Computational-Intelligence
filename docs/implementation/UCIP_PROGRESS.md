@@ -1894,3 +1894,12 @@ payload and a missing field came back with the payload in the response. A `Reque
 list shape clients already read (`type`, `loc`, `msg`; at most 50 items) without the input. Test
 `test_malformed_request_is_not_echoed_back` (integration) fails against the previous app and passes now. Full suite
 with PostgreSQL: 1352 passed, 0 failed, 21 skipped, 1 xfailed.
+
+### Uploads that are not UTF-8
+
+A CSV exported in a legacy encoding (Latin-1 "Zürich") was rejected with Python's own text: "could not parse csv:
+UnicodeDecodeError: 'utf-8' codec can't decode byte …". The message now says the file is not UTF-8 text, names the
+byte, its position and line in the file, and says to save it as "CSV UTF-8". The position is recomputed over the
+whole file: pandas reports it within its current chunk (it said position 1 for a byte at position 12). Test
+`test_non_utf8_upload_says_how_to_fix_it`; checked on the Datasets page with a real upload. Files in other
+encodings are still refused, not guessed: guessing an encoding can silently change the data.

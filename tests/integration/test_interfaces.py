@@ -91,6 +91,14 @@ def test_dataset_upload_preview_and_pickle_rejected(client):
     assert v["valid"], v
 
 
+def test_non_utf8_upload_says_how_to_fix_it(client):
+    latin1 = "name,value\nZürich,1\n".encode("latin-1")  # a typical spreadsheet export in a legacy encoding
+    r = client.post("/api/v1/datasets", files={"file": ("d.csv", io.BytesIO(latin1), "text/csv")}, headers=R)
+    assert r.status_code == 422
+    msg = r.json()["detail"]
+    assert "not UTF-8 text (byte 0xfc at position 12, line 2)" in msg and "CSV UTF-8" in msg and "UnicodeDecodeError" not in msg
+
+
 def test_recommend_rejects_unknown_objective(client):
     assert client.post("/api/v1/recommend", json={"objective": "astrology"}, headers=R).status_code == 422
     assert client.post("/api/v1/recommend", json={"objective": "regress"}, headers=R).status_code == 200

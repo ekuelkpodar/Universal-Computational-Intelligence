@@ -120,6 +120,17 @@ def parse_bytes(data: bytes, fmt: str) -> tuple[str, Any]:
         raise
     except ImportError as exc:
         raise InputValidationError(f"format '{fmt}' needs an optional package: {exc}") from None
+    except UnicodeDecodeError:
+        # the reader's own error counts from the start of its current chunk; locate the byte in the whole file
+        where = ""
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as whole:
+            line = data.count(b"\n", 0, whole.start) + 1
+            where = f" (byte 0x{data[whole.start]:02x} at position {whole.start}, line {line})"
+        raise InputValidationError(
+            f"could not read {fmt}: the file is not UTF-8 text{where}. If it came from a spreadsheet program, "
+            "export or save it as \"CSV UTF-8\" and upload it again") from None
     except Exception as exc:
         raise InputValidationError(f"could not parse {fmt}: {type(exc).__name__}: {exc}") from None
     raise InputValidationError(f"unsupported format '{fmt}'")
